@@ -838,7 +838,9 @@ function alreadyNotice_(activity, who, saveId, input) {
         if (moneyRow || 'terms' in seen) differs.push(text_(input.terms) !== text_(moneyRow ? found.payment_terms : seen.terms));
       }
       if (text_(input.stage) === LOST_STAGE) differs.push(text_(input.lostReason) !== text_(found.lost_reason));
-      const day = isDate_(found.timestamp) && isDate_(found.next_followup) ? followUpKey_(input.followUp, dayKey_(found.timestamp)) : null;
+      // (only a follow-up his form changed: one he left as it was may have been moved by the admin meanwhile)
+      const touched = !Array.isArray(input.touched) || input.touched.includes('followUp');
+      const day = touched && isDate_(found.timestamp) && isDate_(found.next_followup) ? followUpKey_(input.followUp, dayKey_(found.timestamp)) : null;
       if (day) differs.push(day !== dayKey_(found.next_followup));
     }
   }

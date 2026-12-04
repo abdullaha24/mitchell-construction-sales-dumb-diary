@@ -369,6 +369,9 @@
       var DEAD_KEY = 'salesdiary.dead.' + KEY;
       // Google's data has come: until then a list kept on the phone may show, greyed, and nothing saves.
       var fresh = false;
+      // Spec 015 fix round 4: this link no longer works (repGone): no screen, question, save or reply
+      // brings anything back; only the message shows.
+      var dead = 0;
       var FOLLOW = [['tomorrow', 'Tomorrow'], ['3days', '3 days'], ['1week', '1 week'], ['date', 'Pick date']];
       var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -676,6 +679,7 @@
       }
       // Puts a save in the queue (replacing the failed one it retries) and shows it at once.
       function enqueue(entry, replaces) {
+        if (dead) return;
         if (replaces) removeEntry(replaces);
         // Spec 011: its site only the admin's summary brought (kept with the save, for a reload).
         if (sum.c[entry.card.id]) entry.sumOnly = 1;
@@ -759,7 +763,7 @@
         var n = ++loads;
         var run = gs((r) => {
           // (before his data came, any reply with it counts: one late, after Try again, too)
-          if (n !== loads && (fresh || !r || !r.ok)) return;
+          if (dead || (n !== loads && (fresh || !r || !r.ok))) return;
           if (!r || !r.ok) { if (onFail) onFail(); return; }
           store(DEAD_KEY, null);
           var keepK = k, first = !fresh;
@@ -1047,7 +1051,7 @@
       var SNOOZE = [['tomorrow', 'Tomorrow'], ['3days', '3 days'], ['1week', '1 week']];
       function openSnooze(id, retryEntry) {
         var s = siteById(id);
-        if (!s) return;
+        if (!s || dead) return;
         snoozing = { id: id, entry: retryEntry || null };
         $('snoozeTitle').textContent = 'Snooze ' + s.name + ' to:';
         $('snoozeProblem').hidden = true;
@@ -1075,6 +1079,7 @@
       }
       // A question on the same sheet (specs 011, 015): [text, what it does, 1 = it opens a screen in its place].
       function ask(title, choices) {
+        if (dead) return;
         snoozing = null;
         $('snoozeTitle').textContent = title;
         $('snoozeProblem').hidden = $('snoozeRetry').hidden = true;
@@ -1899,7 +1904,7 @@
       function fwd() { hist('push', ++nav.d); }
       // Back to n steps (0: his list). Not while the phone's own Back is being acted on (it moved already).
       function navTo(n) {
-        if (nav.phone || nav.d <= n) return;
+        if (nav.phone || dead || nav.d <= n) return;
         nav.exp.push([n, Date.now()]);
         history.go(n - nav.d);
         nav.d = n;
@@ -1907,6 +1912,7 @@
       function back1() { navTo(nav.d - 1); }
       // The phone's Back: the screen or question on top closes, as its own Back / ✕ / Cancel would.
       function phoneBack(e) {
+        if (dead) return;
         var d = (e && e.state && e.state.d) || 0, t = Date.now(), i;
         nav.exp = nav.exp.filter((x) => t - x[1] < 2000);
         for (i = 0; i < nav.exp.length; i++) if (nav.exp[i][0] === d) return nav.exp.splice(i, 1);
@@ -1935,6 +1941,7 @@
 
       // ---- Screens ----
       function showOnly(name) {
+        if (dead) return;
         if (screen === 'list' && name !== 'list') listScroll = scrollY || 0;
         if (screen === 'summary') { sum.ly = scrollY; sum.d = nav.d - 1; }
         screen = name;

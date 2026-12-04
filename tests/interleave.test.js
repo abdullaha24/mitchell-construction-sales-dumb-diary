@@ -508,9 +508,9 @@ const ADMIN_HTML = fs.readFileSync(path.join(SRC_DIR, 'Admin.html'), 'utf8');
 const aSumCardsSource = ADMIN_HTML.slice(ADMIN_HTML.indexOf('  function aSumCards('), ADMIN_HTML.indexOf('\n  }\n', ADMIN_HTML.indexOf('  function aSumCards(')) + 4);
 function queuePage() {
   const world = { data: { sites: [{ id: 'S000001', name: 'On the page' }] }, sum: { c: {} }, queue: [] };
-  const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', 'clockGap', 'gone', `${APP_QUEUE}\n${aSumCardsSource}\n` +
+  const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', 'clockGap', 'gone', 'dead', `${APP_QUEUE}\n${aSumCardsSource}\n` +
     'return { enqueue: enqueue, showCard: showCard, aSumCards: aSumCards, dropEarlier: dropEarlier };')(
-    world.data, world.sum, world.queue, () => {}, () => {}, 0, {});
+    world.data, world.sum, world.queue, () => {}, () => {}, 0, {}, 0);
   return { ...world, ...fns };
 }
 

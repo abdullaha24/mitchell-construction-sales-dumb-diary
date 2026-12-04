@@ -29,8 +29,9 @@ const SALESMAN_PIN = 100000;
 // The admin's page (App.html + Admin.html): spec 011 ~107.7 KB; spec 012's Daily message ~111.7 KB; spec 015's shared parts
 // (resend, banner, Back, weekdays, notes, Sundays, repeat orders) ~118.9 KB measured; after spec 015's fix
 // round (arrow functions; the shared queue of his tabs) 117,469; after fix round 2 (styles served tighter)
-// 116,343; after fix round 3 (one time base for waits) 116,400 measured, pinned at 116,450.
-const ADMIN_PIN = 116450;
+// 116,343; after fix round 3 (one time base for waits) 116,400; after fix round 4 (a dead tab stays
+// dead) 116,512 measured, pinned at 116,550.
+const ADMIN_PIN = 116550;
 
 const { s } = (() => {
   const src = loadSrc({ HtmlService: makeHtmlService(), Utilities: makeUtilities() });

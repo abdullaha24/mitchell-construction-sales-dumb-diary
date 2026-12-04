@@ -686,6 +686,26 @@ test('fix round 3 (T2): sent again after 6 hours with another Lost reason or ano
   assert.equal(w.siteRow('S000002').contact_name, 'Bilal', 'the sheet keeps the first');
 });
 
+test('fix round 4 (U3): a note-only Keep save sent again after 6 hours, the day moved by the admin meanwhile: nothing to say; a changed day he picked: told', () => {
+  const w = world();
+  const dayCol = SITES.indexOf('next_followup') + 1;
+  // the admin moved the follow-up after his form opened; his save keeps the day (untouched)
+  w.diary.getSheetByName('Sites').getRange(3, dayCol).setValues([[dayStart(karachiDay(4))]]);
+  const keep = { stage: LEAD, followUp: karachiDay(0), note: 'called him', touched: [], saveId: 'keepDay0001',
+    seen: { stage: LEAD, value: null, terms: '', lostReason: '', followUp: karachiDay(0), contact: { name: 'Asif', phone: '923001234567' } } };
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', keep)).ok, true);
+  assert.equal(w.siteRow('S000002').next_followup.getTime(), dayStart(karachiDay(4)).getTime(), 'the admin\'s day stays');
+  w.forget();
+  const r = plain(w.s.repUpdateSite(RIA, 'S000002', keep));
+  assert.deepEqual([r.ok, r.notice], [true, undefined], 'the same save: nothing to say');
+  // a day he picked himself, sent again changed: told
+  const w2 = world();
+  const picked = { ...keep, followUp: karachiDay(2), touched: ['followUp'], saveId: 'keepDay0002' };
+  assert.equal(plain(w2.s.repUpdateSite(RIA, 'S000002', picked)).ok, true);
+  w2.forget();
+  assert.equal(plain(w2.s.repUpdateSite(RIA, 'S000002', { ...picked, followUp: karachiDay(5) })).notice, ALREADY);
+});
+
 test('fix round 3 (T6): repLoad names the scrambles of his working links only (never a code, never a cancelled or another\'s link)', () => {
   const w = world();
   const page = plain(w.s.repLoad(RIA));

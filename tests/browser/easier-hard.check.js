@@ -715,6 +715,62 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
     await P.done();
   }
 
+  if (want('deadback')) {
+    // Fix round 4 (U1, review n9): a tab that dies on a site screen stays dead: the phone's Back, a
+    // Save of what he typed: only the message shows, no cards, nothing queued or kept.
+    console.error('case deadback');
+    const P = await phone();
+    const A = await P.tab();
+    await A.waitForFunction(() => window.fresh);
+    await A.click('#tab-all');
+    await P.card(A, 'Later Site').locator('.name').click();
+    await A.click('#u-follow .pill:has-text("3 days")');
+    await A.fill('#u-note', 'into the void');
+    P.world.diary.getSheetByName('Links').getRange(2, 3).setValues([[RIA2]]);
+    const B = await P.tab(null, P.file(RIA2, 'app2.html'));
+    await B.waitForFunction(() => window.fresh);
+    await A.waitForSelector('#gone');
+    const shown = () => A.evaluate(() => ({ gone: !!document.getElementById('gone') && !document.getElementById('gone').hidden,
+      cards: [...document.querySelectorAll('#sites .card')].filter((n) => n.offsetParent).length,
+      mains: [...document.querySelectorAll('main')].filter((m) => !m.hidden && m.id !== 'gone').length, queue: queue.length }));
+    await A.evaluate(() => document.getElementById('save').click());
+    await A.waitForTimeout(200);
+    assert.deepEqual(await shown(), { gone: true, cards: 0, mains: 0, queue: 0 }, 'Save on the dead screen');
+    await A.goBack();
+    await A.waitForTimeout(400);
+    assert.deepEqual(await shown(), { gone: true, cards: 0, mains: 0, queue: 0 }, 'the phone\'s Back');
+    await A.evaluate(() => { const c = document.querySelector('#sites .card'); if (c) c.click(); document.getElementById('save').click(); });
+    await A.waitForTimeout(200);
+    assert.deepEqual(await shown(), { gone: true, cards: 0, mains: 0, queue: 0 }, 'a tap on a hidden card');
+    // (typed while the link still worked, it was a draft: the new link took it over; nothing of it is
+    // kept under the dead link)
+    const deadHash = await A.evaluate(() => KEY);
+    const held = await B.evaluate(() => Object.keys(localStorage).filter((x) => (localStorage.getItem(x) || '').includes('into the void')));
+    assert.deepEqual(held.filter((x) => x.includes(deadHash)), []);
+    assert.deepEqual(held, [await B.evaluate(() => DRAFT_KEY + '.update.S000005')], 'his draft moved to the new link');
+    await P.done();
+  }
+
+  if (want('deadlate')) {
+    // Fix round 4 (U2): the opening's answer, on its way when the mark came, arrives later: the tab
+    // stays dead (the mark stays; his list is not written back).
+    console.error('case deadlate');
+    const P = await phone();
+    const B = await P.tab();
+    await B.waitForFunction(() => window.fresh);
+    const A = await P.tab(() => { window.__hold = { repLoad: 2500 }; });
+    await A.waitForSelector('#opening, #loadMsg');
+    await B.evaluate(() => { localStorage.removeItem(listKey()); localStorage.setItem(DEAD_KEY, JSON.stringify({ m: "This link doesn't work. Ask the admin for a new one." })); });
+    await A.waitForSelector('#gone');
+    await A.waitForTimeout(3000);
+    assert.equal(await A.evaluate(() => window.fresh), false, 'not revived');
+    const keys = await A.evaluate(() => Object.keys(localStorage));
+    assert.ok(keys.includes(await A.evaluate(() => DEAD_KEY)), 'the mark stays');
+    assert.ok(!keys.includes(await A.evaluate(() => listKey())), 'his list is not written back');
+    assert.equal(await A.evaluate(() => [...document.querySelectorAll('#sites .card')].filter((n) => n.offsetParent).length), 0);
+    await P.done();
+  }
+
   if (want('twolinks')) {
     // Fix round 3 (T6): two working links of his on one phone: opening one never takes over or stops
     // the other (only a link Google no longer names as his).
@@ -795,7 +851,7 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
 
   await browser.close();
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('PASS: spec 015\'s hard cases (fix rounds 1 to 3) behave as the spec says.');
+  console.log('PASS: spec 015\'s hard cases (fix rounds 1 to 4) behave as the spec says.');
 })().catch((error) => {
   console.error('FAIL:', error.message);
   process.exit(1);

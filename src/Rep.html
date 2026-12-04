@@ -97,7 +97,7 @@
       if ((p[2] === KEY && p[1] !== 'dead') || (/^(queue|draft)$/.test(p[1]) && p[2] === data.rep)) localStorage.removeItem(x);
     });
     // (his data stays in the page, hidden: whatever was running when the mark was seen ends quietly)
-    queue = []; fresh = false;
+    queue = []; fresh = false; dead = 1;
     // (nothing asks Google again: the link is dead)
     clearTimeout(load.t); load = () => {};
     [].forEach.call(document.querySelectorAll('main,.top,.actions'), (n) => { n.hidden = true; });
