@@ -105,6 +105,8 @@ function stub() {
         return (...args) => {
           window.__calls.push(prop);
           if (window.__offline) return setTimeout(() => failure && failure({ message: 'NetworkError: Connection failure due to HTTP 0' }), 20);
+          // __refuse: Google refuses the next Update (its own message)
+          if (window.__refuse && prop === 'repUpdateSite') return setTimeout(() => failure && failure({ message: "That site isn't in your list." }), 20);
           const go = () => window.__server(prop, JSON.stringify(args)).then((json) => success && success(JSON.parse(json)),
             (error) => failure && failure({ message: String(error.message || error).replace(/^Error: /, '') }));
           if (window.__hold[prop]) setTimeout(go, window.__hold[prop]); else go();
@@ -163,10 +165,23 @@ function stub() {
   // ---- 3. Weekday dates on cards; ✓ Met and No answer beside Snooze. ----
   assert.equal(await card('Late Quote').locator('.meta.late').textContent(), `Follow up: ${short(addDays(TODAY, -2))} · 2 days late`);
   assert.deepEqual(await card('Due Today').locator('.quick > *').allTextContents(), ['✓ Met', 'No answer', 'Snooze']);
+  // Refused: orange; tapping it opens the Update with Met and its date filled in.
+  await page.evaluate(() => { window.__refuse = 1; });
   await card('Due Today').locator('button.met').click();
   const metDay = workDay(addDays(TODAY, 3));
   await page.waitForSelector(`#toast:has-text("Met · next ${short(metDay)}")`);
-  assert.deepEqual(await names(), ['Late Quote', 'Due Two'], 'out of Today\'s Chase at once');
+  await page.waitForSelector('#sites .card.failed');
+  assert.ok((await card('Due Today').textContent()).includes("That site isn't in your list."));
+  assert.equal(await page.textContent('#unsent'), '1 not saved. Tap to see.');
+  await page.evaluate(() => { window.__refuse = 0; });
+  await card('Due Today').locator('.name').click();
+  assert.equal(await page.inputValue('#u-note'), 'Met');
+  assert.equal(await page.getAttribute('#u-follow .pill:has-text("Pick date")', 'aria-pressed'), 'true');
+  assert.equal(await page.inputValue('#u-date'), metDay);
+  await page.click('#save');
+  await page.waitForSelector('#toast:has-text("Saved")');
+  assert.deepEqual(await names(), ['Late Quote', 'Due Two'], 'out of Today\'s Chase');
+  assert.equal(await page.isHidden('#unsent'), true);
   await settled();
   let row = siteRow('S000001');
   assert.deepEqual([row.last_note, row.next_followup.getTime()], ['Met', dayCell(metDay).getTime()], 'the exact date shown');

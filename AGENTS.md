@@ -47,7 +47,7 @@ Node 22 or newer. All checks run locally with no Google account.
 | `npm test` | All tests: `node --test "tests/**/*.test.js"`. |
 | `npm run typecheck` | `tsc -p .`: type-checks `src/` (plain JS with JSDoc). |
 | `npm run check` | Type check, then tests. **Must pass before every commit.** |
-| `npm run check:browser` | Drives the owner's Links window, the salesman's page, the admin's screen, both summary screens and the Daily message (also in 300 seeded random sequences) in Chromium (the pages run against the real server code and fake sheets). Needs Playwright; skips if it isn't installed. Run it when any `.html` changes. |
+| `npm run check:browser` | Drives the owner's Links window, the salesman's page, the admin's screen, both summary screens, the Daily message (also in 300 seeded random sequences) and spec 015's screens, with saves going again by themselves and the list kept on the phone in 120 seeded random sequences, in Chromium (the pages run against the real server code and fake sheets). Needs Playwright; skips if it isn't installed. Run it when any `.html` changes. |
 | `npm run guide` | Rebuilds the PDF user guides (`docs/guide/`: salesmen's and Admin's) from fresh screenshots on fake data. Needs Playwright. **Only when the owner asks** (2026-11-11: not wanted for now). |
 | `npx clasp push --force` | Sends `src/` to Apps Script. Always `--force`: without it, in a non-interactive shell clasp **silently skips** the push. Git is the source of truth. |
 | `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the `.js` files and the `.html` files in `src/`). |
@@ -56,9 +56,10 @@ Node 22 or newer. All checks run locally with no Google account.
 
 Code rules that tests enforce (the tests are the source of truth; keep this list short):
 - **Public functions** (any page can call them, with any arguments) are an allow-list in
-  `tests/menu.test.js` (21). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
+  `tests/menu.test.js` (23). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
   sheet) starts with the signed-in-owner check; every `rep…` function with `requireRep_(k)` inside
-  `forSalesman_`, and returns only that salesman's data (ADR-0004); every `adminPage…` function
+  `forSalesman_`, and returns only that salesman's data: his own sites and their activity (ADR-0004,
+  ADR-0015); every `adminPage…` function
   (the owner's screen, opened by link) with `requireAdminLink_(k)` inside `forAdminPage_`
   (ADR-0010). A test checks each kind. Adding one: update the allow-list and the spec.
 - **No function name in two `src/` files** (tsc doesn't catch it for JS).
@@ -68,8 +69,13 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
 - A salesman call opens Sales Diary once and a save reads each tab once, inside the lock
   (`tests/speed.test.js`); replies carry only the changed card. `Activity` is never read whole
   (bottom-up blocks, `activitySince_`). Pages are served through `servedHtml_` (comments and
-  indentation removed, no build step); the served salesman's page stays ≤ 84,000 bytes (spec 011) and the
-  admin's has its own pin (`tests/served.test.js`).
+  indentation removed, no build step); the served salesman's page (`App.html` + `Rep.html`, his own
+  part the admin's page never gets) stays ≤ 100,000 bytes (spec 015, S15-17) and the admin's
+  (`App.html` + `Admin.html`) ≤ 119,500 (`tests/served.test.js`). Every link first gets a light
+  page with no data; the page asks for it (`repLoad` / `adminPageLoad`, ADR-0014).
+- Every row a save writes carries its `save_id`; a save found there is never run again (ADR-0014).
+  Changes to the page's save queue get a case in `tests/interleave.test.js` and the seeded
+  `tests/browser/resend-random.check.js`.
 - Link codes never go into git, logs or errors, and onto no page except the owner's Links
   window and the code holder's own page.
 - **Words on screen say "Admin", never "owner"** (owner P7-7). In code and docs "owner" is fine;
@@ -132,8 +138,9 @@ and anything that touches Meta-Data still need his OK.
 - Backend is Google Sheets + Google Apps Script web app (ADR-0001). Don't add servers or paid services.
 - Never commit secrets or credentials: `.clasprc.json`, OAuth tokens, rep link tokens, phone lists.
 - Rep links are secrets. See ADR-0002 before touching identification or links.
-- A salesman only ever gets his own sites and activity (ADR-0004). The yes/no duplicate-phone
-  check is the only exception. Test this on every new server function.
+- A salesman only ever gets his own sites and his own sites' activity (ADR-0004, ADR-0015: a
+  site's history, others' rows included, only while it is his). The yes/no duplicate-phone check
+  is the only exception. Test this on every new server function.
 - Salesmen and targets are **read** from the owner's "Mitchell Sales Meta-Data" sheet. **Never
   write to it.** App data goes in the "Sales Diary" sheet (ADR-0005).
 - Times are Pakistan time (`Asia/Karachi`). Money is PKR (Rs.).

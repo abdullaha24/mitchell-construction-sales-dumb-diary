@@ -212,7 +212,7 @@
       <div class="site-head" id="siteHead"></div>
       <button class="plain" id="editDetails" type="button" style="margin-top:10px">Edit details</button>
       <!-- Spec 015, the salesman's only (Rep.html): History, + New order on a Won site. -->
-      <button class="plain" id="history" type="button" hidden>History</button>
+      <button class="plain" id="history" type="button">History</button>
       <button class="big" id="newOrder" type="button" hidden>+ New order</button>
 
       <div class="section">Update</div>
@@ -498,14 +498,6 @@
         if (choice === 'keep') return keepKey;
         if (choice === 'date') return date;
         return workDay(addDays(todayKey(), { tomorrow: 1, '3days': 3, '1week': 7 }[choice] || 1));
-      }
-      // The follow-up buttons show the real day: "Tomorrow · Mon 7 Dec".
-      function followPills(box, options, now, onPick) {
-        box.textContent = '';
-        options.forEach(function (f) {
-          box.appendChild(pill(f[1] + (/date|keep/.test(f[0]) ? '' : ' · ' + shortDay(followKey(f[0]))), now === f[0],
-            function () { onPick(f[0]); }));
-        });
       }
       // Pick date on a Sunday asks first (spec 015).
       function sundayAsk(input, set) {
@@ -1198,8 +1190,8 @@
         card.appendChild(el('span', s.stage === rules().lostStage && s.lostReason ? 'Lost · ' + s.lostReason : s.stage, 'tag' + stageClass(s.stage)));
         if (!s.phone) card.appendChild(el('span', 'No number yet', 'tag nonum'));
         if (cold) card.appendChild(coldTag(cold));
-        if (entry && entry.status === 'saving') card.appendChild(el('span', entry.slow ? 'Still sending…' : 'Saving…', 'tag saving'));
-        if (entry && entry.status === 'checking') card.appendChild(el('span', 'Checking…', 'tag saving'));
+        // (one kept from last time, being asked about before it goes again, is on its way too: spec 015)
+        if (entry && entry.status !== 'failed') card.appendChild(el('span', entry.slow ? 'Still sending…' : 'Saving…', 'tag saving'));
         if (entry && entry.status === 'failed') {
           card.appendChild(el('span', 'Not saved. Tap to try again.', 'tag failed'));
           card.appendChild(el('div', entry.message, 'meta'));
@@ -1368,7 +1360,12 @@
         pills(px + 'terms', r.paymentTerms, o.terms, function (x) { o.terms = x; ch(); });
         $(px + 'lostBox').hidden = o.stage !== r.lostStage;
         pills(px + 'lost', data.lostReasons, o.lostReason, function (x) { o.lostReason = x; ch(); });
-        followPills($(px + 'follow'), options, o.followUp, function (f) { o.followUp = f; ch(); });
+        // The follow-up buttons show the real day: "Tomorrow · Mon 7 Dec".
+        $(px + 'follow').textContent = '';
+        options.forEach(function (f) {
+          $(px + 'follow').appendChild(pill(f[1] + (/date|keep/.test(f[0]) ? '' : ' · ' + shortDay(followKey(f[0]))), o.followUp === f[0],
+            function () { o.followUp = f[0]; ch(); }));
+        });
         d.hidden = o.followUp !== 'date';
         d.min = todayKey();
         d.max = addDays(todayKey(), 365);

@@ -508,6 +508,19 @@ test('the daily message: repeat orders under Won by whoever saved them, "(repeat
   assert.ok(north.includes('Won 1 Rs. 715,000'), 'the won site keeps its own Rs.; repeat orders add on top');
 });
 
+test('✓ Met and No answer are work: Followed up in the daily message, sites worked in summaries', () => {
+  activityId = 0;
+  const w = world({
+    sites: [site('S000001', 'RIA', 'Askari Homes'), site('S000002', 'RIA', 'F-11 Tower')],
+    activity: [act(pk(2026, 11, 3, 9), 'RIA', 'S000001', 'update', { note: 'Met', next_followup: pk(2026, 11, 6, 0) }),
+      act(pk(2026, 11, 3, 10), 'RIA', 'S000002', 'update', { note: 'No answer', next_followup: pk(2026, 11, 4, 0) })],
+  });
+  const north = plain(w.s.dailyFor_(w.diary, '2026-11-03', NOW)).regions[0].text;
+  assert.ok(north.includes('*RIA* · 2 activities\nFollowed up: Askari Homes, F-11 Tower'), north);
+  const week = plain(w.s.repSummaryFor_(w.diary, 'RIA', 'this-week', NOW));
+  assert.equal(week.tiles.find((t) => t.l === 'Sites worked').n, '2');
+});
+
 test("the admin's data: this month's repeat orders (site, its salesman now, Rs., day) and their sites' cards; the feed", () => {
   activityId = 0;
   const now = new Date();

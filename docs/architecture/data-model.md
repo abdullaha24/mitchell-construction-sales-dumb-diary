@@ -1,6 +1,8 @@
 # Data model (Google Sheets)
 
-> Status: **v0.9** (2026-11-11). v0.9: `Sites.earlier_contacts` and the `Activity` action `contact`
+> Status: **v1.0** (2026-12-04). v1.0 (spec 015, ADR-0014, ADR-0016): `Sites.orders`, `Sites.orders_rs`,
+> `Sites.no_answer_at`; `Activity.save_id` and the action `order`; notes up to 500 letters; his last list kept on
+> his phone. v0.9: `Sites.earlier_contacts` and the `Activity` action `contact`
 > (spec 011, ADR-0011: a new main contact person keeps the old one). v0.8: an `Activity` `update` row carries `value_rs` /
 > `payment_terms` only when they changed; the kept copy also holds last month, with a `months` part
 > (spec 009, owner S9-13). v0.7: `Activity.rep` can be `admin`, region and house targets kept
@@ -104,12 +106,15 @@ salesman's link works only while his `rep` is still in Meta-Data `Rep_Mapping`.
 | `payment_terms` | Credit | `Cash` or `Credit`. Required with a value. |
 | `lost_reason` | Other | An active `lost_reason` from `Lists`. Required at Lost / Dead; cleared when the site moves to any other stage. |
 | `next_followup` | 2026-11-06 | A date: midnight Pakistan time. Set when the site is added (Tomorrow by default). Drives *Today's Chase*. Blank at Won (Order) and Lost / Dead (owner P4-3). |
-| `last_note` | Waiting for consultant | The latest quick note (up to 200 letters); kept until a new one is written. Required if the lost reason is Other. A note the admin wrote starts **"Admin: "** (owner P7-4; also in the `Activity` note). |
+| `last_note` | Waiting for consultant | The latest quick note (up to **500** letters since spec 015; a line break is a space); kept until a new one is written. A ✓ Met writes *Met*; a No answer never writes it (spec 015, S15-20); a repeat order's note does. Required if the lost reason is Other. A note the admin wrote starts **"Admin: "** (owner P7-4; also in the `Activity` note). |
 | `created_at` | | Server timestamp. |
 | `updated_at` | | Server timestamp: the last change of any kind (Update, Edit details, Snooze). |
-| `worked_at` | | Server timestamp: when the site was added or last saved from the salesman's **Update** screen (spec 007, ADR-0009). **Drives "going cold"** (Sample / Trial or Rate Quoted, 7 days). Not written by Edit details, Snooze (owner P6-2) or the admin's Update (P7-5). Blank (a row typed by hand) → `created_at` is used. |
+| `worked_at` | | Server timestamp: when the site was added or last saved from the salesman's **Update** screen (spec 007, ADR-0009); since spec 015 also ✓ Met, No answer and + New order. **Drives "going cold"** (Sample / Trial or Rate Quoted, 7 days). Not written by Edit details, Snooze (owner P6-2) or the admin's Update (P7-5). Blank (a row typed by hand) → `created_at` is used. |
 | `note_at` | | Server timestamp: when `last_note` was written (adding a site or an Update with a note). The day on the card's last-spoken line. Blank → the note shows without a day. |
 | `earlier_contacts` | `923331112222 · Asif · 2026-11-11` | The site's **earlier contacts** (spec 011, ADR-0011): plain text, one person per line, **newest first**, `<phone or -> · <name> · <yyyy-MM-dd>` (the day they stopped being main; phone first and date last, so a name with " · " still parses). At most **20** people (the oldest drops off; the history keeps it; a line typed by hand is never dropped and keeps its place). Written by an Update with + New contact person or Make main, and by Edit details' "Yes, keep the old one"; written as text (`asText_`). A line that doesn't parse (typed by hand) is shown as typed and kept unchanged. A main number that isn't a real number moves, as typed, into the name with phone `-`. The main number is never also kept here: whenever `contact_phone` changes (a new contact, Make main, Edit details, the "add the number" box), a line with that number is removed. Blank = none. A salesman's page gets them only for his own sites (ADR-0004); the duplicate check reads them as yes/no. |
+| `orders` | 2 | **Repeat orders** of this Won (Order) site (spec 015, ADR-0016): how many + New order saves it has had. Blank (or anything typed by hand that isn't a whole number) = 0. The card shows *"3 orders · Rs. …"* (1 + this). `value_rs` stays the first order's. Corrected by the owner by hand (with the `order` rows) if needed. |
+| `orders_rs` | 50000 | The repeat orders' total whole Rs. (spec 015). Blank = 0. The card's Rs. is `value_rs` + this. |
+| `no_answer_at` | | Server timestamp of the last **No answer** (spec 015, S15-20): the card shows *"Tried Fri 4 Dec · no answer"* under its last note. Cleared by his next work save on the site (an Update, ✓ Met, + New order); a snooze, Edit details, a contact-only Update or the admin's Update leave it. Blank = none. |
 
 ### Tab `Activity`: history, append-only
 One row per change. **Never edited or deleted by the app.**
@@ -120,14 +125,15 @@ One row per change. **Never edited or deleted by the app.**
 | `timestamp` | | Server time. |
 | `rep` | RIA | Who made the change: a salesman's code, or **`admin`** for an Update the owner made from his admin screen (spec 008, ADR-0010; the site's salesman is in `Sites.rep`). Admin rows never count as a salesman's work. |
 | `site_id` | `S000123` | |
-| `action` | stage_change | `created` (new site; since spec 005 with the stage it started at and its value, terms, reason and note), `stage_change` (with `from_stage` / `to_stage`), `update` (same stage: value, note or follow-up; since spec 009 its `value_rs` / `payment_terms` are filled **only when the Rs. or Cash / Credit changed**, so a revised price can be told from a plain note (owner S9-13); rows saved before keep the value either way), `details` (Edit details: `note` lists what changed, with the old → new number), `snooze` (spec 007: the follow-up pushed from the card; `next_followup` = the new date, other detail columns blank; not counted as work), `contact` (spec 011: a new main contact person; `note` = *"New contact: Bilal · 923001234567 (was Asif · 923331112222)"* or *"Main contact again: …"*, other detail columns blank; a save but never work, like `details`). An Update with a new contact and other changes writes its `update` / `stage_change` row and then the `contact` row (ID one more) in one write; a contact-only Update writes only the `contact` row (no `worked_at`, no `note_at`). Edit details' "Yes, keep the old one" writes a `contact` row, plus a `details` row only if other fields changed. |
+| `action` | stage_change | `created` (new site; since spec 005 with the stage it started at and its value, terms, reason and note), `stage_change` (with `from_stage` / `to_stage`), `update` (same stage: value, note or follow-up; since spec 009 its `value_rs` / `payment_terms` are filled **only when the Rs. or Cash / Credit changed**, so a revised price can be told from a plain note (owner S9-13); rows saved before keep the value either way), `details` (Edit details: `note` lists what changed, with the old → new number), `snooze` (spec 007: the follow-up pushed from the card; `next_followup` = the new date, other detail columns blank; not counted as work), `contact` (spec 011: a new main contact person; `note` = *"New contact: Bilal · 923001234567 (was Asif · 923331112222)"* or *"Main contact again: …"*, other detail columns blank; a save but never work, like `details`), `order` (spec 015, ADR-0016: + New order on a Won site; `value_rs`, `payment_terms` and `note`, other detail columns blank; work; **never** changes a site's won or quoted Rs. in any count: it is won Rs. on its own day, for the site's current salesman in summaries and for whoever saved it in the daily message). ✓ Met is an `update` row with `note` *Met*; No answer an `update` row with `note` *No answer* (spec 015). An Update with a new contact and other changes writes its `update` / `stage_change` row and then the `contact` row (ID one more) in one write; a contact-only Update writes only the `contact` row (no `worked_at`, no `note_at`). Edit details' "Yes, keep the old one" writes a `contact` row, plus a `details` row only if other fields changed. |
 | `from_stage` | Sample / Trial | Blank if not a stage change. |
 | `to_stage` | Rate Quoted | |
 | `value_rs` | 450000 | On `created` and `stage_change` rows at Rate Quoted / Won (Order); on an `update` row only when it changed (spec 009). |
 | `payment_terms` | Credit | With `value_rs`. |
 | `lost_reason` | | If given. |
-| `note` | Quoted WP-100 @ Rs. 1,450 | |
-| `next_followup` | 2026-11-06 | If changed. |
+| `note` | Quoted WP-100 @ Rs. 1,450 | Up to 500 letters (spec 015). |
+| `next_followup` | 2026-11-06 | If changed. Tomorrow / 3 days / 1 week, Snooze, ✓ Met and No answer never land on a Sunday: Monday instead (spec 015, S15-19); a picked date may. |
+| `save_id` | `Xb3kP9…` | The save's one-time ID (spec 015, ADR-0014), on **every** row a save writes (an Update and its `contact` row share it). A save found here (by its ID and `rep`) is never run again, however late it is sent again; `repSaveStatus` looks here after the 6-hour memory (up to 14 days back, from the bottom). Blank on rows from before spec 015 and rows typed by hand. |
 
 ### Tab `Lists`: pick-list values
 So the owner can change buttons without code changes.
@@ -156,9 +162,26 @@ Starting contents (filled in by phase 1 setup, only when a list has no rows yet)
 | Store | Key | Holds |
 | --- | --- | --- |
 | Script Properties | `salesmen` | The salesmen list from `Rep_Mapping` (codes and regions only), **each current salesman's `Rep-Targets` amount for last month, this month and next month** (as `RIA\|yyyy-MM`: whole Rs.; next month so the 1st of a month rolls over without a refresh, spec 006; last month for the Last month summary, spec 009), **the `Targets` amounts for North, Center, South and `UNASSIGNED`** for the same three months, in their own `regionTargets` part (spec 008, admin only), **`months`: the three months it holds** (spec 009), and when it was read. Used for 24 hours, then read again (a copy without targets or `regionTargets`, from before spec 006 / 008, or whose `months` are missing or don't hold last month and this month, from before spec 009, is read again at once); **Sales Diary → Refresh salesmen & targets**, Check setup and the Links window refresh it at once (specs 005, 006). Script Properties can only be seen by the script's owner. A salesman's page receives only his own target for this month (his summary: his own for the summary's month); region and house targets reach only the admin. |
-| Script cache | `save:<rep>:<saveId>` | What a save did, for 6 hours, so a repeat after a lost reply isn't saved twice (specs 003–005). The admin's saves use `save:admin:<saveId>` (spec 008). |
+| Script cache | `save:<rep>:<saveId>` | What a save did, for 6 hours, so a repeat after a lost reply isn't saved twice (specs 003–005). The admin's saves use `save:admin:<saveId>` (spec 008). After 6 hours `Activity.save_id` does the same job (spec 015). |
+
+## Kept on the phone (spec 015, ADR-0014)
+
+Browser storage of the phone that opened the link (never sent anywhere). A salesman's keys end with
+`<kh>`: the first 32 hex digits of the SHA-256 of his link code, sent with the light page; **his link
+code itself is never stored**. The admin's keys end with `admin` (he keeps no list).
+
+| Key | Holds |
+| --- | --- |
+| `salesdiary.list.<kh>` | His last list as Google sent it (his own sites, the pick-lists, his own target; never the code) and the clock gap, shown greyed at once on the next open. Updated on every fresh load and every save. |
+| `salesdiary.queue.<kh>` | His saves waiting to be sent or confirmed, each with its flags: `refused` (Google answered why: never sent again by itself), `failed` (failed at least once: the red banner), `tries` ("Something went wrong", at most 3), `at` (when it was made). |
+| `salesdiary.draft.<kh>…` | Drafts: the New Site form; `.update.<site>`, `.edit.<site>`, `.order.<site>`. |
+| `salesdiary.tab.<kh>` | Which open tab sends waiting saves by itself (claimed for 2.5 minutes at a time). |
+
+Saves and drafts kept by the version before under `salesdiary.queue.<rep>` / `salesdiary.draft.<rep>…`
+are moved under `<kh>` the first time Google's data comes. Everything under `<kh>` is wiped only when
+`repLoad` says that same code no longer works.
 
 ## Not modelled yet
 - Contact roles (site engineer / thekedar / procurement) for earlier contacts (spec 011: later, if wanted).
-- Dealer repeat orders (later phase).
+- An `Orders` tab for payment collection (ugrahi): can be built from the `order` rows when that phase comes (ADR-0016).
 - Payment recovery / ugrahi (later phase).

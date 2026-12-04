@@ -1,6 +1,6 @@
 # 015: An easier diary (fixes from the DSS test)
 
-- **Status:** Approved (build not started)
+- **Status:** Built (2026-12-04; not pushed: the live `Sites` / `Activity` columns first, see Data)
 - **Owner approval:** **Approved 2026-12-04** as a whole, after a cold review; every item was
   approved one by one in the owner interview the same day (S15-1 … S15-21).
 - **Related:** the DSS usability test (2026-12-04: a tester agent used the live app as test
@@ -229,43 +229,92 @@ the diary is something a salesman wants to open and the owner's numbers are righ
   reverse of `adminParts`). Salesman's page cap **84,000 → 100,000** (S15-17); if the build
   measures more, the owner is told before raising it again. The admin's pin is set from a
   measurement after the build (shared parts: resend, banner, Back, weekdays, notes, Sundays,
-  orders in counts) and stated in this spec.
+  orders in counts) and stated in this spec. **As built:** salesman's page 99,639 bytes served
+  (`App.html` 88,870 + `Rep.html` 10,769; 361 bytes left under 100,000); admin's page 118,926
+  (`App.html` + `Admin.html`), pinned at **119,500** (was 111,800).
 - Docs in the same change: `data-model.md`, AGENTS.md (allow-list 23, page caps, the ADR-0004 line
   "his own sites' activity"), ADR-0004 gets a pointer to ADR-0015, `handoff.md`.
 
 ## Acceptance criteria
-- [ ] No signal / passing Google error / Busy → the save lands by itself once; a refused save is
+- [x] No signal / passing Google error / Busy → the save lands by itself once; a refused save is
       never resent; "Something went wrong" at most 3 times; old-version queue entries sorted right;
       only one tab sends; > 5 h waits ask first; a landed save found by `save_id` after the 6-hour
       memory is gone is never run again (test).
-- [ ] Banner only after a failure, counts right (mixed text), vanishes; admin page too.
+- [x] Banner only after a failure, counts right (mixed text), vanishes; admin page too.
 - [ ] Back on every screen and question listed; main list one Back from leaving after Save/Cancel;
       code kept in the address; drafts kept; checked live in Chrome and WhatsApp's browser.
 - [ ] Light first page: logo + "Opening your diary…" shows before the list (checked live in
       Google's frame); kept list at once, greyed, saves wait; overnight list shows today; no-signal
       message; wiped only when `repLoad` refuses that same code; a mistyped link wipes nothing.
-- [ ] Due today: no pre-pick, no Keep; Save blocked until picked; not for contact-only, Won, Lost.
-- [ ] ✓ Met / No answer: right dates (exact date sent, Sunday → Monday), count as work, Followed up
+- [x] Due today: no pre-pick, no Keep; Save blocked until picked; not for contact-only, Won, Lost.
+- [x] ✓ Met / No answer: right dates (exact date sent, Sunday → Monday), count as work, Followed up
       in the daily message; No answer keeps the last note and shows "Tried …"; hidden on a card
       with a waiting save; refused → Update filled in; cases in `interleave.test.js`.
-- [ ] Sundays skipped on every quick date and Snooze; Pick date asks.
-- [ ] Notes: grows, counter from 450, 500 kept whole (server, both pages), line breaks → space.
-- [ ] History: 10 newest + More, who-did-it, nothing for a site not his (test), handed-over site
+- [x] Sundays skipped on every quick date and Snooze; Pick date asks.
+- [x] Notes: grows, counter from 450, 500 kept whole (server, both pages), line breaks → space.
+- [x] History: 10 newest + More, who-did-it, nothing for a site not his (test), handed-over site
       full; `Activity` never read whole (speed test).
-- [ ] + New order: `order` row, never re-run; counted on its own day in summaries (running and
+- [x] + New order: `order` row, never re-run; counted on its own day in summaries (running and
       finished), daily message (by who saved it), admin Team / This month / Today, scoreboard,
       % of target; never changes a won or quoted Rs. (tests in summary and daily); card total
       right; Won 0 + Rs. shown; refused from the admin link.
-- [ ] Own duplicate: Open buttons (≤ 3), one question before a second site, Back to the draft;
+- [x] Own duplicate: Open buttons (≤ 3), one question before a second site, Back to the draft;
       team warning unchanged.
-- [ ] New Site order and area picker (6 most-used or fewer, search, All areas A–Z); Edit details.
-- [ ] Weekday dates (not in WhatsApp texts); Clear form; All My Parties order; lost reason on cards.
-- [ ] Scoreboard: Rs. = his Summary's This month; streak rules (Sunday, team-idle days, today,
+- [x] New Site order and area picker (6 most-used or fewer, search, All areas A–Z); Edit details.
+- [x] Weekday dates (not in WhatsApp texts); Clear form; All My Parties order; lost reason on cards.
+- [x] Scoreboard: Rs. = his Summary's This month; streak rules (Sunday, team-idle days, today,
       30+); refreshed after a win or order.
-- [ ] Quotes given Rs. = last value inside the period from created / stage_change / update rows.
-- [ ] `npm run check` and `npm run check:browser` green; allow-list 23 with privacy tests; served
+- [x] Quotes given Rs. = last value inside the period from created / stage_change / update rows.
+- [x] `npm run check` and `npm run check:browser` green; allow-list 23 with privacy tests; served
       pages within their caps; a seeded random browser check for auto-resend and the kept list.
 - [ ] Live: re-tested as `DSS` by a tester agent before the test data is cleaned up.
+
+Not ticked yet: Back and the light first page are built and checked in Chromium on fake sheets
+(`tests/browser/easier.check.js`), but their **live** checks (Android Chrome, WhatsApp's browser,
+Google's frame) are still to do.
+
+## Build notes
+Choices the build made where the spec left room (2026-12-04; closest to the owner's intent):
+1. **Refused links.** `doGet` still checks the link, but every code shaped like ours that isn't the
+   admin's (working, cancelled, unknown, a salesman no longer in `Rep_Mapping`) gets the same light
+   salesman page; its `repLoad` refuses a code that no longer works, which wipes what the phone kept
+   for that code and shows *"This link doesn't work. Ask the admin for a new one."* in the page. If
+   `doGet` refused with the old no-script page, the phone could never wipe the list. Junk codes still
+   get that page with no sheet opened; nothing hints whether a link existed.
+2. **What the phone keeps** sits under a one-way scramble of the code (`kh`: SHA-256, 32 hex digits,
+   worked out by the server and sent with the light page): his list, and since spec 015 also his
+   drafts and waiting saves (they used to be under his salesman code), so "wiped for that code"
+   touches only that code's. The version before's keys are moved the first time Google's data comes.
+   The code itself is never stored.
+3. **The 6-hour memory comes first.** Within it, a save sent again with the same ID but changed
+   content still runs again (spec 008's `redo`); after it, `Activity.save_id` says it landed and it is
+   never run again. + New order is never run again, even changed (`report`).
+4. **> 5 hours.** `repSaveStatus(k, ids, since)` searches `Activity` only when a save is older than
+   5 hours, from that time and at most **14 days** back; older than that it is *"Not sure it was
+   saved. Open it to check."* (never sent by itself). Saves kept by the version before count as made
+   when they are moved (the server's `save_id` check still keeps them from running twice).
+5. **One tab sends by itself**: the resends. A save he taps in a tab is sent by that tab. The claim
+   lasts 2.5 minutes and is given up when the page closes. A save he has open (retrying it) is
+   never sent behind his back. Waiting saves also go after any save that went through.
+6. The **"Checking…"** tag is gone: a save kept from last time, being asked about, shows *Saving…*
+   (the spec's three tags).
+7. **✓ Met / No answer** sit in their own row with Snooze, under Call / WhatsApp, so all stay big
+   at 360 px; their toast is the only one (no second "Saved"). The scoreboard is also asked for
+   again after his first work save of the day (so the streak counts today).
+8. **Repeat orders on screen**: the Won tile counts sites won; its Rs. adds the orders and its tap
+   list shows each order after the sites (*"Repeat order Rs. 15,000 · Cash · Thu 3 Dec"*); the Won
+   table's count reads *"1 + 2 repeat orders"*; the WhatsApp text adds *"Won Rs. includes 2 repeat
+   orders"* (or *"Won 0 · Rs. 15,000 (repeat orders)"*); the daily total *"Won 0 Rs. 15,000 (repeat
+   orders)"*. The admin's This month lists them under *"Repeat orders · 1 · Rs. 15,000"*.
+9. **Quotes given Rs.** is the last value saved for the site inside the period by any created,
+   stage_change or update row, as written (a later move to Won at another price counts too).
+10. **History lines**: an Update shows its note (Met, No answer…) or its Rs., else *"Follow-up <day>"*;
+    numbers as he knows them (0300 1234567).
+11. **Page size**: to fit 100,000, the team-table styles moved to `Admin.html` and some page code was
+    shared. 361 bytes are left: the speed pass (spec 013) should find room before anything else is
+    added.
+12. The PDF user guides were not rebuilt (owner: only when asked); `scripts/guide/shots.js` still
+    taps *+ New area* and needs updating when the guide is next built.
 
 ## Out of scope
 Note phrases (S15-6: no); area clean-up and a house-number hint (S15-12: leave); "45k" / "lac" in

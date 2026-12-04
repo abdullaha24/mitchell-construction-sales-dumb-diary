@@ -41,7 +41,6 @@
   function repStart() {
     var kept = fetchStored(listKey());
     if (kept && kept.d && kept.d.sites) { data = kept.d; data.k = k; clockGap = kept.g || 0; confirmAll(data.sites); }
-    $('history').hidden = false;
     $('history').onclick = openHistory;
     $('newOrder').onclick = function () { repOrder(); };
     $('histBack').onclick = function () { back1(); showOnly('site'); };

@@ -173,7 +173,8 @@
     if (name === 'summary' && !sum.o) A_SUM.rep = '';
     $('adminTabs').hidden = name !== 'list';
     $('refresh').hidden = name !== 'list';
-    $('editDetails').hidden = true;
+    // (History and + New order are the salesman's own: spec 015)
+    $('editDetails').hidden = $('history').hidden = true;
     $('newSite').hidden = true;
     $('tabs').hidden = true;
     var box = $(name === 'daily' ? 'dailyView' : 'sumView');
