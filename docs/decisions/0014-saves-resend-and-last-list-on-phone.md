@@ -1,6 +1,6 @@
 # 0014: Saves resend themselves; the page opens light and shows his kept list
 
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-04, with spec 015)
 - **Date:** 2026-12-04
 - **Deciders:** owner (S15-1, S15-3, S15-18, after the DSS test) / agent (how)
 

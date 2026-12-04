@@ -1,6 +1,6 @@
 # 0016: Repeat orders are `order` rows in `Activity`, totalled on the site
 
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-04, with spec 015)
 - **Date:** 2026-12-04
 - **Deciders:** owner (S15-10) / agent (storage)
 

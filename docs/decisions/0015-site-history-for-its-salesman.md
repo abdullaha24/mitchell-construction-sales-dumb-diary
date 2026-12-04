@@ -1,6 +1,6 @@
 # 0015: A salesman sees the full history of the sites that are his now
 
-- **Status:** Proposed
+- **Status:** Accepted (owner, 2026-12-04, with spec 015)
 - **Date:** 2026-12-04
 - **Deciders:** owner (S15-8, S15-9)
 

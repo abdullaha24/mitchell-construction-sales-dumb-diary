@@ -1,8 +1,8 @@
 # 015: An easier diary (fixes from the DSS test)
 
-- **Status:** Draft (cold-reviewed once, 2026-12-04; fixes folded in)
-- **Owner approval:** _pending_. Every item was approved one by one in the owner interview of
-  2026-12-04 (S15-1 … S15-21); this spec needs his OK as a whole before any code.
+- **Status:** Approved (build not started)
+- **Owner approval:** **Approved 2026-12-04** as a whole, after a cold review; every item was
+  approved one by one in the owner interview the same day (S15-1 … S15-21).
 - **Related:** the DSS usability test (2026-12-04: a tester agent used the live app as test
   salesman `DSS`, Center); specs 003–012; ADR-0002, ADR-0004, ADR-0009, ADR-0010, ADR-0012; new
   ADR-0014 (opening, kept list, saves resend), ADR-0015 (site history), ADR-0016 (repeat orders).
