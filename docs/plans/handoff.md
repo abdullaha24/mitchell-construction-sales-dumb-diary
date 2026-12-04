@@ -48,8 +48,8 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 
 ## Next
 0000. **Spec 015 (Draft, 2026-12-04): an easier diary**, from the DSS usability test. The owner
-   approved each item one by one (S15-1 … S15-17, `open-questions.md`) and wants them all in one
-   release; ADRs 0014–0016 Proposed. **Next:** cold review of the spec → fold fixes → owner
+   approved each item one by one (S15-1 … S15-21, `open-questions.md`) and wants them all in one
+   release; ADRs 0014–0016 Proposed; cold-reviewed once and fixed. **Next:** owner
    approves the whole spec → build (builder subagents + cold reviewer, as usual) → re-test live as
    `DSS` → cleanup. The full tester report was not saved (its agent couldn't write files); its
    findings are in spec 015. **Test salesman `DSS` (Center) is still live on purpose** (owner: don't

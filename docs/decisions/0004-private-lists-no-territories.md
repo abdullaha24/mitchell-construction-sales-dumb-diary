@@ -1,6 +1,7 @@
 # 0004: Private lists per salesman, no territories
 
-- **Status:** Accepted
+- **Status:** Accepted. *If ADR-0015 is accepted: a salesman also sees other people's past rows on
+  sites that are his now (site history).*
 - **Date:** 2026-11-04
 - **Deciders:** owner (interview Q9, Q9c, Q9d)
 

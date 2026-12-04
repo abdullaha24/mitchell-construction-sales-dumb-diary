@@ -21,6 +21,9 @@ rest of ADR-0004 stands.
 - **Only his own rows**: strict ADR-0004, but the handed-over site arrives with no past.
 - **Full history without names**: same data, hides who; less useful for asking a colleague.
 
+How it's read: `Activity` bottom-up in blocks (never whole, as `activitySince_`), stopping at 11 rows
+of the site or 5 minutes before the site's `created_at`.
+
 ## Consequences
 - Tests: a site that isn't his returns nothing; a handed-over site returns the old rows.
 - The only data a salesman newly sees is past work on sites the owner chose to give him.

@@ -219,4 +219,7 @@ release, but interview me about each fix"):
 | S15-15 | Lists? | **Yes:** All My Parties open first by last worked, Closed at the bottom; lost reason on Lost cards. **No:** renaming Hot Pipeline; area buttons on Today's Chase. |
 | S15-16 | Bigger ideas? | **Only his scoreboard: won vs target bar + "Logged N days in a row" on his main page** (reverses Q12c / S9-6 and S9-9 for his own numbers). **No:** Share my day, WhatsApp ready message, payment reminders. |
 | S15-17 | The salesman's page size cap (84,000 bytes, ~1.5 KB left)? | **Raise to 100,000, then the speed pass** (agent's recommendation). |
-
+| S15-18 | (After the cold review) Showing the logo and kept list early means the page must come without data and fetch it after: fresh list ~1–2 s later than today, first open on a new phone slower. OK? | **Yes: light page first + kept list** (agent's recommendation; ADR-0014). |
+| S15-19 | (After the cold review) A quick follow-up landing on Sunday? | **Move to Monday everywhere**: Tomorrow, 3 days, 1 week, Snooze, Met, No answer; Pick date asks "Sunday is the day off. Pick it anyway?" (agent's recommendation). |
+| S15-20 | (After the cold review) Does "No answer" replace the card's last note? | **No: keep the real last note**, with "Tried <day> · no answer" under it (agent's recommendation). |
+| S15-21 | (After the cold review) What counts in the streak; holidays? | **Real work only** (not snoozes); label "Worked N days in a row"; Sundays and days when nobody in the team worked are skipped, so holidays don't break it (agent's recommendation). |

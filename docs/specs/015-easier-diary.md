@@ -1,189 +1,270 @@
 # 015: An easier diary (fixes from the DSS test)
 
-- **Status:** Draft
-- **Owner approval:** _pending_. Every item below was approved one by one in the owner interview of
-  2026-12-04 (S15-1 … S15-17); this spec needs his OK as a whole before any code.
-- **Related:** the DSS usability test (2026-12-04, a tester agent using the live app as test
-  salesman `DSS`, Center); specs 003–007, 009, 011, 012; ADR-0004, ADR-0009; new ADR-0014
-  (saves resend themselves, last list kept on the phone), ADR-0015 (site history for the site's
-  salesman), ADR-0016 (repeat orders). Spec 013 (speed pass) follows this one.
+- **Status:** Draft (cold-reviewed once, 2026-12-04; fixes folded in)
+- **Owner approval:** _pending_. Every item was approved one by one in the owner interview of
+  2026-12-04 (S15-1 … S15-21); this spec needs his OK as a whole before any code.
+- **Related:** the DSS usability test (2026-12-04: a tester agent used the live app as test
+  salesman `DSS`, Center); specs 003–012; ADR-0002, ADR-0004, ADR-0009, ADR-0010, ADR-0012; new
+  ADR-0014 (opening, kept list, saves resend), ADR-0015 (site history), ADR-0016 (repeat orders).
+  Spec 013 (speed pass) follows this one.
 
 ## Why
-A tester used the live app for 30 minutes as a salesman on a cheap phone with a weak signal. The
-app is solid (instant saves, strong search, no double saves), but everyday jobs cost too many taps,
-saves made without signal quietly never arrive, the Back button throws him out, the first open is a
-blank white screen, and a site forgets its own past. The owner wants all approved fixes in one
-release, so the diary is something a salesman wants to open, and the owner's numbers are right.
+A tester used the live app for 30 minutes as a salesman on a cheap phone with a weak signal. The app
+is solid (instant saves, strong search, no double saves), but everyday jobs cost too many taps, saves
+made without signal quietly never arrive, the Back button throws him out, the first open is a blank
+white screen, and a site forgets its own past. The owner wants every approved fix in one release, so
+the diary is something a salesman wants to open and the owner's numbers are right.
 
 ## What the salesman sees and does
 
 ### 1. Saves that never get lost (S15-1; ADR-0014)
-- A save that failed **for lack of signal** is **sent again by itself**: when the phone gets signal
-  back, each time the app opens, and every 60 seconds while any are waiting. Saves go one at a time,
-  oldest first, exactly as now (the queue, `saveId`, `repSaveStatus`).
-- A save the **server refused** (e.g. "this site was changed a moment ago", a rule he broke) is
-  **never** resent by itself: it stays orange with its reason, as today.
-- While anything is waiting or failed, a **red banner** shows at the top of every tab:
-  *"2 not sent yet. They'll go when you have signal."* (1: *"1 not sent yet…"*). Tapping it shows
-  the list (All My Parties filtered to those sites). It disappears when all are sent. A refused save
-  makes the banner say *"1 not saved. Tap to fix."*
+- A save that failed **without a refusal from the server** (no signal, Google's own passing errors,
+  "Busy right now", the 2-minute give-up) is **sent again by itself**: when the phone gets signal
+  back, each time the app opens, and every 60 seconds while any wait. One at a time, oldest first,
+  through the existing queue. Only **one open tab** sends (the others wait).
+- A save the **server refused** (the reply says why: "changed a moment ago", a rule he broke, "not
+  your site") is **never** resent by itself: it stays orange with its reason, as today. *"Something
+  went wrong"* is resent at most 3 times, then treated as refused.
+- Saves already in a phone's queue from the old version are sorted the same way on first open.
+- A **red banner** at the top of every tab, only for saves that have **failed at least once**:
+  *"2 not sent yet. They'll go when you have signal."*; with refused ones *"1 not saved · 2 not sent
+  yet. Tap to see."* Tapping lists those sites. It disappears when all are sent.
+- A save that has waited **more than 5 hours** is not resent blindly: the page first asks whether it
+  landed (see Rules); if that can't be told, its card says *"Not sure it was saved. Open it to
+  check."*
 - The card's tags stay: *Saving…* / *Still sending…* / orange *Not saved. Tap to try again.*
+- The admin's page shares the queue code: it gets the auto-resend and the banner too.
 
 ### 2. The phone's Back button (S15-2)
-- Back goes back **one screen**: Update / Edit details / New Site → the list he came from; a
-  summary's site list → that summary; Summary → his list; the Snooze sheet closes. On his main list,
-  Back leaves the app as now.
-- What he typed stays as a draft (as now), so Back never loses anything.
-- Built on Apps Script's own history API (`google.script.history`), since the page sits inside
-  Google's frame.
+- Back goes back **one screen**: Update / Edit details / New Site / History / All areas → where he
+  came from; a summary's site list → that summary; Summary → his list; the banner's list → his list;
+  any open question (Sunday, Clear form, duplicate, Save without a number) or the Snooze sheet
+  closes. *Open <site>* from New Site → Back returns to the New Site form. On his main list, Back
+  leaves the app as now.
+- Every way back inside the app (✕, Cancel, Save) also steps the phone's history back, so the main
+  list is always one Back from leaving. The link's code always stays in the address.
+- What he typed stays as a draft (as now). Built on Apps Script's history API
+  (`google.script.history`) plus the page's own `history.back()`.
+- Salesman's page and the admin's page alike. Checked live in Android Chrome and in WhatsApp's
+  in-app browser.
 
-### 3. Opening: never a blank screen (S15-3; ADR-0014)
-- The page's first bytes draw the Mitchell logo strip and *"Opening your diary…"* before any script
-  runs.
-- If this phone has his list from last time, it shows **at once**, slightly greyed, with
-  *"Updating…"* at the top; taps that would save wait until the fresh list lands (a tap shows
-  *"One moment, updating…"*). The fresh list replaces it within the normal load time.
-- The kept list is his own data only, on his own phone, under his link (as drafts are today). If
-  the server says his link doesn't work, the kept list and drafts on that phone are wiped.
+### 3. Opening: never a blank screen (S15-3, S15-18; ADR-0014)
+- Today Google builds the page **with his list inside** before sending anything, so nothing can
+  show early. From now on the link first gets a **light page with no data**: the Mitchell logo strip
+  and *"Opening your diary…"*. The page then asks for his list (`repLoad`).
+- If this phone kept his list from last time, it shows **at once**, greyed, with *"Updating…"* on
+  top. He can scroll, search, open a site, Call and WhatsApp; **anything that saves waits** (a tap
+  says *"One moment, updating…"*). A form opened on the kept list is re-checked against the fresh
+  site when it lands.
+- Today's date on a kept list comes from the phone's clock plus the clock gap kept with the list, so
+  an overnight list shows today's Chase, not yesterday's.
+- If the fresh list can't be fetched: *"No signal. Showing your list from Sat 5 Dec."* and **Try
+  again**.
+- The kept list is his own data only, stored under a one-way scramble (hash) of his link code. It is
+  wiped only when `repLoad` says **that same code** no longer works (cancelled, or he left), along
+  with his drafts and waiting saves for that code. A mistyped link never wipes anything.
+- First open on a new phone: about 1–2 s later to the list than today (owner S15-18 accepted this);
+  every later open shows the kept list within a few seconds even on a weak signal.
+- The admin's page keeps no list on the phone; it loads in two steps the same way.
 
 ### 4. A visit on a site due today leaves Today's Chase (S15-4)
-- On the Update screen, a site whose follow-up is **today** pre-picks **nothing** (no *Keep*).
-  Save then says *"Pick when to follow up"* until he taps Tomorrow / 3 days / 1 week / Pick date.
+- On the Update screen, a site whose follow-up is **today** shows the follow-up buttons with
+  **nothing picked** (*Keep* is not offered for today). Save says *"Pick when to follow up"* until he
+  taps one.
+- Not asked when the Update only changes the contact person (a contact-only save keeps the date),
+  or when the stage moves to Won or Lost.
 - Unchanged: a future date pre-picks *Keep <date>*; a late site or one with no date pre-picks
-  Tomorrow; Won and Lost have no follow-up.
+  Tomorrow. Salesman's page and the admin's Update alike.
 
-### 5. One-tap "✓ Met" and "No answer" (S15-5)
-- Every open card on **Today's Chase** gets two big buttons next to Snooze: **✓ Met** and
-  **No answer**.
-- **✓ Met** saves an Update with note *"Met"* and next follow-up **in 3 days**; **No answer** saves
-  an Update with note *"No answer"* and next follow-up **tomorrow**. Same stage, Rs. and terms.
-  One tap, no screen; a toast says *"Met · next Mon 7 Dec"*.
-- Both are ordinary Updates: they count as work (sites worked, going cold reset, `worked_at`,
-  `note_at`), show as *Followed up* in the daily message and in summaries, and go through the save
-  queue like any save (so fix 1 covers them).
-- A date that would land on Sunday moves to Monday.
+### 5. One-tap "✓ Met" and "No answer" (S15-5, S15-19, S15-20)
+- Every card on **Today's Chase** (open sites only) gets two big buttons beside Snooze: **✓ Met**
+  and **No answer**. One tap saves at once; a toast says *"Met · next Mon 7 Dec"*.
+- **✓ Met**: an Update with note *"Met"*, next follow-up **3 days** from today.
+  **No answer**: next follow-up **tomorrow**.
+- The page sends the **exact date** shown at the tap (so a resend a day later keeps it); the server
+  refuses a past date.
+- **No answer keeps the real last note** (S15-20): the card still shows the last conversation, with
+  *"Tried Fri 4 Dec · no answer"* under it, until his next save with a note or any other work.
+- Both count as **work** (sites worked, days worked, going cold reset, `worked_at`), show as
+  *Followed up* in the daily message and summaries, and go through the queue (fix 1).
+- Not offered on a card that has a save waiting or failed (its tag shows instead), so a quick tap
+  can't overtake an older save of the same site.
+- If the server refuses one, the card goes orange; tapping opens the Update screen with *Met* (or
+  *No answer*) and the date already filled in.
 
-### 6. Notes: see what you type, 500 letters (S15-7)
-- The note box (Update, New Site, the admin's Update) grows as he types (2 to 4 lines visible).
-- Limit **500** letters (was 200). From 450 a counter shows *"470 / 500"*.
+### 6. Sundays (S15-19)
+- **Tomorrow / 3 days / 1 week**, **Snooze** and **✓ Met / No answer** never land on a Sunday: they
+  move to Monday, and the button shows the real day (*"Tomorrow · Mon 7 Dec"*).
+- **Pick date** on a Sunday asks *"Sunday is the day off. Pick it anyway?"* (**Yes** / **Pick
+  another**).
 
-### 7. Site history (S15-8, S15-9; ADR-0015)
+### 7. Notes: see what you type, 500 letters (S15-7)
+- The note box (Update, New Site, + New order, the admin's Update) grows as he types (2 to 4 lines).
+- Limit **500** letters (was 200). From 450 a counter shows *"470 / 500"*. A line break he types is
+  kept as a space (notes stay one line in the sheet and on cards).
+
+### 8. Site history (S15-8, S15-9; ADR-0015)
 - The Update screen gets a **History** button. One tap fetches the site's last **10** history rows,
-  newest first, one line each: *"Wed 2 Dec · Rate Quoted · Rs. 42,000 Credit · rate zyada hai"*,
-  *"Sat 28 Nov · Sample / Trial · sample diya"*, *"Fri 27 Nov · New site"*, *"Order Rs. 15,000
-  Cash"*. Snoozes show as *"Snoozed to Tue 1 Dec"*; contact changes as their note.
-- Rows by someone other than him show who: *"· by Admin"*, *"· by AUR"* (a site handed over to
-  him shows its full past, S15-9).
-- While it loads: *"Loading history…"*; on no signal: *"No signal. Try again."* with a button.
-- **More** loads the next 10.
+  newest first, one line each with its day: *"Wed 2 Dec · Rate Quoted Rs. 42,000 Credit · rate zyada
+  hai"*, *"Sat 28 Nov · Sample / Trial · sample diya"*, *"Fri 27 Nov · New site"*, *"Thu 3 Dec ·
+  Order Rs. 15,000 Cash"*, *"Mon 30 Nov · Snoozed to Tue 1 Dec"*, *"Tue 1 Dec · Details: phone 0300…
+  → 0321…"*, contact changes as their note.
+- Rows by someone else show who: *"· by AUR"*; the admin's rows *"· by Admin"* (and drop the
+  *"Admin: "* note prefix, so it isn't said twice).
+- *"Loading history…"* while it loads; on no signal *"No signal. Try again."*; **More** loads the
+  next 10. A site still waiting to be saved: *"Not saved yet."*
+- Only for a site that is **his now**; a handed-over site shows its full past (S15-9).
 
-### 8. Repeat orders (S15-10; ADR-0016)
-- On a **Won (Order)** site the Update screen shows **+ New order**: Rs. amount and Cash / Credit
-  (both required), and the note box. Save logs the order; the site stays Won.
-- The card then says *"2 orders · Rs. 50,000"* (all orders' total); the site's own Rs. stays the
-  first order (its correction works as today).
-- Each repeat order counts on **its own day** as won Rs. (see Rules).
+### 9. Repeat orders (S15-10; ADR-0016)
+- On a **Won (Order)** site the Update screen shows **+ New order** (and under the Won Rs. box the
+  hint *"Another order? Use + New order."*). It opens: **Rs.** and **Cash / Credit** (both required)
+  and the note box. No stage, no follow-up. Save logs the order; the site stays Won.
+- The card shows *"2 orders · Rs. 50,000"*: orders = 1 + `orders`; Rs. = `value_rs` + `orders_rs`.
+  The site's own Rs. stays the first order's (correcting it works as today).
+- The order's note becomes the site's last note (and `note_at`), like an Update with a note.
+- Each repeat order counts on **its own day** as won Rs. (Rules). Not on the admin's Update (the
+  button is hidden there and the server refuses an order from the admin link).
 
-### 9. No accidental second site (S15-11)
-- When the number he types is already on one of **his own** sites, the orange line becomes a button
-  **Open <site name>** (opens that site's Update; the new-site draft is kept).
+### 10. No accidental second site (S15-11)
+- When the number he types matches one of **his own** sites (main or earlier contact; matched on
+  the page against his own list, so it works without signal), the orange line becomes a button
+  **Open <site name>** (several: one button each, at most 3). Opening keeps the New Site draft;
+  Back returns to it.
 - If he taps Save anyway, the app asks once, like *Save without a number?*: *"You already have this
   number on <site>. Add a second site anyway?"* · **Yes, add it** · **Open <site>**.
 - The team-wide warning is unchanged (yes / no only, no names, ADR-0004).
 
-### 10. A shorter New Site form (S15-12)
-- Order: Site name · Contact · Phone · **Stage** (with Rs. / terms / reason when needed) ·
-  **Next follow-up** · Area · Buyer type · Products · Note.
-- **Area**: his **6 most-used areas** (by how many of his sites use them, ties A–Z) as buttons, and
-  a **Search or add area** box: typing filters all of the region's areas; *Did you mean …?* stays;
-  **All areas** opens the full list A–Z. Edit details gets the same picker.
+### 11. A shorter New Site form (S15-12)
+- Order: Site name · Contact · Phone · **Stage** (with Rs. / terms / reason when needed) · **Next
+  follow-up** · Area · Buyer type · Products · Note.
+- **Area**: his **6 most-used areas** (how many of his sites use each, by tidy name; ties A–Z;
+  fewer if he has fewer, none for a new salesman) as buttons, and a **Search or add area** box:
+  typing filters all of the region's areas; *Did you mean …?* stays; **All areas** opens the full
+  list A–Z. Edit details gets the same picker.
 
-### 11. Small fixes
-- **Weekday on dates** (S15-14): every date the salesman sees reads *"Sat 5 Dec"* (cards, follow-up
-  buttons, Keep, Snooze, history). **Pick date** on a Sunday asks *"Sunday is the day off. Pick it
-  anyway?"* (Yes / Pick another).
-- **Clear form** button on New Site (S15-14): empties the draft after *"Clear everything you
-  typed?"*.
-- **All My Parties order** (S15-15): open sites first, **most recently worked** on top
-  (`worked_at`, else `created_at`); then a **Closed** heading with Won and Lost sites, most recently
-  closed first. Search results keep this order.
-- **Lost reason on the card** (S15-15): *"Lost · Price Too High"*.
+### 12. Small fixes (S15-14, S15-15)
+- **Weekday on dates**: every date on his screens reads *"Sat 5 Dec"* (cards, follow-up buttons,
+  Keep, Snooze, history, summary lists). WhatsApp texts keep their current format (30-character
+  lines). The admin's screens share the same helper and change the same way.
+- **Clear form** on New Site: empties the draft after *"Clear everything you typed?"*.
+- **All My Parties order**: open sites first, **most recently worked** on top (`worked_at`, else
+  `created_at`; ties: newest added); then a **Closed** heading with Won and Lost sites by the day
+  last worked, newest first. Search results keep this order.
+- **Lost reason on the card**: *"Lost · Price Too High"*.
 
-### 12. His scoreboard (S15-16)
-- Top of his main page, under his name: **"December: Rs. 120,000 of 600,000 (20%)"** with a thin
-  bar, and **"Logged 6 days in a row"** (hidden when 0 or 1).
-- No target this month: *"December: Rs. 120,000 won"*, no bar.
-- Fetched right after his list shows (its own call), so opening is not slower; until it arrives the
-  line shows his target as today.
+### 13. His scoreboard (S15-16, S15-21)
+- Top of his main page, under his name: **"December: Rs. 90,000 of 450,000 (20%)"** with a thin
+  bar, and **"Worked 6 days in a row"** (hidden at 0 or 1).
+- No target this month: *"December: Rs. 90,000 won"*, no bar.
+- Fetched right after his list shows (its own call, `repScoreboard`), and again after a save that
+  adds won Rs. Until it arrives the line shows his target as today.
+- This reverses Q12c, P5-2, S9-6 (his main page shows won Rs. and %) and S9-9 (he sees his own
+  day count), for **his own numbers only**.
 
 ## Rules
-- **Auto-resend** only after a network failure (the reply never came: the same test the page uses
-  for *"Not saved: no signal."*). Before resending, the page asks `repSaveStatus` whether it landed
-  (as it does today for saves left over from last time), so nothing is saved twice.
-- **"Met" / "No answer"** are `update` rows: `note` = *Met* / *No answer*, `next_followup` = the new
-  date, no Rs. / terms (unchanged). They write `worked_at` and `note_at` and replace `last_note`.
-- **Repeat orders:** an `Activity` row with `action` = `order`, `value_rs`, `payment_terms`, `note`.
-  The site's `stage` and `value_rs` don't change. In every count (summaries, Team / This month tabs,
-  daily message, scoreboard, % of target):
-  - **Won Rs.** in a period = the site wins as today (spec 009 / P7-1) **plus** every `order` row
-    in the period, counted for the site's current salesman (results rule, spec 009);
-  - **Won** (the count) = sites won as today; repeat orders add Rs. only, and show as their own
-    lines in lists: *"Askari Homes · repeat order Rs. 15,000"*;
-  - an order row whose site is no longer Won (reopened) still counts: the order happened;
-  - daily message: under *Won:* as *"Askari Homes Rs. 15,000 (repeat)"*, biggest first with the
-    rest; the region total line's Won Rs. includes it.
-  - `order` is **work** (sites worked, days logged, going cold, Plan *done*).
+- **Refused vs. not sent:** a save counts as refused only when the server answered: a reply with
+  `ok: false`, or an error carrying one of the app's own messages. The queue stores this as a flag
+  on the save, never by matching its text. Everything else is "not sent" and is resent.
+- **No double saves:** before resending, the page asks `repSaveStatus` whether the save landed. The
+  server checks its 6-hour memory first and then the new **`Activity.save_id`** column (every save
+  already reads `Activity` inside the lock, so this costs nothing). A save found there is never run
+  again. + New order is never re-run, even with changed content (like a new site: `'report'` mode).
+- **✓ Met / No answer** are `update` rows: `note` = *Met* / *No answer*, `next_followup` = the date
+  sent, no Rs. / terms. Met writes `worked_at`, `note_at`, `last_note`. No answer writes
+  `worked_at` and the new `Sites.no_answer_at`, **not** `last_note` / `note_at`. `no_answer_at`
+  is cleared by any other work save on the site.
+- **Repeat orders** (`Activity.action` = `order`):
+  - An `order` row **never** changes a site's won or quoted Rs. in any count. Only `created`,
+    `stage_change` and `update` rows do (the admin's same-day correction included, S12-10).
+  - **Won Rs.** in a period = sites won as today (spec 009 / P7-1, S9-14) **plus** every `order`
+    row in the period, for the site's current salesman (results rule, spec 009). In the **daily
+    message** it counts for **whoever saved it** (as daily wins do, spec 012).
+  - **Won** (the count) = sites won as today. Where Rs. shows only when the count is above 0
+    (summary tile and text, daily total line), it now shows when there is any won Rs.:
+    *"Won 0 · Rs. 15,000 (repeat orders)"*.
+  - Lists: a repeat order is its own line, *"Askari Homes · repeat order Rs. 15,000"*; the tap
+    lists keep "list + no longer yours = the tile" (spec 011).
+  - Daily message: under *Won:* as *"Askari Homes Rs. 15,000 (repeat)"*, biggest first with the
+    rest; that site counts as named under Won (not also *Followed up*, S12-9).
+  - An order on a site that was reopened later still counts: the order happened.
+  - `order` is **work**: sites worked, days worked, going cold (`worked_at`), Plan *done*.
+  - **Admin's Team and This month tabs** add this month's orders: the admin's data
+    (`adminDataFor_`) now also sends this month's `order` rows (site, the site's salesman now, Rs.,
+    day) and the cards of their sites. The **Today** feed shows *"Order Rs. 15,000 Cash"* and its
+    count line says *"1 order"*.
 - **Quotes given Rs.** (S15-13; changes S9-13's Rs. part only): still one quote per site moved to
-  Rate Quoted in the period; its Rs. = the **last value saved for that site inside the period**
-  (the move row's, or a later same-stage `update` row with a new value in the period). Running
-  periods: the same rule up to now. A revised price is still not another quote.
-- **Streak** = working days in a row (Sunday skipped; today counts once he has saved something
-  today, otherwise the count runs to yesterday) with at least one work row by him (`created`,
-  `stage_change`, `update`, `order`). Counted at most 30 days back (*"30+ days"*).
+  Rate Quoted in the period; its Rs. = the last value saved for that site inside the period by a
+  `created`, `stage_change` or `update` row (never an `order` row). A revised price is still not
+  another quote.
+- **Streak** (S15-21) = working days in a row on which he saved **work** (`created`,
+  `stage_change`, `update`, `order`; not snoozes, details or contacts). Skipped, never breaking it:
+  Sundays, and any day on which **nobody** in the team saved work (holidays). Today counts once he
+  has worked today; otherwise it runs to yesterday. At most **30 working days** back (*"30+"*;
+  reads about 36 days of `Activity`, bottom-up).
 - **Scoreboard Rs.** = his This month Won Rs. exactly as his Summary's This month shows it.
-- **History** shows rows of the site from `Activity` (newest first), only when the site is his now
-  (`Sites.rep`); a site that isn't his returns nothing (ADR-0004, ADR-0015).
-- **Most-used areas** count his own sites only (no other salesman's data, ADR-0004).
+- **History** (`repSiteHistory(k, siteId, before)`): only when the site is his now (`Sites.rep`),
+  else nothing. Reads `Activity` **bottom-up in blocks** (never whole) until it has 11 rows of that
+  site (10 + "is there more") or has passed the site's `created_at` by 5 minutes; a row with no
+  date is skipped. `before` = the `activity_id` of the oldest row shown.
+- **Most-used areas** count his own sites only (ADR-0004).
 - Times are Pakistan time; money whole Rs.; every typed text through `asText_` / `textify_`.
 
 ## Data
-- `Activity`: new `action` value **`order`** (repeat order; `value_rs`, `payment_terms`, `note`
-  filled; other detail columns blank). `note` up to 500 letters.
-- `Sites`: **two new columns**, added to the live sheet **before** the push (old code ignores
-  extra columns): `orders` (number of repeat orders, blank = 0) and `orders_rs` (their total Rs.,
-  blank = 0); written only by + New order. `last_note` up to 500 letters.
-- `Lists`: unchanged.
-- Phone storage (ADR-0014): his last loaded list, per link, besides the drafts already kept there.
-- Public functions: **`repSiteHistory(k, siteId, before)`** and **`repScoreboard(k)`** join the
-  allow-list (21 → 23), each with `requireRep_(k)` inside `forSalesman_`, returning only his data.
-  + New order goes through `repUpdateSite` (same queue, `saveId`, lock).
-- `docs/architecture/data-model.md` updated in the same change.
-- Served salesman's page cap raised **84,000 → 100,000 bytes** (S15-17); the admin's page keeps its
-  own pin unless the card line in fix 8 needs a little more.
+- `Activity`: new `action` value **`order`** (`value_rs`, `payment_terms`, `note`; other detail
+  columns blank). New column **`save_id`** (the save's one-time ID, written on every row a save
+  writes). `note` up to 500 letters.
+- `Sites`: **three new columns**: `orders` (repeat orders, blank = 0), `orders_rs` (their total
+  Rs., blank = 0), `no_answer_at` (server time of the last No answer, blank = none).
+  `last_note` up to 500 letters.
+- New `Sites` / `Activity` columns are added to the **live sheet before the push** (old code ignores
+  them): **a live data change, needs the owner's OK** at that step.
+- Phone storage (ADR-0014): his last list, under a hash of his link code, besides today's drafts
+  and queue.
+- Public functions: **`repSiteHistory`** and **`repScoreboard`** join the allow-list (**21 → 23**),
+  each with `requireRep_(k)` inside `forSalesman_`, returning only his data; `repLoad` is now how
+  the page gets its list; + New order goes through `repUpdateSite`. `tests/speed.test.js` gains
+  entries for the light first page, `repLoad`, `repSiteHistory`, `repScoreboard`.
+- **Page sizes:** the salesman-only parts (kept list, Met / No answer, History, + New order, area
+  picker, duplicate buttons, Clear form, scoreboard) go in a block the admin's page never gets (the
+  reverse of `adminParts`). Salesman's page cap **84,000 → 100,000** (S15-17); if the build
+  measures more, the owner is told before raising it again. The admin's pin is set from a
+  measurement after the build (shared parts: resend, banner, Back, weekdays, notes, Sundays,
+  orders in counts) and stated in this spec.
+- Docs in the same change: `data-model.md`, AGENTS.md (allow-list 23, page caps, the ADR-0004 line
+  "his own sites' activity"), ADR-0004 gets a pointer to ADR-0015, `handoff.md`.
 
 ## Acceptance criteria
-- [ ] No signal on Save → back online → the save lands by itself, once (checked by `saveId`); a
-      refused save is never resent; the banner counts right and vanishes; works after a reload.
-- [ ] Back steps one screen on every screen listed; leaves the app only from the main list; drafts
-      kept.
-- [ ] First paint shows logo + "Opening your diary…"; a second open shows the kept list at once,
-      greyed, and no save can start until the fresh list lands; a cancelled link wipes it.
-- [ ] Due-today site: no pre-pick; Save blocked with "Pick when to follow up" until a date is picked.
-- [ ] ✓ Met / No answer: one tap, right dates (Sunday → Monday), count as work, show as Followed up
-      in the daily message, queue like any save.
-- [ ] Notes: box grows, counter from 450, 500 kept whole (server and both pages).
-- [ ] History: 10 newest, More, who-did-it for others' rows, nothing for a site not his (test).
-- [ ] + New order: counted on its own day in every count listed (summaries, tabs, daily message,
-      scoreboard, % of target); card total right; site stage and value unchanged.
-- [ ] Own duplicate: Open button, one question before a second site; team warning unchanged.
-- [ ] New Site order and the area picker (6 most-used, search, All areas A–Z); Edit details too.
-- [ ] Weekday dates; Sunday question on Pick date; Clear form; All My Parties order; lost reason
-      on cards.
-- [ ] Scoreboard: Rs. equals his Summary's This month; streak rules (Sunday skipped, today, 30+).
-- [ ] Quotes given Rs. = last value inside the period (finished and running periods).
-- [ ] `npm run check` and `npm run check:browser` green; new public functions in the allow-list
-      with privacy tests; served page ≤ 100,000 bytes; save-queue cases in `interleave.test.js`;
-      a seeded random browser check for auto-resend (as `daily-random.check.js` does).
+- [ ] No signal / passing Google error / Busy → the save lands by itself once; a refused save is
+      never resent; "Something went wrong" at most 3 times; old-version queue entries sorted right;
+      only one tab sends; > 5 h waits ask first; a landed save found by `save_id` after the 6-hour
+      memory is gone is never run again (test).
+- [ ] Banner only after a failure, counts right (mixed text), vanishes; admin page too.
+- [ ] Back on every screen and question listed; main list one Back from leaving after Save/Cancel;
+      code kept in the address; drafts kept; checked live in Chrome and WhatsApp's browser.
+- [ ] Light first page: logo + "Opening your diary…" shows before the list (checked live in
+      Google's frame); kept list at once, greyed, saves wait; overnight list shows today; no-signal
+      message; wiped only when `repLoad` refuses that same code; a mistyped link wipes nothing.
+- [ ] Due today: no pre-pick, no Keep; Save blocked until picked; not for contact-only, Won, Lost.
+- [ ] ✓ Met / No answer: right dates (exact date sent, Sunday → Monday), count as work, Followed up
+      in the daily message; No answer keeps the last note and shows "Tried …"; hidden on a card
+      with a waiting save; refused → Update filled in; cases in `interleave.test.js`.
+- [ ] Sundays skipped on every quick date and Snooze; Pick date asks.
+- [ ] Notes: grows, counter from 450, 500 kept whole (server, both pages), line breaks → space.
+- [ ] History: 10 newest + More, who-did-it, nothing for a site not his (test), handed-over site
+      full; `Activity` never read whole (speed test).
+- [ ] + New order: `order` row, never re-run; counted on its own day in summaries (running and
+      finished), daily message (by who saved it), admin Team / This month / Today, scoreboard,
+      % of target; never changes a won or quoted Rs. (tests in summary and daily); card total
+      right; Won 0 + Rs. shown; refused from the admin link.
+- [ ] Own duplicate: Open buttons (≤ 3), one question before a second site, Back to the draft;
+      team warning unchanged.
+- [ ] New Site order and area picker (6 most-used or fewer, search, All areas A–Z); Edit details.
+- [ ] Weekday dates (not in WhatsApp texts); Clear form; All My Parties order; lost reason on cards.
+- [ ] Scoreboard: Rs. = his Summary's This month; streak rules (Sunday, team-idle days, today,
+      30+); refreshed after a win or order.
+- [ ] Quotes given Rs. = last value inside the period from created / stage_change / update rows.
+- [ ] `npm run check` and `npm run check:browser` green; allow-list 23 with privacy tests; served
+      pages within their caps; a seeded random browser check for auto-resend and the kept list.
 - [ ] Live: re-tested as `DSS` by a tester agent before the test data is cleaned up.
 
 ## Out of scope
@@ -191,7 +272,7 @@ Note phrases (S15-6: no); area clean-up and a house-number hint (S15-12: leave);
 the Rs. box, the two-phone clash message, renaming Hot Pipeline, area buttons on Today's Chase
 (S15-14, S15-15: no); Share my day, WhatsApp ready message, payment reminders (S15-16: no);
 + New order from the admin's screen; correcting a repeat order in the app (the owner fixes the
-sheet). The speed pass itself (spec 013, next).
+sheet); a holiday list. The speed pass itself (spec 013, next).
 
 ## Open questions
-_None._ Answers: [open questions](../product/open-questions.md) S15-1 … S15-17.
+_None._ Answers: [open questions](../product/open-questions.md) S15-1 … S15-21.
