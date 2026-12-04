@@ -591,9 +591,9 @@ test('spec 011: a form opened over a queued contact change carries it, so a late
 // The page's queue rules (refusedError, failSave, oldEntry, due) and when ✓ Met / No answer show
 // (canSnooze), loaded from App.html as they are; the server is the real code.
 const queueBlock = APP.slice(APP.indexOf('// ---- BEGIN queue rules'), APP.indexOf('// ---- END queue rules'));
-const qr = new Function('queue', 'rules', [has, isOpenSite, inChase, entryFor, canSnooze].map((f) => pageFunction(f.name)).join('\n') +
+const qr = new Function('queue', 'rules', 'clockGap', 'GIVE_UP_MS', [has, isOpenSite, inChase, entryFor, canSnooze].map((f) => pageFunction(f.name)).join('\n') +
   `\n${queueBlock}\nreturn { refusedError: refusedError, failSave: failSave, oldEntry: oldEntry, due: due, canSnooze: canSnooze, ` +
-  'setQueue: function (q) { queue = q; } };')([], () => RULES);
+  'setQueue: function (q) { queue = q; } };')([], () => RULES, 0, 120000);
 function isOpenSite() {} function inChase() {} function entryFor() {} function canSnooze() {}
 
 test('spec 015: refused vs not sent is a flag; "Something went wrong" waits 1, 5, 15 minutes, then is refused; the version before is sorted once', () => {

@@ -68,7 +68,8 @@
     getScore();
     if (!first) return;
     adopt(data.rep);
-    eachKey((x, p) => { if (p[1] === 'list' && p[2] !== KEY && ((fetchStored(x) || {}).d || {}).rep === data.rep) adopt(p[2], 1); });
+    // (fix round 3: never another working link of his: Google names them)
+    eachKey((x, p) => { if (p[1] === 'list' && !(data.links || [KEY]).includes(p[2]) && ((fetchStored(x) || {}).d || {}).rep === data.rep) adopt(p[2], 1); });
     saveQueue();
   }
   function eachKey(f) { try { Object.keys(localStorage).forEach((x) => f(x, x.split('.'))); } catch (e) {} }
@@ -95,7 +96,8 @@
     eachKey((x, p) => {
       if ((p[2] === KEY && p[1] !== 'dead') || (/^(queue|draft)$/.test(p[1]) && p[2] === data.rep)) localStorage.removeItem(x);
     });
-    queue = []; data = { k: k }; fresh = false;
+    // (his data stays in the page, hidden: whatever was running when the mark was seen ends quietly)
+    queue = []; fresh = false;
     // (nothing asks Google again: the link is dead)
     clearTimeout(load.t); load = () => {};
     [].forEach.call(document.querySelectorAll('main,.top,.actions'), (n) => { n.hidden = true; });

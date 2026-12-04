@@ -9,7 +9,7 @@
 /**
  * Who a link belongs to. The owner's row (shown to people as the admin, spec 008) also says which
  * salesmen have a working link (`linked`: codes of people, never link codes).
- * @typedef {{ kind: 'rep', rep: string, region: string, target: MonthTarget | null }
+ * @typedef {{ kind: 'rep', rep: string, region: string, target: MonthTarget | null, same: string[] }
  *   | { kind: 'owner', linked: string[] } | { kind: 'none' }} Visitor
  */
 /**
@@ -145,6 +145,8 @@ function whoIsVisiting_(code, diary) {
   return {
     kind: 'rep', rep: salesman.rep, region: salesman.region,
     target: hisTarget_(salesmen.repTargets, salesman.rep, now),
+    // the scrambles of his working links (spec 015 fix round 3; never a code)
+    same: links.rows.filter((r) => r.active && r.role === REP_ROLE && r.rep === match.rep).map((r) => codeHash_(r.token)),
   };
 }
 

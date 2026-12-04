@@ -9,9 +9,10 @@ const {
 } = require('./helpers/fakes');
 const { META_TIME_ZONE, metaDataTabs } = require('./fixtures/meta-data');
 
-/** Who a visitor is, without his target (that depends on today's month: see target.test.js). */
+/** Who a visitor is, without his target (that depends on today's month: see target.test.js) or the
+ * scrambles of his working links (spec 015 fix round 3: see easier.test.js). */
 function who(visitor) {
-  const { target, ...rest } = plain(visitor);
+  const { target, same, ...rest } = plain(visitor);
   return rest;
 }
 

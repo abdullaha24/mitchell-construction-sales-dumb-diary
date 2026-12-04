@@ -29,8 +29,8 @@ const SALESMAN_PIN = 100000;
 // The admin's page (App.html + Admin.html): spec 011 ~107.7 KB; spec 012's Daily message ~111.7 KB; spec 015's shared parts
 // (resend, banner, Back, weekdays, notes, Sundays, repeat orders) ~118.9 KB measured; after spec 015's fix
 // round (arrow functions; the shared queue of his tabs) 117,469; after fix round 2 (styles served tighter)
-// 116,343 measured, pinned at 116,400.
-const ADMIN_PIN = 116400;
+// 116,343; after fix round 3 (one time base for waits) 116,400 measured, pinned at 116,450.
+const ADMIN_PIN = 116450;
 
 const { s } = (() => {
   const src = loadSrc({ HtmlService: makeHtmlService(), Utilities: makeUtilities() });
@@ -132,6 +132,30 @@ test('styles (spec 015 fix round 2): spaces around { } ; , and after a declarati
   const quoted = '<style>\n.a::after { content: "a; b"; }\n</style>';
   assert.equal(served(quoted), quoted, 'a quoted string with one of those marks: left as it is');
   assert.equal(served('<style>\n.a { color: <?= c ?>; }\n</style>'), '<style>\n.a { color: <?= c ?>; }\n</style>', 'a scriptlet: left as it is');
+});
+
+test('styles (spec 015 fix round 3): the reviewers\' adversarial block: descendant and state selectors, @media, calc, url(data:), custom properties', () => {
+  const block = ['<style>',
+    '    .a .b , .c>.d { margin : 0 auto ; }',
+    '    a :hover { color: red }',
+    '    .k { width: calc(1px + 2px); padding: max(16px, calc(50% - 550px)); }',
+    '    @media screen and (min-width: 900px) and (max-width: 1200px), print { .m { color: blue !important; } }',
+    '    .u { background: url(data:image/png;base64,AAAA) no-repeat, url(x.png); }',
+    '    .z { transition: opacity .2s ease-in, transform .2s; }',
+    '    :root { --v: 1px  2px; }',
+    '    .q:not(.r) .s { top: 0 }',
+    '    .t',
+    '    :hover { color: green }',
+    '    input:focus-visible, .b:active:not(:disabled) { outline: 2px solid; }',
+    '  </style>'].join('\n');
+  assert.equal(served(block), '<style>.a .b,.c>.d{margin : 0 auto}a :hover{color:red}.k{width:calc(1px + 2px);padding:max(16px,calc(50% - 550px))}' +
+    '@media screen and (min-width:900px) and (max-width:1200px),print{.m{color:blue !important}}' +
+    '.u{background:url(data:image/png;base64,AAAA) no-repeat,url(x.png)}.z{transition:opacity .2s ease-in,transform .2s}:root{--v:1px  2px}' +
+    '.q:not(.r) .s{top:0}.t\n:hover{color:green}input:focus-visible,.b:active:not(:disabled){outline:2px solid}</style>',
+  'a space or line break before a selector\'s ":" stays (descendant); the browser check compares the parsed rules');
+  // With quoted strings holding those marks (content: '', grid areas "a b"): left exactly as it is.
+  const quoted = block.replace('</style>', '.g { grid-template-areas: "a b" "c d"; font-family: "Segoe UI", Arial; }\n</style>');
+  assert.equal(served(quoted), s.servedCode_(quoted, false));
 });
 
 test('<pre> and <textarea> content is kept exactly', () => {

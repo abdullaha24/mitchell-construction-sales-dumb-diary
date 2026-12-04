@@ -29,6 +29,20 @@ try {
 const { SITES, ACTIVITY, RIA, ADMIN, TODAY, addDays, weekday, buildWorld, stub } = require('./easier-world');
 
 const RIA2 = 'b'.repeat(64);
+// The reviewers' adversarial style block (fix round 3), without the quoted strings servedCss_ leaves alone.
+const ADVERSARIAL_CSS = `<style>
+    .a .b , .c>.d { margin : 0 auto ; }
+    a :hover { color: red }
+    .k { width: calc(1px + 2px); padding: max(16px, calc(50% - 550px)); }
+    @media screen and (min-width: 900px) and (max-width: 1200px), print { .m { color: blue !important; } }
+    .u { background: url(data:image/png;base64,AAAA) no-repeat, url(x.png); }
+    .z { transition: opacity .2s ease-in, transform .2s; }
+    :root { --v: 1px  2px; }
+    .q:not(.r) .s { top: 0 }
+    .t
+    :hover { color: green }
+    input:focus-visible, .b:active:not(:disabled) { outline: 2px solid; }
+  </style>`;
 const HOUR = 3600 * 1000;
 const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes(name);
 
@@ -438,38 +452,60 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
   }
 
   if (want('css')) {
-    // Fix round 2: the tighter served styles (servedCss_) style every element exactly as before: each
-    // served page, all its screens shown, against the same page with its styles only stripped of comments.
+    // Fix rounds 2-3: the tighter served styles (servedCss_) are the same styles. (1) Every <style> block
+    // production serves through servedHtml_ (App.html, Rep.html, Admin.html; Links.html and Page.html
+    // are served as they are) and an adversarial block: every rule as the browser parsed it (cssText,
+    // @media blocks and their rules, state selectors) tight against untouched. (2) The salesman's and
+    // the admin's pages as served, all screens shown: every element's computed style the same.
     console.error('case css');
     const world = buildWorld();
     const src = (name) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', `${name}.html`), 'utf8');
-    const loose = (html) => {
-      let out = html;
-      for (const name of ['App', 'Rep', 'Admin', 'Links', 'Page']) {
-        for (const m of src(name).matchAll(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi)) {
-          out = out.split(world.s.servedCss_(world.s.servedCode_(m[0], false))).join(world.s.servedCode_(m[0], false));
-        }
+    const blocks = [];
+    for (const name of ['App', 'Rep', 'Admin']) for (const m of src(name).matchAll(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi)) blocks.push([name, m[0]]);
+    blocks.push(['adversarial', ADVERSARIAL_CSS]);
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
+    const page = await context.newPage();
+    const rules = () => {
+      const all = (list) => [...list].flatMap((r) => [r.cssText, ...(r.cssRules ? all(r.cssRules) : [])]);
+      return [...document.styleSheets].flatMap((s) => all(s.cssRules));
+    };
+    let compared = 0;
+    for (const [name, block] of blocks) {
+      const loose = world.s.servedCode_(block, false);
+      const tight = world.s.servedCss_(loose);
+      assert.ok(tight.length < loose.length, `${name}: made tighter`);
+      await page.setContent(`<html><head>${loose}</head><body></body></html>`);
+      const a = await page.evaluate(rules);
+      await page.setContent(`<html><head>${tight}</head><body></body></html>`);
+      const b = await page.evaluate(rules);
+      assert.ok(a.length > 3, `${name}: ${a.length} rules`);
+      assert.deepEqual(b, a, `${name}: every rule as parsed`);
+      compared += a.length;
+      // (as production serves it)
+      if (name !== 'adversarial') {
+        const served = [world.s.doGet({ parameter: { k: RIA } }).getContent(), world.s.doGet({ parameter: { k: ADMIN } }).getContent()];
+        assert.ok(served.some((html) => html.includes(tight)), `${name}: served tight`);
       }
+    }
+    assert.ok(compared > 150, `${compared} rules compared`);
+    const loosen = (html) => {
+      let out = html;
+      for (const [, block] of blocks) out = out.split(world.s.servedCss_(world.s.servedCode_(block, false))).join(world.s.servedCode_(block, false));
       return out;
     };
     const still = (html) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace('</head>', '<style>[hidden]{display:block!important}</style></head>');
-    const pages = [['salesman', world.s.doGet({ parameter: { k: RIA } }).getContent()], ['admin', world.s.doGet({ parameter: { k: ADMIN } }).getContent()],
-      ['links', world.s.servedHtml_(src('Links'))], ['page', world.s.servedHtml_(src('Page'))]];
-    const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
-    const page = await context.newPage();
     const computed = () => [...document.querySelectorAll('*')].map((n) => { const c = getComputedStyle(n); return [...c].map((p) => c.getPropertyValue(p)).join('|'); });
-    for (const [name, html] of pages) {
+    for (const k of [RIA, ADMIN]) {
+      const html = world.s.doGet({ parameter: { k } }).getContent();
       const tight = still(html);
-      const plain = still(loose(html));
-      assert.notEqual(tight, plain, `${name}: its styles were made tighter`);
+      const plain = still(loosen(html));
       assert.ok(plain.length > tight.length);
       await page.setContent(tight);
       const a = await page.evaluate(computed);
       await page.setContent(plain);
       const b = await page.evaluate(computed);
-      assert.equal(a.length, b.length);
-      assert.ok(a.length > 5, `${name}: ${a.length} elements`);
-      for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i], `${name}: element ${i} styled differently`);
+      assert.ok(a.length > 50 && a.length === b.length);
+      for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i], `element ${i} styled differently`);
     }
     await context.close();
   }
@@ -616,6 +652,95 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
     await P.done();
   }
 
+  if (want('clock')) {
+    // Fix round 3 (T4, review n8): a phone clock 3 hours slow or fast. A save was on its way when the
+    // app closed (no kept list; the admin's page keeps none): opened again with signal, it goes as
+    // soon as its hands-off time (here 1.5 s) is over in Google's time, never hours later.
+    console.error('case clock');
+    for (const [who, skew] of [['salesman', -3], ['salesman', 3], ['admin', -3], ['admin', 3]]) {
+      const P = await phone();
+      const init = `(() => { const real = Date.now; Date.now = () => real() + ${skew * HOUR}; window.__timing = { resend: 300, giveUp: 1500 }; })()`;
+      const at = who === 'admin' ? P.adminUrl : P.url;
+      let page = await P.tab(init, at);
+      await page.waitForFunction(() => window.fresh);
+      await page.evaluate(() => { window.__hold.repUpdateSite = window.__hold.adminPageUpdateSite = 600000; });
+      if (who === 'admin') {
+        await page.click('#atab-team');
+        await page.locator('.card.team[data-rep="RIA"] .chip').first().click();
+        await page.locator('#sites .card .name').first().click();
+      } else {
+        await page.click('#tab-all');
+        await P.card(page, 'Later Site').locator('.name').click();
+      }
+      await page.click('#u-follow .pill:has-text("3 days")');
+      await page.fill('#u-note', `killed mid-send ${who} ${skew}`);
+      await page.click('#save');
+      await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'saving');
+      if (who === 'salesman') await page.evaluate(() => localStorage.removeItem(listKey()));
+      await page.close();
+      page = await P.tab(init, at);
+      await page.waitForFunction(() => window.fresh);
+      await P.until(`${who}, clock ${skew} h: sent within seconds`,
+        () => P.sheet('Activity', ACTIVITY).some((a) => a.note === (who === 'admin' ? 'Admin: ' : '') + `killed mid-send ${who} ${skew}`), 8000);
+      await P.done();
+    }
+  }
+
+  if (want('deaf')) {
+    // Fix round 3 (T5, review n7b): a tab of the old link that missed the mark (no storage event)
+    // learns of it at its next write: it stops quietly (no script error), keeps nothing he types.
+    console.error('case deaf');
+    const P = await phone();
+    const A = await P.tab(() => { window.addEventListener('storage', (e) => { if (window.__deaf) e.stopImmediatePropagation(); }, true); });
+    await A.waitForFunction(() => window.fresh);
+    await A.evaluate(() => { window.__deaf = 1; });
+    P.world.diary.getSheetByName('Links').getRange(2, 3).setValues([[RIA2]]);
+    const B = await P.tab(null, P.file(RIA2, 'app2.html'));
+    await B.waitForFunction(() => window.fresh);
+    await B.waitForTimeout(300);
+    await A.evaluate(() => { window.__offline = true; });
+    await A.click('#tab-all');
+    await P.card(A, 'Later Site').locator('.name').click();
+    await A.click('#u-follow .pill:has-text("3 days")');
+    await A.waitForSelector('#gone');
+    // (what he types or taps next, on screens now hidden, ends quietly too)
+    await A.evaluate(() => {
+      const n = document.getElementById('u-note');
+      n.value = 'typed in the old tab';
+      n.dispatchEvent(new Event('input'));
+      document.getElementById('save').click();
+    });
+    await A.waitForTimeout(300);
+    assert.deepEqual(await B.evaluate(() => Object.keys(localStorage).filter((x) => (localStorage.getItem(x) || '').includes('typed in the old tab'))), []);
+    await P.done();
+  }
+
+  if (want('twolinks')) {
+    // Fix round 3 (T6): two working links of his on one phone: opening one never takes over or stops
+    // the other (only a link Google no longer names as his).
+    console.error('case twolinks');
+    const P = await phone();
+    const links = P.world.diary.getSheetByName('Links');
+    links.insertRowsAfter(links.getMaxRows(), 1);
+    links.getRange(links.getLastRow() + 1, 1, 1, 5).setValues([['rep', 'RIA', RIA2, true, new Date()]]);
+    const A = await P.tab();
+    await A.waitForFunction(() => window.fresh);
+    await A.click('#newSite');
+    await A.fill('#f-name', 'Draft On A');
+    await A.click('#cancel');
+    const hashA = await A.evaluate(() => KEY);
+    const B = await P.tab(null, P.file(RIA2, 'app2.html'));
+    await B.waitForFunction(() => window.fresh);
+    await B.waitForTimeout(500);
+    const keys = await B.evaluate(() => Object.keys(localStorage));
+    assert.ok(!keys.includes(`salesdiary.dead.${hashA}`), 'the other working link is not stopped');
+    assert.ok(keys.includes(`salesdiary.list.${hashA}`) && keys.includes(`salesdiary.draft.${hashA}`), 'nor emptied');
+    assert.equal(await A.isVisible('#gone'), false);
+    await A.click('#newSite');
+    assert.equal(await A.inputValue('#f-name'), 'Draft On A');
+    await P.done();
+  }
+
   if (want('kept')) {
     // Fix round 2 (R8): saves made on the kept list while the opening keeps failing count in the red
     // banner as not sent yet; they go once it opens.
@@ -670,7 +795,7 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
 
   await browser.close();
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('PASS: spec 015\'s hard cases (fix rounds 1 and 2) behave as the spec says.');
+  console.log('PASS: spec 015\'s hard cases (fix rounds 1 to 3) behave as the spec says.');
 })().catch((error) => {
   console.error('FAIL:', error.message);
   process.exit(1);

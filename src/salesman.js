@@ -27,14 +27,15 @@ function forSalesman_(work) {
  * The salesman behind a link code (with his own target this month, spec 006), and the Sales
  * Diary opened once for the whole call (spec 005), or an error with the "doesn't work" message.
  * @param {any} k
- * @returns {{ salesman: HisSelf, diary: GoogleAppsScript.Spreadsheet.Spreadsheet }}
+ * @returns {{ salesman: HisSelf, diary: GoogleAppsScript.Spreadsheet.Spreadsheet, same: string[] }} `same`: the
+ *   scrambles of his working links (spec 015 fix round 3)
  */
 function requireRep_(k) {
   if (!isWellFormedCode_(k)) throw new Error(NO_LINK_MESSAGE); // no sheet opened for junk
   const diary = openSalesDiary_();
   const visitor = whoIsVisiting_(k, diary);
   if (visitor.kind !== 'rep') throw new Error(NO_LINK_MESSAGE);
-  return { salesman: { rep: visitor.rep, region: visitor.region, target: visitor.target }, diary };
+  return { salesman: { rep: visitor.rep, region: visitor.region, target: visitor.target }, diary, same: visitor.same };
 }
 
 /** @typedef {{ rep: string, region: string, target: MonthTarget | null }} HisSelf */
@@ -79,8 +80,10 @@ function pageRules_() {
  */
 function repLoad(k) {
   return forSalesman_(() => {
-    const { salesman, diary } = requireRep_(k);
-    return loadFor_(salesman, diary);
+    const { salesman, diary, same } = requireRep_(k);
+    // Spec 015 fix round 3: the scrambles of his working links, so his page takes over (and stops)
+    // only a link of his that no longer works, never another working one.
+    return { ...loadFor_(salesman, diary), links: same };
   });
 }
 

@@ -686,6 +686,19 @@ test('fix round 3 (T2): sent again after 6 hours with another Lost reason or ano
   assert.equal(w.siteRow('S000002').contact_name, 'Bilal', 'the sheet keeps the first');
 });
 
+test('fix round 3 (T6): repLoad names the scrambles of his working links only (never a code, never a cancelled or another\'s link)', () => {
+  const w = world();
+  const page = plain(w.s.repLoad(RIA));
+  assert.deepEqual(page.links, [w.s.codeHash_(RIA)]);
+  const second = 'ab'.repeat(32);
+  const links = w.diary.getSheetByName('Links');
+  links.getRange(links.getLastRow() + 1, 1, 1, 5).setValues([['rep', 'RIA', second, true, LONG_AGO]]);
+  const again = plain(w.s.repLoad(RIA));
+  assert.deepEqual(again.links.slice().sort(), [w.s.codeHash_(RIA), w.s.codeHash_(second)].sort());
+  for (const code of [RIA, second, OLD_RIA, AUR, ADMIN]) assert.ok(!JSON.stringify(again).includes(code));
+  assert.ok(!again.links.includes(w.s.codeHash_(OLD_RIA)), 'not a cancelled one');
+});
+
 test('fix round 2 (R3): an Update or New Site arriving after its exact follow-up day saves with today (a Sunday: Monday), not refused', () => {
   const w = world();
   const today = karachiDay(0);

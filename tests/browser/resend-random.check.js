@@ -301,7 +301,7 @@ function look() {
           }
         } else if (what === 'time') {
           // Minutes pass: the waits after "Something went wrong" are over.
-          await page.evaluate(() => { queue.forEach((e) => { e.wait = 0; }); });
+          await page.evaluate(() => { queue.forEach((e) => { e.wait = 0; e.h = 0; }); });
         } else if (what === 'age') {
           // Hours pass: his waiting saves are 6 hours old (in both tabs) and Google's 6-hour memory is gone.
           for (const p of [page, B].filter(Boolean)) await p.evaluate(() => { queue.forEach((e) => { e.at -= 6 * 3600 * 1000; }); saveQueue(); });
@@ -331,7 +331,7 @@ function look() {
       await page.evaluate(() => { window.__offline = false; });
       for (let round = 0; round < 8; round++) {
         // (minutes pass: the waits are over, and a closed or killed tab's claim to send has run out)
-        await page.evaluate(() => { queue.forEach((e) => { e.wait = 0; }); if ((fetchStored(TAB_KEY) || {}).t !== TAB) localStorage.removeItem(TAB_KEY);
+        await page.evaluate(() => { queue.forEach((e) => { e.wait = 0; e.h = 0; }); if ((fetchStored(TAB_KEY) || {}).t !== TAB) localStorage.removeItem(TAB_KEY);
           lastAsk = 0; window.dispatchEvent(new Event('online')); });
         await page.waitForTimeout(20);
         while (await page.evaluate(() => window.__held.length)) {

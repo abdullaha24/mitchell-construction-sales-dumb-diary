@@ -177,7 +177,7 @@ test("the admin's screen data holds no link code at all (his own is added only t
 test("a salesman's page is unchanged: his sites and his target only, no region or house target", () => {
   const w = world();
   const page = plain(w.s.repLoad(RIA));
-  assert.deepEqual(Object.keys(page).sort(), ['areas', 'buyerTypes', 'categories', 'lostReasons', 'now', 'ok', 'region',
+  assert.deepEqual(Object.keys(page).sort(), ['areas', 'buyerTypes', 'categories', 'links', 'lostReasons', 'now', 'ok', 'region',
     'rep', 'rules', 'sites', 'target', 'today'].sort());
   assert.ok(page.sites.every((c) => !('rep' in c)), 'his cards are as before');
   assert.ok(!page.sites.some((c) => ['Won In October', 'Won Twice', 'Admin Won', 'Former Salesman Lead'].includes(c.name)));

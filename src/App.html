@@ -632,7 +632,7 @@
       // wrong" goes again at most 3 times, then counts as refused. 'failed': it failed at least once.
       function failSave(e, message, refused) {
         // (it waits 1, 5, then 15 minutes before going again, so a short hiccup never turns it orange for good)
-        if (!refused && /^Something went wrong/.test(message)) e.wait = Date.now() + [0, 1, 5, 15][e.tries = (e.tries || 0) + 1] * 6e4;
+        if (!refused && /^Something went wrong/.test(message)) e.wait = Date.now() + clockGap + [0, 1, 5, 15][e.tries = (e.tries || 0) + 1] * 6e4;
         if (e.tries > 3) refused = 1;
         e.status = 'failed';
         e.message = message;
@@ -653,9 +653,13 @@
         e.failed = 1;
         e.refused = /no signal|app was closed|Not sure|Busy|^Something went wrong/.test(m) ? 0 : 1;
       }
-      // Waiting to go again by itself (once its wait is over: after "Something went wrong", or while
-      // another tab may still be sending it).
-      function due(e) { return !(e.wait > Date.now()) && (e.status === 'checking' || (e.status === 'failed' && !e.refused)); }
+      // Waiting to go again by itself (once its wait is over: after "Something went wrong", or, for one
+      // another tab had on its way, until that tab would have given up). Fix round 3: all in Google's
+      // time, known by then (a phone clock hours off never holds a save back).
+      function due(e) {
+        var now = Date.now() + clockGap;
+        return !(e.wait > now) && !(e.h && e.at + GIVE_UP_MS > now) && (e.status === 'checking' || (e.status === 'failed' && !e.refused));
+      }
       // ---- END queue rules ----
       function savedToast(r) {
         var w = r.warning || {};
@@ -900,12 +904,12 @@
         // (the same save, as another tab has it: its refusal and tries count here too, and its "not
         // sent" once this tab only knew it as on its way there)
         if (q && q.at === e.at && q !== retrying && e.status === 'failed' && (e.refused || q.status === 'checking')) {
-          Object.assign(q, { status: 'failed', refused: e.refused, failed: 1, message: e.message, wait: e.wait });
+          Object.assign(q, { status: 'failed', refused: e.refused, failed: 1, message: e.message, wait: e.wait, h: 0 });
         }
         if (q && q.at === e.at) q.tries = Math.max(q.tries || 0, e.tries || 0);
         if (q || !e || !e.card || !e.state) return;
-        // (one on its way in another tab is left to it until it would have given up)
-        if (e.status === 'saving') e.wait = e.at - clockGap + GIVE_UP_MS;
+        // (one on its way in another tab is left to it until it would have given up: see due)
+        if (e.v && e.status === 'saving') e.h = 1;
         oldEntry(e, Date.now() + clockGap);
         if (e.status !== 'failed') e.status = 'checking';
         queue.push(e);
