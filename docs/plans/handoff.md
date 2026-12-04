@@ -5,7 +5,7 @@
 
 ## Where we are
 **Live: deployment version 15** (2026-11-12), same address since phase 1. Launched to the 7 salesmen
-on 2026-11-05. `main` = GitHub = what is deployed.
+on 2026-11-05. `main` = GitHub; **2026-12-04: `main` is ahead of live** (spec 015 built, not deployed).
 
 - **Salesman** (his private link): Today's Chase / Hot Pipeline / All My Parties (search, area
   filter), his monthly target, cards with Call / WhatsApp, last-spoken line, going cold, Snooze;
@@ -47,16 +47,25 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 - Speed (agent, Chromium, warm, v14): admin's page opens in ~4.7 s; a summary in 2–3.5 s.
 
 ## Next
-0000. **Spec 015 (Approved 2026-12-04, building): an easier diary**, from the DSS usability test. The owner
-   approved each item one by one (S15-1 … S15-21, `open-questions.md`) and wants them all in one
-   release; ADRs 0014–0016 Proposed; cold-reviewed once and fixed; **owner approved spec + ADRs 2026-12-04**. **Now:**
-   build (builder subagents + cold reviewer, as usual) → re-test live as
-   `DSS` → cleanup. The full tester report was not saved (its agent couldn't write files); its
-   findings are in spec 015. **Test salesman `DSS` (Center) is still live on purpose** (owner: don't
-   clean up yet): `Rep_Mapping` row 9, `Links` row 11; 12 TEST sites S000218–S000229, 2 TEST areas
-   in `Lists`, fake phones `030000001xx`. **Until cleanup DSS shows in Center's daily message and
-   team numbers.** Cleanup (needs the owner's OK): delete DSS's rows in `Sites`, `Activity`,
-   `Lists`, remove `DSS` from `Rep_Mapping`, cancel his link.
+0000. **Spec 015 (Approved 2026-12-04): an easier diary**, from the DSS usability test (owner answers
+   S15-1 … S15-21 in `open-questions.md`; ADRs 0014–0016 Accepted). **Built and reviewed, in `main`,
+   NOT live yet** (2026-12-04): one builder subagent, then two cold reviewers (server / pages) over
+   5 fix rounds until both came back clean. 503 unit tests + 14 browser checks (new: `easier`,
+   `easier-hard`, `resend-random`). Served: salesman 99,218 (cap 100,000, ~780 bytes left: spec 013
+   must make room before anything else is added), admin 116,548 (pin 116,600). Deviations: the
+   spec's "Build notes" (36). **Before the push (needs the owner's OK):** add the live columns
+   `Sites.orders`, `Sites.orders_rs`, `Sites.no_answer_at`, `Activity.save_id` (header in row 1; any
+   position), then Check setup, then `clasp push --force` + `update-deployment`. The new code fails
+   without them. **Owner to confirm:** §5 changed in build (a follow-up day 1–14 days past saves as
+   today instead of being refused). **After deploy:** live check of Back in Google's frame, Android
+   Chrome and WhatsApp's browser (esp. the double step back after "Is this a new person?" and
+   Save from two screens deep), then re-test live as `DSS`. Left as is (Build notes): one dead
+   Back on the list after a reload; a resend counts as work on the day it lands.
+   **Test salesman `DSS` (Center) is still live on purpose** (owner: don't clean up yet):
+   `Rep_Mapping` row 9, `Links` row 11; 12 TEST sites S000218–S000229, 2 TEST areas in `Lists`, fake
+   phones `030000001xx`. **Until cleanup DSS shows in Center's daily message and team numbers.**
+   Cleanup (needs the owner's OK): delete DSS's rows in `Sites`, `Activity`, `Lists`, remove `DSS`
+   from `Rep_Mapping`, cancel his link.
 000. **Done 2026-12-04: RIA left, Asif Raza (`AR`) joined North.** No code change (RIA had 0 sites,
    0 `Activity` rows). The owner made every sheet edit himself: North targets rebalanced from Dec
    2026 (AR's Dec = 0, i.e. no target; North adds up Dec–Jun), RIA out of `Rep_Mapping`, AR in,

@@ -1,6 +1,6 @@
 # 015: An easier diary (fixes from the DSS test)
 
-- **Status:** Built (2026-12-04; not pushed: the live `Sites` / `Activity` columns first, see Data)
+- **Status:** In progress (built and reviewed 2026-12-04; not live yet: the live `Sites` / `Activity` columns first, see Data)
 - **Owner approval:** **Approved 2026-12-04** as a whole, after a cold review; every item was
   approved one by one in the owner interview the same day (S15-1 … S15-21).
 - **Related:** the DSS usability test (2026-12-04: a tester agent used the live app as test
