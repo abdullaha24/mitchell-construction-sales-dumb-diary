@@ -42,17 +42,17 @@
     var kept = fetchStored(listKey());
     if (kept && kept.d && kept.d.sites) { data = kept.d; data.k = k; clockGap = kept.g || 0; confirmAll(data.sites); }
     $('history').onclick = openHistory;
-    $('newOrder').onclick = function () { repOrder(); };
-    $('histBack').onclick = function () { back1(); showOnly('site'); };
+    $('newOrder').onclick = () => { repOrder(); };
+    $('histBack').onclick = () => { back1(); showOnly('site'); };
     $('histMore').onclick = getHist;
-    $('areaBack').onclick = function () { back1(); showOnly('form'); };
-    $('clearForm').onclick = function () {
-      ask('Clear everything you typed?', [['Yes, clear it', function () {
+    $('areaBack').onclick = () => { back1(); showOnly('form'); };
+    $('clearForm').onclick = () => {
+      ask('Clear everything you typed?', [['Yes, clear it', () => {
         store(DRAFT_KEY, null); form = emptyForm(); phoneCheck = { valid: true }; renderForm(); repDupeButtons();
-      }], ['No', function () {}]]);
+      }], ['No', () => {}]]);
     };
-    $('o-value').oninput = function () { OF.value = this.value; orderKeep(); };
-    noteBox('o-note', function (v) { OF.note = v; orderKeep(); });
+    $('o-value').oninput = () => { OF.value = $('o-value').value; orderKeep(); };
+    noteBox('o-note', (v) => { OF.note = v; orderKeep(); });
   }
   function repKeep() {
     var d = {};
@@ -84,8 +84,8 @@
       for (var i = localStorage.length - 1; i >= 0; i--) if (localStorage.key(i).indexOf(KEY) > 0) localStorage.removeItem(localStorage.key(i));
     } catch (e) {}
     queue = []; data = { k: k };
-    [].forEach.call(document.querySelectorAll('main,.top,.actions'), function (n) { n.hidden = true; });
-    document.body.appendChild(el('main', message, 'empty')).id = 'gone';
+    [].forEach.call(document.querySelectorAll('main,.top,.actions'), (n) => { n.hidden = true; });
+    document.body.put(el('main', message, 'empty')).id = 'gone';
   }
   // His scoreboard after a win or an order, or his first work of the day.
   function repSaved(entry, r) {
@@ -93,14 +93,13 @@
     if (r.site && (r.site.stage === wonStage() || entry.input.order ||
       (SB && !SB.today && (entry.fn === 'repAddSite' || (entry.fn === 'repUpdateSite' && !r.only))))) getScore();
   }
-  function wonStage() { return rules().closedStages.filter(function (st) { return st !== rules().lostStage; })[0]; }
+  function wonStage() { return rules().closedStages.filter((st) => { return st !== rules().lostStage; })[0]; }
 
   // ---- His scoreboard (spec 015, S15-16, S15-21): only his own numbers ----
   var SB = null, sbN = 0;
   function getScore() {
     var n = ++sbN;
-    google.script.run.withSuccessHandler(function (r) { if (n === sbN && r && r.ok) { SB = r; redraw(); } })
-      .withFailureHandler(function () {}).repScoreboard(k);
+    gs((r) => { if (n === sbN && r && r.ok) { SB = r; redraw(); } }, () => {}).repScoreboard(k);
   }
   // Under his name: "December: Rs. 90,000 of 450,000 (20%)", a thin bar, "Worked 6 days in a row";
   // his target as before until it comes.
@@ -109,12 +108,12 @@
     var month = MONTH_NAMES[Number(today.slice(5, 7)) - 1], pct = b && b.target ? Math.floor(b.won * 100 / b.target) : 0;
     t.textContent = '';
     if (b) {
-      t.appendChild(el('div', month + ': ' + rs(b.won) + (b.target ? ' of ' + rs(b.target).slice(4) + ' (' + pct + '%)' : ' won')));
-      if (b.target) t.appendChild(el('div', '', 'meter')).appendChild(el('i')).style.width = Math.min(pct, 100) + '%';
-      if (b.streak > 1) t.appendChild(el('div', 'Worked ' + b.streak + (b.plus ? '+' : '') + ' days in a row'));
+      t.put(el('div', month + ': ' + rs(b.won) + (b.target ? ' of ' + rs(b.target).slice(4) + ' (' + pct + '%)' : ' won')));
+      if (b.target) t.put(el('div', '', 'meter')).put(el('i')).style.width = Math.min(pct, 100) + '%';
+      if (b.streak > 1) t.put(el('div', 'Worked ' + b.streak + (b.plus ? '+' : '') + ' days in a row'));
     } else if (g && g.amount && g.month === today.slice(0, 7)) {
-      t.appendChild(document.createTextNode(month + ' target: '));
-      t.appendChild(el('span', rs(g.amount), 'nowrap'));
+      t.put(document.createTextNode(month + ' target: '));
+      t.put(el('span', rs(g.amount), 'nowrap'));
     }
     t.hidden = !t.firstChild;
   }
@@ -122,9 +121,9 @@
   // ---- ✓ Met and No answer (spec 015, S15-5, S15-19, S15-20) on Today's Chase, beside Snooze ----
   function repQuick(s) {
     var row = el('div', undefined, 'btnrow quick');
-    row.appendChild(ownTap(el('button', '✓ Met', 'met'), function () { quickSave(s, 1); }));
-    row.appendChild(ownTap(el('button', 'No answer', 'noans'), function () { quickSave(s, 0); }));
-    row.appendChild(snoozeButton(s));
+    row.put(ownTap(el('button', '✓ Met', 'met'), () => { quickSave(s, 1); }));
+    row.put(ownTap(el('button', 'No answer', 'noans'), () => { quickSave(s, 0); }));
+    row.put(snoozeButton(s));
     return row;
   }
   // One tap saves an Update with the exact date shown (Met: 3 days; No answer: tomorrow; never a Sunday).
@@ -165,14 +164,13 @@
     function done(r, bad) { if (n === HS.n) { HS.busy = 0; HS.bad = bad; if (r) { HS.rows = HS.rows.concat(r.rows); HS.more = r.more; } drawHist(); } }
     HS.busy = 1; HS.bad = '';
     drawHist();
-    google.script.run.withSuccessHandler(function (r) { done(r && r.ok && r, r && r.ok ? '' : 'Something went wrong. Try again.'); })
-      .withFailureHandler(function (e) { e = readable(e); done(0, /no signal/.test(e) ? 'No signal. Try again.' : e); })
+    gs((r) => { done(r && r.ok && r, r && r.ok ? '' : 'Something went wrong. Try again.'); }, (e) => { e = readable(e); done(0, /no signal/.test(e) ? 'No signal. Try again.' : e); })
       .repSiteHistory(k, HS.id, last ? last.id : undefined);
   }
   function drawHist() {
     var box = $('histList'), retry = HS.bad && !/^Not saved/.test(HS.bad);
     box.textContent = '';
-    HS.rows.forEach(function (x) { box.appendChild(el('div', x.t)); });
+    HS.rows.forEach((x) => { box.put(el('div', x.t)); });
     $('histMsg').textContent = HS.busy ? 'Loading history…' : HS.bad || (HS.rows.length ? '' : 'Nothing yet.');
     $('histMore').textContent = retry ? 'Try again' : 'More';
     $('histMore').hidden = HS.busy || !(retry || HS.more);
@@ -196,7 +194,7 @@
   }
   function drawOrder() {
     $('o-value').value = OF.value;
-    pills('o-terms', rules().paymentTerms, OF.terms, function (t) { OF.terms = t; orderKeep(); drawOrder(); });
+    pills('o-terms', rules().paymentTerms, OF.terms, (t) => { OF.terms = t; orderKeep(); drawOrder(); });
     $('o-note').value = OF.note;
     noteFit('o-note');
     renderSave();
@@ -227,15 +225,15 @@
   // Matched on the phone against his own list (main or earlier contacts), so it works without signal.
   function repDupes(phone) {
     var p = tidyPhone(phone);
-    return !p || mode.kind !== 'new' ? [] : data.sites.filter(function (s) {
-      return (!retrying || s.id !== retrying.card.id) && (s.phone === p || (s.earlier || []).some(function (e) { return e.phone === p; }));
+    return !p || mode.kind !== 'new' ? [] : data.sites.filter((s) => {
+      return (!retrying || s.id !== retrying.card.id) && (s.phone === p || (s.earlier || []).some((e) => { return e.phone === p; }));
     }).slice(0, 3);
   }
   function repDupeButtons() {
     var box = $('dupes'), list = repDupes(form.phone);
     box.textContent = '';
-    if (list.length) box.appendChild(el('div', 'You already have this number:', 'note warn'));
-    list.forEach(function (s) { box.appendChild(el('button', 'Open ' + s.name, 'plain')).onclick = function () { openDupe(s.id); }; });
+    if (list.length) box.put(el('div', 'You already have this number:', 'note warn'));
+    list.forEach((s) => { box.put(el('button', 'Open ' + s.name, 'plain')).onclick = () => { openDupe(s.id); }; });
   }
   // Keeps the New Site draft: Back (or Save) on the site returns to it.
   function openDupe(id, same) {
@@ -245,24 +243,24 @@
   function repAskDupe() {
     var s = repDupes(form.phone)[0];
     ask('You already have this number on ' + s.name + '. Add a second site anyway?', [
-      ['Yes, add it', function () { form.dupOk = 1; saveForm(); }], ['Open ' + s.name, function () { openDupe(s.id, 1); }, 1]]);
+      ['Yes, add it', () => { form.dupOk = 1; saveForm(); }], ['Open ' + s.name, () => { openDupe(s.id, 1); }, 1]]);
   }
 
   // ---- Area (spec 015, S15-12): his 6 most-used areas, search or add, All areas A–Z ----
   function repAreas() {
     var box = $('f-areas'), key = form.addingArea ? areaKey(form.newArea) : '';
-    var list = key ? data.areas.filter(function (a) { return areaKey(a).indexOf(key) >= 0; }).slice(0, 8)
-      : areaGroups().slice(0, 6).map(function (g) { return g.name; });
+    var list = key ? data.areas.filter((a) => { return areaKey(a).indexOf(key) >= 0; }).slice(0, 8)
+      : areaGroups().slice(0, 6).map((g) => { return g.name; });
     // his pick (or his site's) stays
     if (form.area && !form.addingArea && !has(list, form.area)) list.unshift(form.area);
     box.textContent = '';
-    list.forEach(function (a) { box.appendChild(pill(a, !form.addingArea && form.area === a, function () { pickArea2(a); })); });
-    box.appendChild(pill('All areas', false, function () {
+    list.forEach((a) => { box.put(pill(a, !form.addingArea && form.area === a, () => { pickArea2(a); })); });
+    box.put(pill('All areas', false, () => {
       fwd();
       showOnly('area');
       $('areaAll').textContent = '';
-      data.areas.slice().sort(function (a, b) { return a.localeCompare(b); }).forEach(function (a) {
-        $('areaAll').appendChild(pill(a, form.area === a && !form.addingArea, function () { back1(); showOnly('form'); pickArea2(a, 1); }));
+      data.areas.slice().sort((a, b) => { return a.localeCompare(b); }).forEach((a) => {
+        $('areaAll').put(pill(a, form.area === a && !form.addingArea, () => { back1(); showOnly('form'); pickArea2(a, 1); }));
       });
     })).id = 'allAreas';
     $('f-newarea').value = form.newArea;

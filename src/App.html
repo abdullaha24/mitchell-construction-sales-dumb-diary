@@ -420,6 +420,10 @@
       }
 
       function $(id) { return document.getElementById(id); }
+      // (appendChild, shorter: the page's size, spec 015)
+      Node.prototype.put = Node.prototype.appendChild;
+      // google.script.run with its two handlers
+      function gs(ok, fail) { return google.script.run.withSuccessHandler(ok).withFailureHandler(fail); }
       function el(tag, text, cls) {
         var n = document.createElement(tag);
         if (text !== undefined) n.textContent = text;
@@ -448,7 +452,7 @@
           followUp: 'tomorrow', date: '', stage: rules().stages[0], value: '', terms: '', lostReason: '', note: '',
           saveId: newSaveId() };
       }
-      var storageWorks = (function () {
+      var storageWorks = (() => {
         try { localStorage.setItem('salesdiary.test', '1'); localStorage.removeItem('salesdiary.test'); return true; } catch (e) { return false; }
       })();
       // "Sat 5 Dec" (spec 015: every date on screen has its weekday; WhatsApp texts don't change).
@@ -485,7 +489,7 @@
         t.className = isError ? 'error' : '';
         t.style.display = 'block';
         clearTimeout(toast.timer);
-        toast.timer = setTimeout(function () { t.style.display = 'none'; }, isError ? 6000 : 2500);
+        toast.timer = setTimeout(() => { t.style.display = 'none'; }, isError ? 6000 : 2500);
       }
       function addDays(key, days) {
         var p = key.split('-').map(Number);
@@ -502,8 +506,8 @@
       // Pick date on a Sunday asks first (spec 015).
       function sundayAsk(input, set) {
         if (!input.value || new Date(input.value + 'T00:00:00Z').getUTCDay()) return set(input.value);
-        ask('Sunday is the day off. Pick it anyway?', [['Yes', function () { set(input.value); }],
-          ['Pick another', function () { input.value = ''; set(''); input.focus(); }]]);
+        ask('Sunday is the day off. Pick it anyway?', [['Yes', () => { set(input.value); }],
+          ['Pick another', () => { input.value = ''; set(''); input.focus(); }]]);
       }
       // Notes (spec 015, S15-7): the box grows (2 to 4 lines); a counter from 450 letters; a line break is a space.
       function noteFit(id) {
@@ -514,7 +518,7 @@
         c.hidden = n < 450;
       }
       function noteBox(id, set) {
-        $(id).oninput = function () {
+        $(id).oninput = () => {
           var t = $(id);
           if (/\n/.test(t.value)) t.value = t.value.replace(/\s*\n\s*/g, ' ');
           noteFit(id);
@@ -658,7 +662,7 @@
         removeEntry(entry);
         // A late reply of a save that a later, confirmed save already carried says nothing new.
         if (superseded[entry.id]) { saveQueue(); redraw(); return; }
-        (entry.carries || []).forEach(function (id) { superseded[id] = true; });
+        (entry.carries || []).forEach((id) => { superseded[id] = true; });
         // what Google has now (spec 008)
         if (r.site) confirmed[r.site.id] = snap(r.site);
         if (ADMIN && r.site) r.site = adminMerge(r.site);
@@ -701,20 +705,20 @@
       var loads = 0;
       function refreshAll(onFail) {
         var n = ++loads;
-        var run = google.script.run.withSuccessHandler(function (r) {
+        var run = gs((r) => {
           if (n !== loads) return;
           if (!r || !r.ok) { if (onFail) onFail(); return; }
           var keepK = k, first = !fresh;
           data = r; data.k = keepK; setClock();
           fresh = true;
           confirmAll(data.sites);
-          queue.forEach(function (e) { showCard(e.card); });
+          queue.forEach((e) => { showCard(e.card); });
           loadState();
           if (ADMIN) adminLoaded(); else repFresh(first);
           redraw();
           rebaseOpenForm();
           resend(first);
-        }).withFailureHandler(function (e) {
+        }, (e) => {
           if (n !== loads) return;
           // Spec 015: Google says this link no longer works: his phone forgets what it kept for it.
           if (!ADMIN && /doesn't work/.test(readable(e))) return repGone(readable(e));
@@ -725,7 +729,7 @@
       // Opening (spec 015): "Opening your diary…" (or his kept list, greyed, "Updating…"), then his data.
       function load() {
         loadState();
-        refreshAll(function (e) { loadState(e ? readable(e) : 'Something went wrong. Try again.'); });
+        refreshAll((e) => { loadState(e ? readable(e) : 'Something went wrong. Try again.'); });
       }
       function loadState(err) {
         var kept = !!data.sites, m = $('loadMsg');
@@ -756,8 +760,8 @@
           sending = false;
           return true;
         }
-        var slow = setTimeout(function () { entry.slow = true; redraw(); }, SLOW_MS);
-        var giveUp = setTimeout(function () {
+        var slow = setTimeout(() => { entry.slow = true; redraw(); }, SLOW_MS);
+        var giveUp = setTimeout(() => {
           if (!release()) return;
           failSave(entry, 'Not saved: no signal.', 0);
           dropIfCarried(entry);
@@ -765,8 +769,7 @@
           redraw();
           sendNext();
         }, GIVE_UP_MS);
-        var run = google.script.run
-          .withSuccessHandler(function (r) {
+        var run = gs((r) => {
             var mine = release();
             if (r && r.ok) {
               // honoured even if it arrives after the give-up
@@ -791,8 +794,7 @@
               redraw();
             }
             if (mine) sendNext();
-          })
-          .withFailureHandler(function (error) {
+          }, (error) => {
             if (!release()) return;
             var message = readable(error);
             failSave(entry, message, refusedError(message));
@@ -842,7 +844,7 @@
         if (Array.isArray(stored)) stored.forEach(addStored);
       }
       function addStored(e) {
-        if (!e || !e.card || !e.state || queue.some(function (q) { return q.id === e.id; })) return;
+        if (!e || !e.card || !e.state || queue.some((q) => { return q.id === e.id; })) return;
         oldEntry(e, Date.now() + clockGap);
         if (e.status !== 'failed') e.status = 'checking';
         queue.push(e);
@@ -860,19 +862,19 @@
       // older than 5 hours is also looked for in its history; if that can't tell, he is asked to
       // check it); the rest join the queue again, oldest first. Never one Google refused.
       function resend(now) {
-        var list = queue.filter(function (e) { return due(e) && e !== retrying; }), at = Date.now() + clockGap, since = 0, mine = fresh && sender();
+        var list = queue.filter((e) => { return due(e) && e !== retrying; }), at = Date.now() + clockGap, since = 0, mine = fresh && sender();
         if (!fresh || asking || !list.length || (!now && Date.now() - lastAsk < 10000)) return;
-        list.forEach(function (e) { if (at - e.at > LONG_MS && (!since || e.at < since)) since = e.at; });
+        list.forEach((e) => { if (at - e.at > LONG_MS && (!since || e.at < since)) since = e.at; });
         function settle(r) {
           asking = 0;
-          list.forEach(function (e) {
+          list.forEach((e) => {
             // (he retried it meanwhile, or it went)
             if (queue.indexOf(e) < 0 || !due(e)) return;
             if (!r || !mine) {
               if (e.status === 'checking') failSave(e, mine ? 'Not saved: no signal.' : 'Not sent yet.', 0);
             } else if (r.landed.indexOf(e.id) >= 0) {
               removeEntry(e);
-              if (e.fn === 'repAddSite') data.sites = data.sites.filter(function (s) { return s.id !== e.card.id; });
+              if (e.fn === 'repAddSite') data.sites = data.sites.filter((s) => { return s.id !== e.card.id; });
               r.got = 1;
             } else if (at - e.at > LONG_MS && !(r.from <= e.at - 600000)) {
               failSave(e, 'Not sure it was saved. Open it to check.', 1);
@@ -885,14 +887,14 @@
         }
         if (!mine) return settle();
         asking = 1; lastAsk = Date.now();
-        google.script.run.withSuccessHandler(function (r) { settle(r && r.ok ? r : null); }).withFailureHandler(function () { settle(); })
-          [ADMIN ? 'adminPageSaveStatus' : 'repSaveStatus'](k, list.map(function (e) { return e.id; }), since || undefined);
+        gs((r) => { settle(r && r.ok ? r : null); }, () => { settle(); })
+          [ADMIN ? 'adminPageSaveStatus' : 'repSaveStatus'](k, list.map((e) => { return e.id; }), since || undefined);
       }
       // The red banner (spec 015): only saves that failed at least once; tap to see them.
       var banList = 0;
       function unsentBanner() {
         var no = 0, yet = 0, b = $('unsent');
-        queue.forEach(function (e) { if (e.failed) e.refused && e.status === 'failed' ? no++ : yet++; });
+        queue.forEach((e) => { if (e.failed) e.refused && e.status === 'failed' ? no++ : yet++; });
         b.textContent = no ? no + ' not saved' + (yet ? ' · ' + yet + ' not sent yet' : '') + '. Tap to see.'
           : yet + " not sent yet. They'll go when you have signal.";
         b.hidden = !no && !yet;
@@ -945,7 +947,7 @@
       function isStoredPhone(phone) { return typeof phone === 'string' && phone !== '' && tidyPhone(phone) === phone; }
       // A link or button inside a card does only its own job: it never opens the site screen.
       function ownTap(node, onTap) {
-        node.addEventListener('click', function (e) { e.stopPropagation(); if (onTap) onTap(e); });
+        node.addEventListener('click', (e) => { e.stopPropagation(); if (onTap) onTap(e); });
         return node;
       }
       function linkButton(text, href, cls, target) {
@@ -960,13 +962,13 @@
         var row = el('div', undefined, 'btnrow');
         if (isStoredPhone(s.phone)) {
           // Google shows the app in a frame: the dialer is opened from the top page, WhatsApp in a new one.
-          row.appendChild(linkButton('Call', 'tel:+' + s.phone, 'call', '_top'));
-          if (hasWhatsApp(s.phone)) row.appendChild(linkButton('WhatsApp', 'https://wa.me/' + s.phone, 'wa', '_blank'));
+          row.put(linkButton('Call', 'tel:+' + s.phone, 'call', '_top'));
+          if (hasWhatsApp(s.phone)) row.put(linkButton('WhatsApp', 'https://wa.me/' + s.phone, 'wa', '_blank'));
         }
-        if (withSnooze) row.appendChild(snoozeButton(s));
+        if (withSnooze) row.put(snoozeButton(s));
         return row.childNodes.length ? row : null;
       }
-      function snoozeButton(s) { return ownTap(el('button', 'Snooze', 'snooze'), function () { openSnooze(s.id); }); }
+      function snoozeButton(s) { return ownTap(el('button', 'Snooze', 'snooze'), () => { openSnooze(s.id); }); }
       // Snooze shows on a due site (in Today's Chase) that is saved and has no save of its own on the way.
       function canSnooze(s, today) { return inChase(s, today) && !entryFor(s.id) && !/^new-/.test(s.id); }
 
@@ -983,11 +985,11 @@
         $('snoozeCancel').hidden = !!retryEntry;
         $('snoozeRetry').hidden = !retryEntry;
         var box = $('snoozeChoices'); box.textContent = '';
-        SNOOZE.forEach(function (c) {
+        SNOOZE.forEach((c) => {
           var b = el('button', c[1], 'big');
-          b.appendChild(el('small', shortDay(followKey(c[0]))));
-          b.onclick = function () { pickSnooze(c[0]); };
-          box.appendChild(b);
+          b.put(el('small', shortDay(followKey(c[0]))));
+          b.onclick = () => { pickSnooze(c[0]); };
+          box.put(b);
         });
         $('snoozeBack').hidden = false;
         $('snoozeSheet').hidden = false;
@@ -1008,8 +1010,8 @@
         $('snoozeProblem').hidden = $('snoozeRetry').hidden = true;
         $('snoozeCancel').hidden = false;
         var box = $('snoozeChoices'); box.textContent = '';
-        choices.forEach(function (c) {
-          box.appendChild(el('button', c[0], 'big')).onclick = function () { closeSnooze(c[2]); c[1](); };
+        choices.forEach((c) => {
+          box.put(el('button', c[0], 'big')).onclick = () => { closeSnooze(c[2]); c[1](); };
         });
         $('snoozeBack').hidden = $('snoozeSheet').hidden = false;
         fwd();
@@ -1055,19 +1057,19 @@
       // ---- Area filter (All My Parties, spec 007): his own sites' areas, most sites first ----
       function areaGroups() {
         var groups = {};
-        data.sites.forEach(function (s) {
+        data.sites.forEach((s) => {
           var key = areaKey(s.area || '');
           if (!key) return;
           var g = groups[key] || (groups[key] = { key: key, count: 0, names: {} });
           g.count++;
           g.names[s.area] = (g.names[s.area] || 0) + 1;
         });
-        return Object.keys(groups).map(function (key) {
+        return Object.keys(groups).map((key) => {
           var g = groups[key];
           // Shown under the spelling most of his sites use.
-          g.name = Object.keys(g.names).sort(function (a, b) { return g.names[b] - g.names[a] || a.localeCompare(b); })[0];
+          g.name = Object.keys(g.names).sort((a, b) => { return g.names[b] - g.names[a] || a.localeCompare(b); })[0];
           return g;
-        }).sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+        }).sort((a, b) => { return b.count - a.count || a.name.localeCompare(b.name); });
       }
       function pickArea(key) {
         areaPick = key; shownCount = PAGE_SIZE;
@@ -1076,17 +1078,17 @@
       function renderAreas() {
         var row = $('areaRow');
         var groups = tab === 'all' ? areaGroups() : [];
-        if (areaPick && !groups.some(function (g) { return g.key === areaPick; }) && tab === 'all') areaPick = '';
+        if (areaPick && !groups.some((g) => { return g.key === areaPick; }) && tab === 'all') areaPick = '';
         var keepScroll = row.scrollLeft;
         row.textContent = '';
         row.hidden = !groups.length;
         if (!groups.length) return;
-        row.appendChild(pill('All areas', !areaPick, function () { pickArea(''); }));
-        groups.forEach(function (g) {
-          var b = pill(g.name + ' ', areaPick === g.key, function () { pickArea(areaPick === g.key ? '' : g.key); });
-          b.appendChild(el('span', String(g.count), 'n'));
+        row.put(pill('All areas', !areaPick, () => { pickArea(''); }));
+        groups.forEach((g) => {
+          var b = pill(g.name + ' ', areaPick === g.key, () => { pickArea(areaPick === g.key ? '' : g.key); });
+          b.put(el('span', String(g.count), 'n'));
           b.setAttribute('data-area', g.key);
-          row.appendChild(b);
+          row.put(b);
         });
         row.scrollLeft = keepScroll;
       }
@@ -1105,7 +1107,7 @@
         var t = searchCache ? searchCache.get(s) : undefined;
         if (t === undefined) {
           t = [s.name, s.contactName, s.phone, showPhone(s.phone), s.area, s.buyerType,
-            (s.products || []).join(' '), s.stage, s.note].concat((s.earlier || []).map(function (e) {
+            (s.products || []).join(' '), s.stage, s.note].concat((s.earlier || []).map((e) => {
             return e.name + e.phone + showPhone(e.phone);
           })).map(squash).join('|');
           if (searchCache) searchCache.set(s, t);
@@ -1123,22 +1125,22 @@
 
       // The sites of a tab, in its order, as { s, i } (i = place in data.sites).
       function tabRows(which, today) {
-        var rows = data.sites.map(function (s, i) { return { s: s, i: i }; });
-        if (which === 'chase') return rows.filter(function (r) { return inChase(r.s, today); }).sort(byFollowUp);
+        var rows = data.sites.map((s, i) => { return { s: s, i: i }; });
+        if (which === 'chase') return rows.filter((r) => { return inChase(r.s, today); }).sort(byFollowUp);
         if (which === 'hot') {
           // Biggest Rs. first (owner, P5-1); then the rest, soonest follow-up first.
-          return rows.filter(function (r) { return isHot(r.s); })
-            .sort(function (a, b) { return shownValue(b.s) - shownValue(a.s) || byFollowUp(a, b); });
+          return rows.filter((r) => { return isHot(r.s); })
+            .sort((a, b) => { return shownValue(b.s) - shownValue(a.s) || byFollowUp(a, b); });
         }
         var words = searchWords(query);
-        if (areaPick) rows = rows.filter(function (r) { return areaKey(r.s.area || '') === areaPick; });
+        if (areaPick) rows = rows.filter((r) => { return areaKey(r.s.area || '') === areaPick; });
         // Spec 015: open sites first, the most recently worked on top (ties: newest added); then Won and Lost.
-        rows.sort(function (a, b) {
+        rows.sort((a, b) => {
           var x = isOpenSite(a.s), y = isOpenSite(b.s), wa = a.s.worked || a.s.created || '', wb = b.s.worked || b.s.created || '';
           return x !== y ? (x ? -1 : 1) : wa < wb ? 1 : wa > wb ? -1 : a.i - b.i;
         });
         if (!words.length) return rows;
-        return rows.filter(function (r) {
+        return rows.filter((r) => {
           var text = searchText(r.s);
           for (var w = 0; w < words.length; w++) if (text.indexOf(words[w]) < 0) return false;
           return true;
@@ -1172,46 +1174,46 @@
         var card = el('div', undefined, 'card sc' + (entry && entry.status === 'failed' ? ' failed' : '') + (late ? ' late' : '') +
           (cold ? ' cold' : ''));
         card.setAttribute('role', 'button');
-        card.addEventListener('click', function () {
+        card.addEventListener('click', () => {
           var e = entryFor(s.id);
           if (e && e.status === 'failed') return retry(e);
           if (e && e.fn === 'repAddSite') return toast('Still saving. One moment.');
           showSite(s.id);
         });
-        card.appendChild(el('div', s.name, 'name'));
+        card.put(el('div', s.name, 'name'));
         var meta = [s.area, s.buyerType].filter(Boolean).join(' · ');
-        if (meta) card.appendChild(el('div', meta, 'meta'));
-        if (shownValue(s)) card.appendChild(el('div', moneyLine(s), 'value'));
+        if (meta) card.put(el('div', meta, 'meta'));
+        if (shownValue(s)) card.put(el('div', moneyLine(s), 'value'));
         var follow = followLine(s, today);
-        if (follow) card.appendChild(follow);
-        if (s.note) card.appendChild(el('div', saidLine(s, today), 'said'));
+        if (follow) card.put(follow);
+        if (s.note) card.put(el('div', saidLine(s, today), 'said'));
         // No answer keeps the last note (S15-20): "Tried Fri 4 Dec · no answer" under it.
-        if (s.tried) card.appendChild(el('div', 'Tried ' + shortDay(s.tried) + ' · no answer', 'tried'));
-        card.appendChild(el('span', s.stage === rules().lostStage && s.lostReason ? 'Lost · ' + s.lostReason : s.stage, 'tag' + stageClass(s.stage)));
-        if (!s.phone) card.appendChild(el('span', 'No number yet', 'tag nonum'));
-        if (cold) card.appendChild(coldTag(cold));
+        if (s.tried) card.put(el('div', 'Tried ' + shortDay(s.tried) + ' · no answer', 'tried'));
+        card.put(el('span', s.stage === rules().lostStage && s.lostReason ? 'Lost · ' + s.lostReason : s.stage, 'tag' + stageClass(s.stage)));
+        if (!s.phone) card.put(el('span', 'No number yet', 'tag nonum'));
+        if (cold) card.put(coldTag(cold));
         // (one kept from last time, being asked about before it goes again, is on its way too: spec 015)
-        if (entry && entry.status !== 'failed') card.appendChild(el('span', entry.slow ? 'Still sending…' : 'Saving…', 'tag saving'));
+        if (entry && entry.status !== 'failed') card.put(el('span', entry.slow ? 'Still sending…' : 'Saving…', 'tag saving'));
         if (entry && entry.status === 'failed') {
-          card.appendChild(el('span', 'Not saved. Tap to try again.', 'tag failed'));
-          card.appendChild(el('div', entry.message, 'meta'));
+          card.put(el('span', 'Not saved. Tap to try again.', 'tag failed'));
+          card.put(el('div', entry.message, 'meta'));
         }
         if (ADMIN) adminCardExtras(card, s);
         var buttons = buttonRow(s, false);
-        if (buttons) card.appendChild(buttons);
+        if (buttons) card.put(buttons);
         // Today's Chase (spec 015): ✓ Met, No answer and Snooze, on a saved site with no save of its own on the way.
-        if (!ADMIN && canSnooze(s, today)) card.appendChild(repQuick(s));
+        if (!ADMIN && canSnooze(s, today)) card.put(repQuick(s));
         return card;
       }
       function emptyFor(which, today) {
         var box = el('div', undefined, 'empty');
         if (which === 'chase') {
-          box.appendChild(el('div', 'Nothing to chase today.'));
+          box.put(el('div', 'Nothing to chase today.'));
           var next = '';
-          data.sites.forEach(function (s) {
+          data.sites.forEach((s) => {
             if (isOpenSite(s) && s.followUp > today && (!next || s.followUp < next)) next = s.followUp;
           });
-          if (next) box.appendChild(el('div', 'Next follow-up: ' + shortDay(next) + '.'));
+          if (next) box.put(el('div', 'Next follow-up: ' + shortDay(next) + '.'));
         } else if (which === 'hot') {
           box.textContent = 'No sites at ' + rules().hotStages.join(' or ') + '.';
         } else if (areaPick && query.trim()) {
@@ -1237,7 +1239,7 @@
         $('noStorage').hidden = storageWorks;
 
         var chase = 0, late = 0, hot = 0;
-        data.sites.forEach(function (s) {
+        data.sites.forEach((s) => {
           if (inChase(s, today)) { chase++; if (!s.followUp || s.followUp < today) late++; }
           if (isHot(s)) hot++;
         });
@@ -1251,37 +1253,37 @@
         var box = $('sites');
         box.textContent = '';
         if (!data.sites.length) {
-          box.appendChild(el('div', 'No sites yet. Tap + New Site to add your first one.', 'empty'));
+          box.put(el('div', 'No sites yet. Tap + New Site to add your first one.', 'empty'));
           return;
         }
         // A save that didn't go through is never hidden: at the top of every tab.
         var failed = [];
-        data.sites.forEach(function (s, i) { if (isFailed(s)) failed.push({ s: s, i: i }); });
+        data.sites.forEach((s, i) => { if (isFailed(s)) failed.push({ s: s, i: i }); });
         var own = tabRows(tab, today);
-        var rows = failed.concat(own.filter(function (r) { return !isFailed(r.s); }));
+        var rows = failed.concat(own.filter((r) => { return !isFailed(r.s); }));
         var frag = document.createDocumentFragment(), closed = 0;
-        rows.slice(0, shownCount).forEach(function (r) {
-          if (tab === 'all' && !closed && !isFailed(r.s) && !isOpenSite(r.s)) closed = frag.appendChild(el('div', 'Closed', 'closed-h'));
-          frag.appendChild(cardFor(r.s, today));
+        rows.slice(0, shownCount).forEach((r) => {
+          if (tab === 'all' && !closed && !isFailed(r.s) && !isOpenSite(r.s)) closed = frag.put(el('div', 'Closed', 'closed-h'));
+          frag.put(cardFor(r.s, today));
         });
-        if (!own.length) frag.appendChild(emptyFor(tab, today));
+        if (!own.length) frag.put(emptyFor(tab, today));
         if (rows.length > shownCount) {
           var more = el('button', 'Show more', 'plain more');
           more.id = 'showMore';
-          more.onclick = function () { shownCount += PAGE_SIZE; renderList(); };
-          frag.appendChild(more);
+          more.onclick = () => { shownCount += PAGE_SIZE; renderList(); };
+          frag.put(more);
         }
-        box.appendChild(frag);
+        box.put(frag);
       }
       // The red banner's list (spec 015): the sites with a save that didn't go through.
       function renderBanList() {
         var box = $('sites'), today = todayKey(), seen = {};
         box.textContent = '';
-        var b = box.appendChild(el('button', '‹ Back', 'plain'));
-        b.onclick = function () { banList = 0; back1(); renderList(); };
-        queue.forEach(function (e) {
+        var b = box.put(el('button', '‹ Back', 'plain'));
+        b.onclick = () => { banList = 0; back1(); renderList(); };
+        queue.forEach((e) => {
           var s = e.failed && !seen[e.card.id] && siteById(e.card.id);
-          if (s) { seen[s.id] = 1; box.appendChild(cardFor(s, today)); }
+          if (s) { seen[s.id] = 1; box.put(cardFor(s, today)); }
         });
       }
       function pickTab(name) {
@@ -1307,64 +1309,64 @@
       }
       function renderSiteHead(s) {
         var head = $('siteHead'); head.textContent = '';
-        if (ADMIN) head.appendChild(el('div', 'Salesman: ' + s.rep + (s.region ? ' (' + s.region + ')' : ''), 'line who-line'));
-        head.appendChild(el('h2', s.name));
+        if (ADMIN) head.put(el('div', 'Salesman: ' + s.rep + (s.region ? ' (' + s.region + ')' : ''), 'line who-line'));
+        head.put(el('h2', s.name));
         var meta = [s.area, s.buyerType].filter(Boolean).join(' · ');
-        if (meta) head.appendChild(el('div', meta, 'line'));
-        head.appendChild(el('div', [s.contactName, showPhone(s.phone)].filter(Boolean).join(' · ') || ' ', 'line'));
+        if (meta) head.put(el('div', meta, 'line'));
+        head.put(el('div', [s.contactName, showPhone(s.phone)].filter(Boolean).join(' · ') || ' ', 'line'));
         // no Snooze here: the Update form has the dates (spec 007)
         var buttons = buttonRow(s, false);
-        if (buttons) head.appendChild(buttons);
+        if (buttons) head.put(buttons);
         if (!ADMIN) repHead(s);
         // Spec 011: earlier contacts, collapsed; each with Call, WhatsApp and Make main.
         var past = s.earlier || [];
         if (past.length) {
-          var t = head.appendChild(el('button', 'Earlier contacts (' + past.length + ') ' + (openEarlier ? '▴' : '▾'), 'plain more'));
+          var t = head.put(el('button', 'Earlier contacts (' + past.length + ') ' + (openEarlier ? '▴' : '▾'), 'plain more'));
           t.id = 'earlier';
-          t.onclick = function () { openEarlier = !openEarlier; renderSiteHead(s); };
+          t.onclick = () => { openEarlier = !openEarlier; renderSiteHead(s); };
         }
-        if (openEarlier) past.forEach(function (p) {
-          head.appendChild(el('div', [p.name, showPhone(p.phone), p.till && 'till ' + dayLabel(p.till, todayKey())]
+        if (openEarlier) past.forEach((p) => {
+          head.put(el('div', [p.name, showPhone(p.phone), p.till && 'till ' + dayLabel(p.till, todayKey())]
             .filter(Boolean).join(' · '), 'line ec'));
           var row = buttonRow(p) || el('div', undefined, 'btnrow');
           // A person without a number can't be main at a stage that needs one (P3-4).
           if (p.till && (p.phone || !has(rules().numberStages, s.stage))) {
-            row.appendChild(el('button', 'Make main')).onclick = function () {
+            row.put(el('button', 'Make main')).onclick = () => {
               setContact({ name: p.name, phone: showPhone(p.phone), again: true });
               $('u-cBox').scrollIntoView();
             };
           }
-          if (row.firstChild) head.appendChild(row);
+          if (row.firstChild) head.put(row);
         });
-        if (!s.phone) head.appendChild(el('span', 'No number yet', 'tag nonum'));
-        head.appendChild(el('span', s.stage, 'tag' + stageClass(s.stage)));
+        if (!s.phone) head.put(el('span', 'No number yet', 'tag nonum'));
+        head.put(el('span', s.stage, 'tag' + stageClass(s.stage)));
         var cold = coldDays(s, todayKey());
-        if (cold) head.appendChild(coldTag(cold));
-        if (s.value) head.appendChild(el('div', 'Last value: ' + rs(s.value) + (s.terms ? ' · ' + s.terms : ''), 'line'));
-        if (s.lostReason && s.stage === rules().lostStage) head.appendChild(el('div', 'Lost: ' + s.lostReason, 'line'));
-        if (s.followUp) head.appendChild(el('div', 'Follow up: ' + shortDay(s.followUp), 'line'));
-        if (s.note) head.appendChild(el('div', (s.noteDay ? dayLabel(s.noteDay, todayKey()) + ': ' : '') + '“' + s.note + '”', 'said'));
+        if (cold) head.put(coldTag(cold));
+        if (s.value) head.put(el('div', 'Last value: ' + rs(s.value) + (s.terms ? ' · ' + s.terms : ''), 'line'));
+        if (s.lostReason && s.stage === rules().lostStage) head.put(el('div', 'Lost: ' + s.lostReason, 'line'));
+        if (s.followUp) head.put(el('div', 'Follow up: ' + shortDay(s.followUp), 'line'));
+        if (s.note) head.put(el('div', (s.noteDay ? dayLabel(s.noteDay, todayKey()) + ': ' : '') + '“' + s.note + '”', 'said'));
       }
       // One pill per choice, the one picked pressed (spec 015: shared by the Update and details forms).
       function pills(id, list, now, pick) {
         var box = $(id);
         box.textContent = '';
-        list.forEach(function (x) { box.appendChild(pill(x, now === x, function () { pick(x); })); });
+        list.forEach((x) => { box.put(pill(x, now === x, () => { pick(x); })); });
       }
       // Stage, its Rs. and Cash / Credit, the lost reason, the follow-up and the note of a form (px: 'u-' or 'f-').
       function stagePart(px, o, ch, options) {
         var r = rules(), d = $(px + 'date');
-        pills(px + 'stage', r.stages, o.stage, function (x) { o.stage = x; ch(); });
+        pills(px + 'stage', r.stages, o.stage, (x) => { o.stage = x; ch(); });
         $(px + 'valueBox').hidden = !has(r.valueStages, o.stage);
         $(px + 'value').value = o.value;
-        pills(px + 'terms', r.paymentTerms, o.terms, function (x) { o.terms = x; ch(); });
+        pills(px + 'terms', r.paymentTerms, o.terms, (x) => { o.terms = x; ch(); });
         $(px + 'lostBox').hidden = o.stage !== r.lostStage;
-        pills(px + 'lost', data.lostReasons, o.lostReason, function (x) { o.lostReason = x; ch(); });
+        pills(px + 'lost', data.lostReasons, o.lostReason, (x) => { o.lostReason = x; ch(); });
         // The follow-up buttons show the real day: "Tomorrow · Mon 7 Dec".
         $(px + 'follow').textContent = '';
-        options.forEach(function (f) {
-          $(px + 'follow').appendChild(pill(f[1] + (/date|keep/.test(f[0]) ? '' : ' · ' + shortDay(followKey(f[0]))), o.followUp === f[0],
-            function () { o.followUp = f[0]; ch(); }));
+        options.forEach((f) => {
+          $(px + 'follow').put(pill(f[1] + (/date|keep/.test(f[0]) ? '' : ' · ' + shortDay(followKey(f[0]))), o.followUp === f[0],
+            () => { o.followUp = f[0]; ch(); }));
         });
         d.hidden = o.followUp !== 'date';
         d.min = todayKey();
@@ -1468,7 +1470,7 @@
       function dropIfCarried(entry) { if (superseded[entry.id]) removeEntry(entry); }
       function confirmAll(sites) {
         confirmed = {};
-        sites.forEach(function (c) { confirmed[c.id] = snap(c); });
+        sites.forEach((c) => { confirmed[c.id] = snap(c); });
       }
       function confirmedFor(s) { return confirmed[s.id] ? clone(confirmed[s.id]) : snap(s); }
       // The form on a newer state of the site: what he changed stays; what he left takes the site's
@@ -1533,7 +1535,7 @@
         // them, so it carries their changes (spec 008). Not Edit details: those are their own saves.
         // A retry is its own form again: it carries what it was first opened over, and itself. What those
         // carried goes too, so a late reply of a save carried twice over never counts (spec 011 review).
-        var earlier = retrying ? (retrying.carries || []).concat([retrying.id]) : carriedBy(queue.filter(function (q) {
+        var earlier = retrying ? (retrying.carries || []).concat([retrying.id]) : carriedBy(queue.filter((q) => {
           return q.card.id === s.id && !q.input.order && (q.fn === 'repUpdateSite' || q.fn === 'adminPageUpdateSite' || q.fn === 'repSnoozeSite');
         }));
         // Spec 011: only the new contact the form shows (one carried from a queued save is in the box).
@@ -1581,8 +1583,7 @@
         var typed = now();
         var note = $(c ? 'u-cNote' : 'u-phoneNote');
         if (!typed) { note.hidden = true; return; }
-        google.script.run.withSuccessHandler(function (r) { showPhoneNote(note, r, typed === now()); })
-          .withFailureHandler(function () {}).repCheckPhone(k, typed, openId);
+        gs((r) => { showPhoneNote(note, r, typed === now()); }, () => {}).repCheckPhone(k, typed, openId);
       }
       // A name as Google compares it (siterules.js looseName_): capitals and spaces don't matter.
       function loose(t) { return String(t || '').toLowerCase().replace(/\s+/g, ''); }
@@ -1593,11 +1594,11 @@
         var p = tidyPhone(c.phone), n = loose(c.name), cut = !c.again, k = 0;
         // The same person: nothing moves.
         if (p ? p === card.phone : !card.phone && n === loose(card.contactName)) return;
-        var list = (card.earlier || []).filter(function (e) {
+        var list = (card.earlier || []).filter((e) => {
           return p ? e.phone !== p : cut || !e.till || e.phone || loose(e.name) !== n || !(cut = 1);
         });
         if (card.contactName || card.phone) list.unshift({ name: card.contactName, phone: card.phone, till: todayKey() });
-        card.earlier = list.filter(function (e) { return !e.till || ++k <= 20; });
+        card.earlier = list.filter((e) => { return !e.till || ++k <= 20; });
         card.contactName = c.name.trim();
         card.phone = p;
       }
@@ -1608,8 +1609,8 @@
       // then it is never sent) unless it already has its own; a retry keeps its own.
       // The saves a form carries: each queued one and what it carried, each once (never doubling along a chain).
       function carriedBy(list) {
-        return list.reduce(function (a, q) {
-          (q.carries || []).concat(q.id).forEach(function (x) { if (a.indexOf(x) < 0) a.push(x); });
+        return list.reduce((a, q) => {
+          (q.carries || []).concat(q.id).forEach((x) => { if (a.indexOf(x) < 0) a.push(x); });
           return a;
         }, []);
       }
@@ -1622,7 +1623,7 @@
           var key = c && tidyPhone(c.phone) + '|' + loose(c.name);
           if (key && !seen[key] && u.via.length < 20) { seen[key] = 1; u.via.push({ name: c.name, phone: c.phone }); }
         }
-        list.slice().reverse().forEach(function (q) {
+        list.slice().reverse().forEach((q) => {
           var st = q.state, ed = q.fn === 'repEditSite';
           if (q.card.id !== id || !(ed || 'contact' in st)) return;
           if (!ed && last === undefined) last = st.contact;
@@ -1632,7 +1633,7 @@
       }
       // The main number is never also an earlier one (spec 011), whatever changed it.
       function dropEarlier(card) {
-        if (card.earlier) card.earlier = card.earlier.filter(function (e) { return !card.phone || e.phone !== card.phone; });
+        if (card.earlier) card.earlier = card.earlier.filter((e) => { return !card.phone || e.phone !== card.phone; });
       }
       function setContact(c) { upd.contact = c; upd.phone = ''; $('u-cNote').hidden = true; updChanged(); }
       function showPhoneNote(note, r, current) {
@@ -1658,13 +1659,13 @@
         $('f-phone').value = form.phone;
         $('f-newarea').value = form.newArea;
 
-        pills('f-buyer', data.buyerTypes, form.buyerType, function (x) { form.buyerType = x; changed(); });
+        pills('f-buyer', data.buyerTypes, form.buyerType, (x) => { form.buyerType = x; changed(); });
         var products = $('f-products'); products.textContent = '';
-        var categoryList = data.categories.concat(form.products.filter(function (p) { return !has(data.categories, p); }));
-        categoryList.forEach(function (c) {
+        var categoryList = data.categories.concat(form.products.filter((p) => { return !has(data.categories, p); }));
+        categoryList.forEach((c) => {
           var on = form.products.indexOf(c) >= 0;
-          products.appendChild(pill(c, on, function () {
-            form.products = on ? form.products.filter(function (p) { return p !== c; }) : form.products.concat([c]);
+          products.put(pill(c, on, () => {
+            form.products = on ? form.products.filter((p) => { return p !== c; }) : form.products.concat([c]);
             changed();
           }));
         });
@@ -1705,21 +1706,21 @@
         var key = areaKey(typed);
         if (key.length < 3) return [];
         for (var i = 0; i < data.areas.length; i++) if (areaKey(data.areas[i]) === key) return [data.areas[i]];
-        return data.areas.map(function (name) {
+        return data.areas.map((name) => {
           var other = areaKey(name);
           var prefix = other.length >= 3 && (other.indexOf(key) === 0 || key.indexOf(other) === 0);
           return { name: name, d: prefix ? 0 : distance(key, other) };
-        }).filter(function (m) { return m.d <= 2; })
-          .sort(function (x, y) { return x.d - y.d || x.name.localeCompare(y.name); })
-          .slice(0, 3).map(function (m) { return m.name; });
+        }).filter((m) => { return m.d <= 2; })
+          .sort((x, y) => { return x.d - y.d || x.name.localeCompare(y.name); })
+          .slice(0, 3).map((m) => { return m.name; });
       }
       function renderSuggestions() {
         var box = $('areaSuggest'); box.textContent = '';
         if (!form.addingArea) return;
-        closeAreas(form.newArea).forEach(function (name) {
+        closeAreas(form.newArea).forEach((name) => {
           // already a button above
           if (areaKey(name).indexOf(areaKey(form.newArea)) >= 0) return;
-          box.appendChild(pill('Did you mean ' + name + '?', false, function () {
+          box.put(pill('Did you mean ' + name + '?', false, () => {
             form.area = name; form.addingArea = false; form.newArea = ''; changed();
           }));
         });
@@ -1730,11 +1731,11 @@
         var typed = form.phone.trim();
         var note = $('phoneNote');
         if (!typed) { phoneCheck = { valid: true }; note.hidden = true; return; }
-        google.script.run.withSuccessHandler(function (r) {
+        gs((r) => {
           if (form.phone.trim() !== typed) return;
           phoneCheck = r;
           showPhoneNote(note, mode.kind === 'new' ? { valid: r.valid, team: r.team } : r, true);
-        }).withFailureHandler(function () { /* no signal: the save will check again */ })
+        }, () => { /* no signal: the save will check again */ })
           .repCheckPhone(k, typed, mode.siteId);
       }
 
@@ -1810,8 +1811,8 @@
 
       // "Is this a new person?" (spec 011): Yes keeps the old one as an earlier contact.
       function askNewPerson() {
-        ask('Is this a new person?', [['Yes, keep the old one', function () { form.newPerson = true; saveForm(); }],
-          ['No, fix the number', function () { form.newPerson = false; saveForm(); }]]);
+        ask('Is this a new person?', [['Yes, keep the old one', () => { form.newPerson = true; saveForm(); }],
+          ['No, fix the number', () => { form.newPerson = false; saveForm(); }]]);
       }
 
       // ---- The phone's Back button (spec 015, S15-2) ----
@@ -1861,7 +1862,7 @@
         screen = name;
         $('tabs').hidden = name !== 'list';
         // one screen: its <main> (Admin.html and Rep.html add their own: dailyView; histView, orderView, areaView)
-        [].forEach.call(document.querySelectorAll('main'), function (m) { m.hidden = m.id !== (name === 'summary' ? 'sum' : name) + 'View'; });
+        [].forEach.call(document.querySelectorAll('main'), (m) => { m.hidden = m.id !== (name === 'summary' ? 'sum' : name) + 'View'; });
         $('formActions').hidden = !/^(site|form|order)$/.test(name);
         $('newSite').hidden = $('summary').hidden = name !== 'list';
         if (ADMIN) adminShowOnly(name);
@@ -1925,11 +1926,11 @@
         if (form.phone && !editId) checkPhone();
       }
 
-      $('newSite').onclick = function () { showForm(''); };
-      $('editDetails').onclick = function () { retrying = null; showForm(openId); };
+      $('newSite').onclick = () => { showForm(''); };
+      $('editDetails').onclick = () => { retrying = null; showForm(openId); };
       // Back throws away an unsaved update or edit (a new site's draft is kept: the list says so).
       // A failed save he reopened stays in the queue as "Not saved" when he goes Back.
-      $('cancel').onclick = function () {
+      $('cancel').onclick = () => {
         var wasRetrying = !!retrying;
         retrying = null;
         if (screen === 'order') return repOrderBack(wasRetrying);
@@ -1941,14 +1942,14 @@
         if (screen === 'site' && !wasRetrying) store(updKey(openId), null);
         showList(true);
       };
-      $('save').onclick = function () {
+      $('save').onclick = () => {
         if (waiting()) return;
         if (screen === 'site') saveUpdate(); else if (screen === 'order') repOrderSave(); else saveForm();
       };
 
-      $('f-name').oninput = function (e) { form.name = e.target.value; confirmNoNumber = false; clearProblem(); touched(); renderSave(); };
-      $('f-contact').oninput = function (e) { form.contactName = e.target.value; form.newPerson = null; clearProblem(); touched(); };
-      $('f-phone').oninput = function (e) {
+      $('f-name').oninput = (e) => { form.name = e.target.value; confirmNoNumber = false; clearProblem(); touched(); renderSave(); };
+      $('f-contact').oninput = (e) => { form.contactName = e.target.value; form.newPerson = null; clearProblem(); touched(); };
+      $('f-phone').oninput = (e) => {
         form.phone = e.target.value; confirmNoNumber = false; phoneCheck = { valid: true }; form.newPerson = null; form.dupOk = 0;
         $('phoneNote').hidden = true; clearProblem(); touched(); renderSave();
         repDupeButtons();
@@ -1958,27 +1959,27 @@
       };
       $('f-phone').addEventListener('change', checkPhone);
       // Spec 015: the search-or-add area box filters his region's areas; what he types is the area unless he taps one.
-      $('f-newarea').oninput = function (e) {
+      $('f-newarea').oninput = (e) => {
         form.newArea = e.target.value; form.addingArea = !!form.newArea.trim(); clearProblem(); touched(); repAreas();
       };
-      $('f-date').onchange = function (e) { sundayAsk(e.target, function (v) { form.date = v; touched(); }); };
-      $('f-value').oninput = function (e) { form.value = e.target.value; clearProblem(); touched(); };
-      noteBox('f-note', function (v) { form.note = v; clearProblem(); touched(); });
+      $('f-date').onchange = (e) => { sundayAsk(e.target, (v) => { form.date = v; touched(); }); };
+      $('f-value').oninput = (e) => { form.value = e.target.value; clearProblem(); touched(); };
+      noteBox('f-note', (v) => { form.note = v; clearProblem(); touched(); });
 
-      $('u-value').oninput = function (e) { upd.value = e.target.value; updTouched(); };
-      noteBox('u-note', function (v) { upd.note = v; updTouched(); });
-      $('u-date').onchange = function (e) { sundayAsk(e.target, function (v) { upd.date = v; updTouched(); }); };
-      $('u-phone').oninput = function (e) {
+      $('u-value').oninput = (e) => { upd.value = e.target.value; updTouched(); };
+      noteBox('u-note', (v) => { upd.note = v; updTouched(); });
+      $('u-date').onchange = (e) => { sundayAsk(e.target, (v) => { upd.date = v; updTouched(); }); };
+      $('u-phone').oninput = (e) => {
         upd.phone = e.target.value; updTouched();
         $('u-phoneNote').hidden = true;
         clearTimeout(checkUpdPhone.timer);
         if (upd.phone.replace(/\D/g, '').length >= 10) checkUpdPhone.timer = setTimeout(checkUpdPhone, 700);
       };
       // + New contact person (spec 011): × drops it; a typed change makes it a new person, not Make main.
-      $('u-addC').onclick = function () { setContact({ name: '', phone: '' }); $('u-cName').focus(); };
-      $('u-cX').onclick = function () { setContact(null); };
-      ['u-cName', 'u-cPhone'].forEach(function (id, i) {
-        $(id).oninput = function (e) {
+      $('u-addC').onclick = () => { setContact({ name: '', phone: '' }); $('u-cName').focus(); };
+      $('u-cX').onclick = () => { setContact(null); };
+      ['u-cName', 'u-cPhone'].forEach((id, i) => {
+        $(id).oninput = (e) => {
           var c = upd.contact;
           c[i ? 'phone' : 'name'] = e.target.value; c.again = false;
           updTouched(); renderSave();
@@ -1989,10 +1990,10 @@
         };
       });
 
-      ['chase', 'hot', 'all'].forEach(function (name) {
-        $('tab-' + name).onclick = function () { pickTab(name); };
+      ['chase', 'hot', 'all'].forEach((name) => {
+        $('tab-' + name).onclick = () => { pickTab(name); };
       });
-      $('search').oninput = function (e) {
+      $('search').oninput = (e) => {
         query = e.target.value; shownCount = PAGE_SIZE;
         clearTimeout(renderList.timer);
         // one redraw once he pauses, not per letter
@@ -2001,7 +2002,7 @@
       $('snoozeCancel').onclick = $('snoozeBack').onclick = closeSnooze;
       $('snoozeDrop').onclick = dropSnooze;
       $('snoozeOpen').onclick = openSnoozedSite;
-      $('clearSearch').onclick = function () {
+      $('clearSearch').onclick = () => {
         query = ''; $('search').value = ''; shownCount = PAGE_SIZE;
         renderList();
         $('search').focus();
@@ -2019,9 +2020,9 @@
           renderSum();
         }
         sum.p = p; sum.busy[p] = 1; sum.bad[p] = '';
-        google.script.run.withSuccessHandler(function (r) {
+        gs((r) => {
           if (r && r.ok) done(r, ''); else done(0, 'Something went wrong. Try again.');
-        }).withFailureHandler(function (e) {
+        }, (e) => {
           e = readable(e);
           done(0, /no signal/.test(e) ? "Couldn't get the summary: no signal. Try again." : e);
         })[ADMIN ? 'adminPageSummary' : 'repSummary'](k, p, data.now);
@@ -2037,7 +2038,7 @@
       function renderSum() {
         if (screen !== 'summary') return;
         var v = sumView(), bad = sum.bad[sum.p], box = $('sumBody'), m = $('sumMsg'), L = sum.l;
-        [].forEach.call($('sumTabs').children, function (b) { b.setAttribute('aria-selected', b.value === sum.p); });
+        [].forEach.call($('sumTabs').children, (b) => { b.setAttribute('aria-selected', b.value === sum.p); });
         m.textContent = sum.busy[sum.p] ? 'Getting your summary…' : bad;
         m.hidden = !m.textContent || L;
         $('sumRetry').hidden = !bad || sum.busy[sum.p] || L;
@@ -2051,62 +2052,62 @@
         if (!v) return;
         if (L) return sumList(box, L);
         // Spec 010: heading, six tiles, target bar (months), tables, NOW. All text, never HTML.
-        [['h2', v.title], ['div', v.sub], ['div', v.logged], ['div', bad && 'As of ' + sum.got[sum.p].at]].forEach(function (x) {
-          if (x[1]) box.appendChild(el(x[0], x[1], x[0] === 'div' ? 'note' : ''));
+        [['h2', v.title], ['div', v.sub], ['div', v.logged], ['div', bad && 'As of ' + sum.got[sum.p].at]].forEach((x) => {
+          if (x[1]) box.put(el(x[0], x[1], x[0] === 'div' ? 'note' : ''));
         });
-        var tiles = box.appendChild(el('div', '', 'tiles')), g = v.target;
-        v.tiles.forEach(function (t) {
-          var d = tiles.appendChild(el('div', '', 'tile ' + (t.c || '')));
-          d.appendChild(el('b', t.n));
-          d.appendChild(el('div', t.l));
-          if (t.rs) d.appendChild(el('div', t.rs, 'rs'));
-          if (t.ids && (t.ids.length || t.x || t.o)) tapOn(d, function () { sumOpen(t); });
+        var tiles = box.put(el('div', '', 'tiles')), g = v.target;
+        v.tiles.forEach((t) => {
+          var d = tiles.put(el('div', '', 'tile ' + (t.c || '')));
+          d.put(el('b', t.n));
+          d.put(el('div', t.l));
+          if (t.rs) d.put(el('div', t.rs, 'rs'));
+          if (t.ids && (t.ids.length || t.x || t.o)) tapOn(d, () => { sumOpen(t); });
         });
         if (g) {
-          var c = box.appendChild(el('div', '', 'goal'));
-          if (g.none) c.appendChild(el('div', g.none));
+          var c = box.put(el('div', '', 'goal'));
+          if (g.none) c.put(el('div', g.none));
           else {
             sumTwo(c, g.h, g.pct + '%', 'b');
-            c.appendChild(el('div', '', 'meter')).appendChild(el('i')).style.width = Math.min(g.pct, 100) + '%';
+            c.put(el('div', '', 'meter')).put(el('i')).style.width = Math.min(g.pct, 100) + '%';
             sumTwo(c, g.won, g.of, 'span').className += ' note';
           }
-          if (g.note) c.appendChild(el('div', nb(g.note), 'note'));
+          if (g.note) c.put(el('div', nb(g.note), 'note'));
         }
-        v.tables.forEach(function (t) { sumTable(box, t); });
-        box.appendChild(el('div', v.now.cap, 'nowcap'));
-        [v.now].concat(v.now.tables || []).forEach(function (t) { sumTable(box, t); });
+        v.tables.forEach((t) => { sumTable(box, t); });
+        box.put(el('div', v.now.cap, 'nowcap'));
+        [v.now].concat(v.now.tables || []).forEach((t) => { sumTable(box, t); });
         $('sumWa').href = 'https://wa.me/?text=' + encodeURIComponent(v.text);
       }
       // "Rs. 400,000" never splits
       function nb(text) { return text.replace(/Rs\. /g, 'Rs.\u00a0'); }
       function sumTwo(box, a, b, tag) {
-        var d = box.appendChild(el('div', '', 'two'));
-        d.appendChild(el(tag, a));
-        d.appendChild(el(tag, b));
+        var d = box.put(el('div', '', 'two'));
+        d.put(el(tag, a));
+        d.put(el(tag, b));
         return d;
       }
       // A table: title and count on top, two columns (or the admin's five), numbers on the right.
       function sumTable(box, t) {
-        var c = box.appendChild(el('div', '', 'sumt')), tb = el('table', undefined, t.cols ? 'cols' : '');
-        if (t.h) c.appendChild(el('h3', t.h)).appendChild(el('small', t.n));
+        var c = box.put(el('div', '', 'sumt')), tb = el('table', undefined, t.cols ? 'cols' : '');
+        if (t.h) c.put(el('h3', t.h)).put(el('small', t.n));
         if (t.cols) {
           var hr = tb.insertRow();
-          t.cols.forEach(function (x, i) { hr.appendChild(el('th', x, i ? 'num' : '')); });
+          t.cols.forEach((x, i) => { hr.put(el('th', x, i ? 'num' : '')); });
         }
-        t.rows.forEach(function (r) {
+        t.rows.forEach((r) => {
           var tr = tb.insertRow();
           tr.className = r.k || '';
-          r.c.forEach(function (x, i) {
-            var td = tr.appendChild(el('td', i ? nb(x) : x, i ? 'num' : ''));
-            if (r.s && !i) td.appendChild(el('small', ' ' + r.s, 'note'));
+          r.c.forEach((x, i) => {
+            var td = tr.put(el('td', i ? nb(x) : x, i ? 'num' : ''));
+            if (r.s && !i) td.put(el('small', ' ' + r.s, 'note'));
             if (r.c.length === 1 && t.cols) td.colSpan = t.cols.length;
           });
-          if (r.lh && r.ids.length) tapOn(tr, function () { sumOpen(r); });
-          if (r.id) tapOn(tr, function () { if (siteById(r.id)) { showSite(r.id); sum.o = 1; } });
+          if (r.lh && r.ids.length) tapOn(tr, () => { sumOpen(r); });
+          if (r.id) tapOn(tr, () => { if (siteById(r.id)) { showSite(r.id); sum.o = 1; } });
           if (ADMIN && (r.rep || r.reg)) aSumTap(tr, r.rep || '@' + r.reg);
         });
-        if (t.more) tb.insertRow().appendChild(el('td', t.more, 'extra')).colSpan = 2;
-        c.appendChild(tb);
+        if (t.more) tb.insertRow().put(el('td', t.more, 'extra')).colSpan = 2;
+        c.put(tb);
       }
       // Spec 011: anything that counts sites can be tapped (or reached with Enter / Space).
       function tapOn(n, fn) {
@@ -2114,27 +2115,27 @@
         n.setAttribute('role', 'button');
         n.tabIndex = 0;
         n.onclick = fn;
-        n.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
+        n.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
       }
       function sumOpen(L) { sum.y = scrollY; sum.l = L; fwd(); renderSum(); scrollTo(0, 0); }
       // The sites a count counted, as they are now; "+ N" for those not shown, so they add up. Spec 015:
       // Won's repeat orders after them, each with its own line.
       function sumList(box, L) {
         var today = todayKey(), x = L.x || 0, n = L.ids.length + x, o = L.o || [];
-        box.appendChild(el('h2', L.lh + ' · ' + n + (n === 1 ? ' site' : ' sites') +
+        box.put(el('h2', L.lh + ' · ' + n + (n === 1 ? ' site' : ' sites') +
           (o.length ? ' · ' + o.length + (o.length === 1 ? ' repeat order' : ' repeat orders') : '')));
-        var list = box.appendChild(el('div', '', 'list'));
+        var list = box.put(el('div', '', 'list'));
         // a card opened its site
-        list.onclick = function () { if (screen !== 'summary') sum.o = 1; };
+        list.onclick = () => { if (screen !== 'summary') sum.o = 1; };
         function line(id, p) {
           var s = siteById(id);
           if (!s) return 1;
-          var c = list.appendChild(cardFor(s, today));
+          var c = list.put(cardFor(s, today));
           if (p) c.insertBefore(el('div', p, 'value pl'), c.querySelector('.name').nextSibling);
         }
-        L.ids.forEach(function (id, i) { if (line(id, L.p && L.p[i])) x++; });
-        o.forEach(function (r) { line(r.id, r.p); });
-        if (x) box.appendChild(el('div', '+ ' + x + (ADMIN ? ' not in the sheet any more' : ' no longer in your list'), 'note'));
+        L.ids.forEach((id, i) => { if (line(id, L.p && L.p[i])) x++; });
+        o.forEach((r) => { line(r.id, r.p); });
+        if (x) box.put(el('div', '+ ' + x + (ADMIN ? ' not in the sheet any more' : ' no longer in your list'), 'note'));
       }
       // In Google's frame: the clipboard, else select-and-copy, else he copies it by hand.
       function copySum() {
@@ -2145,31 +2146,31 @@
           t.hidden = $('sumHold').hidden = ok;
           if (ok) toast('Copied'); else t.setSelectionRange(0, text.length);
         }
-        try { navigator.clipboard.writeText(text).then(function () { toast('Copied'); }, byHand); } catch (e) { byHand(); }
+        try { navigator.clipboard.writeText(text).then(() => { toast('Copied'); }, byHand); } catch (e) { byHand(); }
       }
-      ['This week', 'Last week', 'This month', 'Last month'].forEach(function (name) {
-        var b = $('sumTabs').appendChild(el('button', name, 'tab'));
+      ['This week', 'Last week', 'This month', 'Last month'].forEach((name) => {
+        var b = $('sumTabs').put(el('button', name, 'tab'));
         b.value = name.toLowerCase().replace(' ', '-');
-        b.onclick = function () { getSum(b.value); };
+        b.onclick = () => { getSum(b.value); };
       });
-      $('summary').onclick = function () { sum.l = 0; fwd(); showOnly('summary'); getSum('this-week'); };
-      $('sumRetry').onclick = function () { getSum(sum.p); };
+      $('summary').onclick = () => { sum.l = 0; fwd(); showOnly('summary'); getSum('this-week'); };
+      $('sumRetry').onclick = () => { getSum(sum.p); };
       $('sumCopyBtn').onclick = copySum;
-      $('sumBack').onclick = function () {
+      $('sumBack').onclick = () => {
         if (sum.l) { sum.l = 0; back1(); renderSum(); scrollTo(0, sum.y); } else if (!ADMIN || !aSumBack()) showList(true);
       };
 
       // A new day while the app was left open: redraw for today when he comes back to it.
       function newDayCheck() { if (screen === 'list' && renderedDay && todayKey() !== renderedDay) renderList(); }
-      document.addEventListener('visibilitychange', function () { if (!document.hidden) { newDayCheck(); resend(); } });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) { newDayCheck(); resend(); } });
       window.addEventListener('pageshow', newDayCheck);
       // leaving: another tab (or this one opened again) may send at once
-      window.addEventListener('pagehide', function () { if ((fetchStored(TAB_KEY) || {}).t === TAB) store(TAB_KEY, null); });
+      window.addEventListener('pagehide', () => { if ((fetchStored(TAB_KEY) || {}).t === TAB) store(TAB_KEY, null); });
       // Every minute (spec 015): a new day; waiting saves go again; Google's data, if it couldn't come.
-      setInterval(function () { newDayCheck(); if (fresh) resend(); else if (!$('loadRetry').hidden) load(); }, RESEND_MS);
-      window.addEventListener('online', function () { if (fresh) resend(1); else load(); });
+      setInterval(() => { newDayCheck(); if (fresh) resend(); else if (!$('loadRetry').hidden) load(); }, RESEND_MS);
+      window.addEventListener('online', () => { if (fresh) resend(1); else load(); });
       $('loadRetry').onclick = load;
-      $('unsent').onclick = function () { if (!banList) { banList = 1; fwd(); renderList(); scrollTo(0, 0); } };
+      $('unsent').onclick = () => { if (!banList) { banList = 1; fwd(); renderList(); scrollTo(0, 0); } };
 
       if (ADMIN) adminStart(); else repStart();
       loadQueue();

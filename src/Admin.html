@@ -63,8 +63,8 @@
   // coming back after 10 minutes refreshes by itself
   var A_REFRESH_MS = 10 * 60 * 1000;
 
-  function aWon() { var r = rules(); return r.closedStages.filter(function (s) { return s !== r.lostStage; })[0]; }
-  function aOpenStages() { var r = rules(); return r.stages.filter(function (s) { return !has(r.closedStages, s); }); }
+  function aWon() { var r = rules(); return r.closedStages.filter((s) => { return s !== r.lostStage; })[0]; }
+  function aOpenStages() { var r = rules(); return r.stages.filter((s) => { return !has(r.closedStages, s); }); }
   function aMonthName() { return MONTH_NAMES[Number(String(data.month).slice(5)) - 1]; }
   // Won / lost this month: its day is this month's (a card a summary brought can be older, spec 011).
   function aThisMonth(s) { return String(s.closed).slice(0, 7) === data.month; }
@@ -72,13 +72,13 @@
   function aLostMonth(s) { return aThisMonth(s) && s.stage === rules().lostStage; }
   function aNoNumber(s) { return isOpenSite(s) && !s.phone; }
   function aLate(s, today) { return isOpenSite(s) && (!s.followUp || s.followUp < today); }
-  function aRegions() { return Object.keys(data.regionTargets || {}).filter(function (k) { return k !== data.houseRegion; }); }
+  function aRegions() { return Object.keys(data.regionTargets || {}).filter((k) => { return k !== data.houseRegion; }); }
   function aPct(won, target) { return target ? Math.floor(won * 100 / target) + '%' : ''; }
   function aClock() { return new Date(Date.now() + clockGap + PK_OFFSET_MS).toISOString().slice(11, 16); }
   function aDayName(key) { var p = key.split('-').map(Number); return DAYS[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]; }
   // Spec 015 (ADR-0016): this month's repeat orders (by the site's salesman now), and their Rs.
-  function aOrders(rep) { return (data.orders || []).filter(function (o) { return !rep || o.rep === rep; }); }
-  function aOrdersRs(rep) { var n = 0; aOrders(rep).forEach(function (o) { n += o.value; }); return n; }
+  function aOrders(rep) { return (data.orders || []).filter((o) => { return !rep || o.rep === rep; }); }
+  function aOrdersRs(rep) { var n = 0; aOrders(rep).forEach((o) => { n += o.value; }); return n; }
   // The phone's Back (spec 015) on the admin's own screens: a tapped list, the Daily message.
   function aBack() {
     if (screen === 'list' && A.drill) { $('drillBack').click(); return true; }
@@ -92,34 +92,34 @@
     var refresh = el('button', 'Refresh', 'plain');
     refresh.id = 'refresh';
     refresh.type = 'button';
-    refresh.addEventListener('click', function () { adminRefresh(false); });
-    document.querySelector('header').appendChild(refresh);
+    refresh.addEventListener('click', () => { adminRefresh(false); });
+    document.querySelector('header').put(refresh);
     var nav = el('nav', undefined, 'tabs');
     nav.id = 'adminTabs';
     nav.setAttribute('role', 'tablist');
-    A_TABS.forEach(function (t) {
+    A_TABS.forEach((t) => {
       var b = el('button', t[1], 'tab');
       b.type = 'button';
       b.id = 'atab-' + t[0];
       b.setAttribute('role', 'tab');
-      b.appendChild(el('span', '', 'count'));
-      b.addEventListener('click', function () { adminPickTab(t[0]); });
-      nav.appendChild(b);
+      b.put(el('span', '', 'count'));
+      b.addEventListener('click', () => { adminPickTab(t[0]); });
+      nav.put(b);
     });
     $('tabs').parentNode.insertBefore(nav, $('tabs').nextSibling);
     // ‹ Prev / Next › on a salesman's or region's summary (spec 011)
     var step = el('div', '', 'btnrow');
     step.id = 'aNav';
     $('sumView').insertBefore(step, $('sumTabs'));
-    document.addEventListener('visibilitychange', function () {
+    document.addEventListener('visibilitychange', () => {
       if (!document.hidden && Date.now() - A.loadedAt >= A_REFRESH_MS) adminRefresh(true);
       if (!document.hidden) aDailyStale();
     });
-    $('dailyBack').onclick = function () { showList(true); };
-    $('dailyRetry').onclick = function () { aDailyGet(DM.ask); };
+    $('dailyBack').onclick = () => { showList(true); };
+    $('dailyRetry').onclick = () => { aDailyGet(DM.ask); };
     // Copy / Share of a "so far" text after midnight: ask again first (before App.html's own handler).
-    ['sumCopyBtn', 'sumWa'].forEach(function (id) {
-      $(id).addEventListener('click', function (e) { if (aDailyStale()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    ['sumCopyBtn', 'sumWa'].forEach((id) => {
+      $(id).addEventListener('click', (e) => { if (aDailyStale()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     });
   }
   // ---- Summary (spec 009): his reply holds the team and each salesman's own; tapping a salesman's
@@ -131,12 +131,12 @@
     // Copy on the Daily message
     if (screen === 'daily') return aDailyView();
     var r = sum.got[sum.p];
-    return r && A_SUM.rep ? r.salesmen.concat(r.regions || []).filter(function (x) { return aSumKey(x) === A_SUM.rep; })[0] : r;
+    return r && A_SUM.rep ? r.salesmen.concat(r.regions || []).filter((x) => { return aSumKey(x) === A_SUM.rep; })[0] : r;
   }
   // The cards his summary brought (sites his page doesn't hold): a period that didn't read a site's
   // move to Won / Lost keeps the day another one found.
   function aSumCards(r) {
-    (r.cards || []).forEach(function (c) {
+    (r.cards || []).forEach((c) => {
       // A site with his own save still on its way keeps the newer card he has (spec 011 review).
       if (entryFor(c.id)) return;
       var o = sum.c[c.id];
@@ -145,19 +145,19 @@
     });
   }
   function aSumGo(key) { A_SUM.rep = key; renderSum(); scrollTo(0, 0); }
-  function aSumTap(row, key) { tapOn(row, function () { A_SUM.y = scrollY; fwd(); aSumGo(key); }); }
+  function aSumTap(row, key) { tapOn(row, () => { A_SUM.y = scrollY; fwd(); aSumGo(key); }); }
   function aSumNav() {
     var r = sum.got[sum.p], nav = $('aNav'), key = A_SUM.rep;
     nav.textContent = '';
     nav.hidden = !r || !key || !!sum.l;
     if (nav.hidden) return;
     var keys = (key[0] === '@' ? r.regions || [] : r.salesmen).map(aSumKey), at = keys.indexOf(key);
-    [[keys[at - 1], 'aPrev'], [keys[at + 1], 'aNext']].forEach(function (x) {
-      if (!x[0] || at < 0) return nav.appendChild(el('span'));
+    [[keys[at - 1], 'aPrev'], [keys[at + 1], 'aNext']].forEach((x) => {
+      if (!x[0] || at < 0) return nav.put(el('span'));
       var name = x[0].replace('@', ''), b = el('button', x[1] === 'aPrev' ? '‹ ' + name : name + ' ›');
       b.id = x[1];
-      b.onclick = function () { aSumGo(x[0]); };
-      nav.appendChild(b);
+      b.onclick = () => { aSumGo(x[0]); };
+      nav.put(b);
     });
   }
   function aSumBack() {
@@ -178,7 +178,7 @@
     $('newSite').hidden = true;
     $('tabs').hidden = true;
     var box = $(name === 'daily' ? 'dailyView' : 'sumView');
-    ['sumShare', 'sumHold', 'sumCopy'].forEach(function (id) { box.appendChild($(id)); });
+    ['sumShare', 'sumHold', 'sumCopy'].forEach((id) => { box.put($(id)); });
   }
   function adminRefresh(quiet) {
     // The Daily message (spec 012): the button clears its kept days and asks again for the day shown;
@@ -189,7 +189,7 @@
     var b = $('refresh');
     b.disabled = true;
     b.textContent = 'Refreshing…';
-    refreshAll(function () {
+    refreshAll(() => {
       b.disabled = false;
       b.textContent = 'Refresh';
       if (!quiet) toast("Couldn't refresh: no signal.", true);
@@ -250,13 +250,13 @@
   function aByRs(a, b) { return shownValue(b) - shownValue(a) || aByDay(a, b); }
   // ---- Cards: the salesman's card, plus whose it is, when it was won / lost, snoozes ----
   function adminCardExtras(card, s) {
-    if (screen === 'list' && A.drill && A.done && A.done[s.id]) card.appendChild(el('span', '✓ Done today', 'tag won'));
+    if (screen === 'list' && A.drill && A.done && A.done[s.id]) card.put(el('span', '✓ Done today', 'tag won'));
     card.insertBefore(el('div', s.rep + (s.region ? ' · ' + s.region : ''), 'who-line'), card.firstChild);
     if (s.closed) {
       var lost = s.stage === rules().lostStage;
-      card.appendChild(el('div', (lost ? 'Lost ' : 'Won ') + shortDay(s.closed) + (lost && s.lostReason ? ' · ' + s.lostReason : ''), 'meta'));
+      card.put(el('div', (lost ? 'Lost ' : 'Won ') + shortDay(s.closed) + (lost && s.lostReason ? ' · ' + s.lostReason : ''), 'meta'));
     }
-    if ((s.snoozes || 0) >= 2) card.appendChild(el('span', 'Snoozed ' + s.snoozes + ' times this month', 'tag'));
+    if ((s.snoozes || 0) >= 2) card.put(el('span', 'Snoozed ' + s.snoozes + ' times this month', 'tag'));
   }
 
   // ---- Drawing ----
@@ -264,13 +264,13 @@
     var t = $('target');
     t.hidden = false;
     t.textContent = '';
-    t.appendChild(el('div', 'Updated ' + new Date(data.now + PK_OFFSET_MS).toISOString().slice(11, 16), 'upd'));
+    t.put(el('div', 'Updated ' + new Date(data.now + PK_OFFSET_MS).toISOString().slice(11, 16), 'upd'));
     var won = aOrdersRs('');
-    data.sites.forEach(function (s) { if (aWonMonth(s)) won += Number(s.value) || 0; });
-    t.appendChild(el('div', aMonthName() + ': Won ' + rs(won) + ' logged, not invoiced'));
+    data.sites.forEach((s) => { if (aWonMonth(s)) won += Number(s.value) || 0; });
+    t.put(el('div', aMonthName() + ': Won ' + rs(won) + ' logged, not invoiced'));
     var lateOrCold = 0;
-    data.sites.forEach(function (s) { if (aLate(s, today) || coldDays(s, today)) lateOrCold++; });
-    A_TABS.forEach(function (tab) {
+    data.sites.forEach((s) => { if (aLate(s, today) || coldDays(s, today)) lateOrCold++; });
+    A_TABS.forEach((tab) => {
       var b = $('atab-' + tab[0]);
       b.setAttribute('aria-selected', A.tab === tab[0] ? 'true' : 'false');
       var c = b.querySelector('.count');
@@ -291,40 +291,40 @@
     box.textContent = '';
     var frag = document.createDocumentFragment();
     // A save that didn't go through is never hidden: at the top of every tab.
-    data.sites.forEach(function (s) { if (isFailed(s)) frag.appendChild(cardFor(s, today)); });
+    data.sites.forEach((s) => { if (isFailed(s)) frag.put(cardFor(s, today)); });
     if (A.drill) aDrillView(frag, today);
     else if (A.tab === 'today') aToday(frag, today);
     else if (A.tab === 'plan') aPlan(frag, today);
     else if (A.tab === 'team') aTeam(frag);
     else if (A.tab === 'late') aLateCold(frag, today);
     else aMonth(frag, today);
-    box.appendChild(frag);
+    box.put(frag);
   }
   // Up to shownCount cards, then Show more.
   function aCards(frag, list, today, empty) {
-    var rows = list.filter(function (s) { return !isFailed(s); });
-    if (!rows.length) { frag.appendChild(el('div', empty, 'empty')); return; }
-    rows.slice(0, shownCount).forEach(function (s) { frag.appendChild(cardFor(s, today)); });
+    var rows = list.filter((s) => { return !isFailed(s); });
+    if (!rows.length) { frag.put(el('div', empty, 'empty')); return; }
+    rows.slice(0, shownCount).forEach((s) => { frag.put(cardFor(s, today)); });
     if (rows.length > shownCount) {
       var more = el('button', 'Show more', 'plain more');
       more.type = 'button';
       more.id = 'showMore';
-      more.addEventListener('click', function () { shownCount += PAGE_SIZE; renderList(); });
-      frag.appendChild(more);
+      more.addEventListener('click', () => { shownCount += PAGE_SIZE; renderList(); });
+      frag.put(more);
     }
   }
   function aDrillView(frag, today) {
     var back = el('button', '‹ Back', 'plain back');
     back.type = 'button';
     back.id = 'drillBack';
-    back.addEventListener('click', function () {
+    back.addEventListener('click', () => {
       A.drill = null; back1(); shownCount = PAGE_SIZE; renderList(); scrollTo(0, A.tabScroll);
     });
-    frag.appendChild(back);
+    frag.put(back);
     var p = A.drill.plan && aPlanOf(A.drill.plan[0], A.drill.plan[1]);
     A.done = p && p.ids;
     var list = p ? p.done.concat(p.due, p.late) : data.sites.filter(A.drill.test).sort(aByRs);
-    frag.appendChild(el('div', A.drill.title + ' · ' + aPlural(list.length, 'site', 'sites'), 'a-h'));
+    frag.put(el('div', A.drill.title + ' · ' + aPlural(list.length, 'site', 'sites'), 'a-h'));
     aCards(frag, list, today, 'No sites.');
   }
 
@@ -344,15 +344,15 @@
     return 'Update' + money + (f.followUp ? ' · follow up ' + shortDay(f.followUp) : '');
   }
   function aToday(frag, today) {
-    var top = frag.appendChild(el('div', '', 'a-top'));
-    top.appendChild(el('div', 'Today, ' + shortDay(data.today), 'a-h'));
-    var daily = top.appendChild(el('button', 'Daily message', 'plain'));
+    var top = frag.put(el('div', '', 'a-top'));
+    top.put(el('div', 'Today, ' + shortDay(data.today), 'a-h'));
+    var daily = top.put(el('button', 'Daily message', 'plain'));
     daily.type = 'button';
     daily.id = 'dailyOpen';
     daily.onclick = aDailyOpen;
-    if (today !== data.today) frag.appendChild(el('div', 'This is ' + shortDay(data.today) + '. Tap Refresh.', 'banner'));
+    if (today !== data.today) frag.put(el('div', 'This is ' + shortDay(data.today) + '. Tap Refresh.', 'banner'));
     var counts = {};
-    data.feed.forEach(function (f, i) {
+    data.feed.forEach((f, i) => {
       if (f.by === 'admin') return;
       var c = counts[f.by] || (counts[f.by] = { total: 0 });
       // An Update (or Edit details) and its contact row are one save of its kind, "(new contact)"
@@ -363,43 +363,43 @@
       c[k] = (c[k] || 0) + 1;
       if (i && data.feed[i - 1].paired) c[k + '+'] = (c[k + '+'] || 0) + 1;
     });
-    var idle = data.salesmen.filter(function (s) { return !counts[s.rep]; })
-      .map(function (s) { return s.rep + (s.linked ? '' : ' (no link)'); });
-    frag.appendChild(idle.length ? el('div', 'Nothing logged today: ' + idle.join(' · '), 'banner')
+    var idle = data.salesmen.filter((s) => { return !counts[s.rep]; })
+      .map((s) => { return s.rep + (s.linked ? '' : ' (no link)'); });
+    frag.put(idle.length ? el('div', 'Nothing logged today: ' + idle.join(' · '), 'banner')
       : el('div', 'Everyone has logged something today.', 'banner ok'));
-    data.salesmen.forEach(function (s) {
+    data.salesmen.forEach((s) => {
       var c = counts[s.rep];
       var row = el('button', undefined, 'card rep-row' + (c ? '' : ' idle'));
       row.type = 'button';
       row.setAttribute('aria-pressed', A.todayRep === s.rep ? 'true' : 'false');
-      row.appendChild(el('span', s.rep, 'code'));
-      var what = c ? aPlural(c.total, 'save', 'saves') + ': ' + A_KINDS.filter(function (k) { return c[k[0]]; })
-        .map(function (k) {
+      row.put(el('span', s.rep, 'code'));
+      var what = c ? aPlural(c.total, 'save', 'saves') + ': ' + A_KINDS.filter((k) => { return c[k[0]]; })
+        .map((k) => {
           var n = c[k[0]], p = c[k[0] + '+'];
           return aPlural(n, k[1], k[2]) + (p ? ' (' + (p < n ? p + ' ' : '') + 'new contact' + (p > 1 ? 's)' : ')') : '');
         }).join(', ') : 'nothing yet';
-      row.appendChild(el('span', what, 'what'));
-      row.addEventListener('click', function () { A.todayRep = A.todayRep === s.rep ? '' : s.rep; renderList(); });
-      frag.appendChild(row);
+      row.put(el('span', what, 'what'));
+      row.addEventListener('click', () => { A.todayRep = A.todayRep === s.rep ? '' : s.rep; renderList(); });
+      frag.put(row);
     });
-    frag.appendChild(el('div', "Today's saves", 'a-sub'));
+    frag.put(el('div', "Today's saves", 'a-sub'));
     if (A.todayRep) {
-      var all = pill('Everyone', false, function () { A.todayRep = ''; renderList(); });
+      var all = pill('Everyone', false, () => { A.todayRep = ''; renderList(); });
       all.id = 'everyone';
-      frag.appendChild(all);
+      frag.put(all);
     }
-    var feed = data.feed.filter(function (f) { return !A.todayRep || f.by === A.todayRep; });
-    if (!feed.length) frag.appendChild(el('div', A.todayRep ? 'No saves from ' + A.todayRep + ' yet today.' : 'No saves yet today.', 'empty'));
-    feed.forEach(function (f) {
+    var feed = data.feed.filter((f) => { return !A.todayRep || f.by === A.todayRep; });
+    if (!feed.length) frag.put(el('div', A.todayRep ? 'No saves from ' + A.todayRep + ' yet today.' : 'No saves yet today.', 'empty'));
+    feed.forEach((f) => {
       var card = el('div', undefined, 'card feed');
       card.setAttribute('role', 'button');
-      card.appendChild(el('div', f.time + ' · ' + (f.by === 'admin' ? 'You' : f.by) + ' · ' + f.name, 'when'));
-      card.appendChild(el('div', aFeedWhat(f), 'what'));
-      if (f.note && f.action !== 'details' && f.action !== 'contact') card.appendChild(el('div', f.note, 'said'));
-      card.addEventListener('click', function () {
+      card.put(el('div', f.time + ' · ' + (f.by === 'admin' ? 'You' : f.by) + ' · ' + f.name, 'when'));
+      card.put(el('div', aFeedWhat(f), 'what'));
+      if (f.note && f.action !== 'details' && f.action !== 'contact') card.put(el('div', f.note, 'said'));
+      card.addEventListener('click', () => {
         if (siteById(f.site)) showSite(f.site); else toast("This site isn't on this screen.");
       });
-      frag.appendChild(card);
+      frag.put(card);
     });
   }
 
@@ -415,7 +415,7 @@
   var DM = { shown: null, got: {}, def: {}, n: 0, busy: false, ask: '', bad: '', reg: '' };
   function aDailyView() {
     var r = DM.shown;
-    return r && r.regions.filter(function (x) { return x.region === DM.reg; })[0];
+    return r && r.regions.filter((x) => { return x.region === DM.reg; })[0];
   }
   // The button: the day it opens on (known for today's date: at once).
   function aDailyOpen() {
@@ -447,7 +447,7 @@
   function aDailyGet(day) {
     var n = ++DM.n, at = todayKey();
     DM.busy = true; DM.bad = ''; DM.ask = day;
-    google.script.run.withSuccessHandler(function (r) {
+    gs((r) => {
       var ok = r && r.ok && (!day || r.day === day);
       if (ok && r.next) DM.got[r.day] = r;
       if (ok && !day) DM.def = { at: at, day: r.day };
@@ -455,7 +455,7 @@
       if (!ok) return aDailyFail('Something went wrong. Try again.');
       DM.busy = false; DM.shown = r;
       aDailyDraw();
-    }).withFailureHandler(function (e) {
+    }, (e) => {
       if (n !== DM.n) return;
       e = readable(e);
       aDailyFail(!/no signal/.test(e) ? e : day && DM.shown ? "Couldn't get " + shortDay(day) + ': no signal.'
@@ -466,11 +466,11 @@
   function aDailyDraw() {
     if (screen !== 'daily') return;
     var r = DM.shown, day = r ? r.day : '', regions = aRegions(), m = $('dailyMsg');
-    [['dailyPrev', r && r.prev], ['dailyNext', r && r.next]].forEach(function (x, i) {
+    [['dailyPrev', r && r.prev], ['dailyNext', r && r.next]].forEach((x, i) => {
       var b = $(x[0]), to = x[1];
       b.style.visibility = to ? '' : 'hidden';
       b.textContent = to ? (i ? '' : '‹ ') + aDayName(to) + ' ' + Number(to.slice(8)) + (i ? ' ›' : '') : '';
-      b.onclick = function () { aDailyGo(to); };
+      b.onclick = () => { aDailyGo(to); };
     });
     $('dailyDay').textContent = day ? shortDay(day) + (r.next ? '' : ' (so far)') : '';
     // the pill he used last
@@ -478,8 +478,8 @@
     if (!has(regions, DM.reg)) DM.reg = regions[0];
     var row = $('dailyRegions');
     row.textContent = '';
-    regions.forEach(function (reg) {
-      row.appendChild(pill(reg, reg === DM.reg, function () { DM.reg = reg; store('salesdiary.daily', { r: reg }); aDailyDraw(); aDailyStale(); }))
+    regions.forEach((reg) => {
+      row.put(pill(reg, reg === DM.reg, () => { DM.reg = reg; store('salesdiary.daily', { r: reg }); aDailyDraw(); aDailyStale(); }))
         .id = 'daily-' + reg;
     });
     m.textContent = DM.busy ? 'Getting the message…' : DM.bad;
@@ -498,11 +498,11 @@
   // before it or none (Today only); neither counts a done site. ----
   function aPlanOf(rep, tmr) {
     var day = tmr ? addDays(data.today, 1) : data.today, p = { done: [], due: [], late: [], ids: {} };
-    if (!tmr) data.feed.forEach(function (f) {
+    if (!tmr) data.feed.forEach((f) => {
       var s = f.by === rep && !p.ids[f.site] && has(['created', 'stage_change', 'update', 'order'], f.action) && siteById(f.site);
       if (s) { p.ids[s.id] = 1; p.done.push(s); }
     });
-    data.sites.forEach(function (s) {
+    data.sites.forEach((s) => {
       if (s.rep !== rep || !isOpenSite(s) || p.ids[s.id]) return;
       if (s.followUp === day) p.due.push(s);
       else if (!tmr && aLate(s, day)) p.late.push(s);
@@ -514,29 +514,29 @@
   function aPlan(frag, today) {
     var tmr = A.plan === 'tomorrow', row = el('div', '', 'pills');
     row.style.marginBottom = '10px';
-    [['today', 'Today'], ['tomorrow', 'Tomorrow']].forEach(function (k) {
-      var b = pill(k[1], (A.plan || 'today') === k[0], function () { A.plan = k[0]; renderList(); });
+    [['today', 'Today'], ['tomorrow', 'Tomorrow']].forEach((k) => {
+      var b = pill(k[1], (A.plan || 'today') === k[0], () => { A.plan = k[0]; renderList(); });
       b.id = 'plan-' + k[0];
-      row.appendChild(b);
+      row.put(b);
     });
-    frag.appendChild(row);
-    if (today !== data.today) frag.appendChild(el('div', 'This is ' + shortDay(data.today) + '. Tap Refresh.', 'banner'));
-    aRegions().forEach(function (region) {
-      data.salesmen.forEach(function (s) {
+    frag.put(row);
+    if (today !== data.today) frag.put(el('div', 'This is ' + shortDay(data.today) + '. Tap Refresh.', 'banner'));
+    aRegions().forEach((region) => {
+      data.salesmen.forEach((s) => {
         if (s.region !== region) return;
         var p = aPlanOf(s.rep, tmr), n = p.due.length + p.late.length + p.done.length;
         var what = !n ? 'nothing planned' : 'Due ' + p.due.length + (tmr ? '' : ' · late ' + p.late.length + ' · done ' + p.done.length);
-        if (!tmr && !data.feed.some(function (f) { return f.by === s.rep; })) {
+        if (!tmr && !data.feed.some((f) => { return f.by === s.rep; })) {
           what += ' · ' + (s.last ? 'last saved ' + aPlural(dayNumber(data.today) - dayNumber(s.last), 'day', 'days') + ' ago'
             : 'no saves yet this month');
         }
         var b = el('button', undefined, 'card rep-row');
         b.type = 'button';
         b.setAttribute('data-rep', s.rep);
-        b.appendChild(el('span', s.rep, 'code'));
-        b.appendChild(el('span', what, 'what'));
-        b.addEventListener('click', function () { adminDrill(s.rep + ' · Plan · ' + (tmr ? 'Tomorrow' : 'Today'), null, [s.rep, tmr]); });
-        frag.appendChild(b);
+        b.put(el('span', s.rep, 'code'));
+        b.put(el('span', what, 'what'));
+        b.addEventListener('click', () => { adminDrill(s.rep + ' · Plan · ' + (tmr ? 'Tomorrow' : 'Today'), null, [s.rep, tmr]); });
+        frag.put(b);
       });
     });
   }
@@ -548,7 +548,7 @@
     function stats(rep) {
       return by[rep] || (by[rep] = { won: 0, wonN: 0, lostN: 0, noNumber: 0, rq: 0, stages: {} });
     }
-    data.sites.forEach(function (s) {
+    data.sites.forEach((s) => {
       var st = stats(s.rep);
       if (aWonMonth(s)) { st.won += Number(s.value) || 0; st.wonN++; }
       if (aLostMonth(s)) st.lostN++;
@@ -559,13 +559,13 @@
         if (aNoNumber(s)) st.noNumber++;
       }
     });
-    var known = data.salesmen.map(function (s) { return s.rep; });
+    var known = data.salesmen.map((s) => { return s.rep; });
     var regions = aRegions();
     var teamTarget = 0, teamHasTarget = false, teamWon = 0;
-    regions.forEach(function (r) { if (data.regionTargets[r]) { teamTarget += data.regionTargets[r]; teamHasTarget = true; } });
+    regions.forEach((r) => { if (data.regionTargets[r]) { teamTarget += data.regionTargets[r]; teamHasTarget = true; } });
     // Spec 015: this month's repeat orders add to won Rs. (the site's salesman now).
-    aOrders('').forEach(function (o) { stats(o.rep).won += o.value; });
-    data.salesmen.forEach(function (s) { teamWon += stats(s.rep).won; });
+    aOrders('').forEach((o) => { stats(o.rep).won += o.value; });
+    data.salesmen.forEach((s) => { teamWon += stats(s.rep).won; });
 
     function moneyLine(target, won) {
       return (target ? month + ' target ' + rs(target) + ' · ' : 'No target for ' + month + ' · ') + 'Won ' + rs(won) +
@@ -573,146 +573,146 @@
     }
     var top = el('div', undefined, 'card region');
     top.id = 'teamAll';
-    top.appendChild(el('div', 'All salesmen', 'big-name'));
-    top.appendChild(el('div', moneyLine(teamHasTarget ? teamTarget : 0, teamWon), 'a-line'));
-    frag.appendChild(top);
+    top.put(el('div', 'All salesmen', 'big-name'));
+    top.put(el('div', moneyLine(teamHasTarget ? teamTarget : 0, teamWon), 'a-line'));
+    frag.put(top);
     var house = el('div', undefined, 'card region');
     house.id = 'teamHouse';
-    house.appendChild(el('div', 'House / office sales', 'big-name'));
+    house.put(el('div', 'House / office sales', 'big-name'));
     var ht = data.regionTargets[data.houseRegion];
-    house.appendChild(el('div', (ht ? month + ' target ' + rs(ht) : 'No target for ' + month) + ' · Not logged in the diary.', 'a-line'));
-    frag.appendChild(house);
+    house.put(el('div', (ht ? month + ' target ' + rs(ht) : 'No target for ' + month) + ' · Not logged in the diary.', 'a-line'));
+    frag.put(house);
 
     function chip(text, title, test) {
       var b = el('button', text, 'chip');
       b.type = 'button';
-      b.addEventListener('click', function () { adminDrill(title, test); });
+      b.addEventListener('click', () => { adminDrill(title, test); });
       return b;
     }
     function salesmanCard(rep, target, snoozes, former) {
       var st = stats(rep);
       var card = el('div', undefined, 'card team');
       card.setAttribute('data-rep', rep);
-      card.appendChild(el('div', rep, 'big-name'));
+      card.put(el('div', rep, 'big-name'));
       if (!former) {
-        card.appendChild(el('div', target ? month + ' target ' + rs(target) : 'No target for ' + month, 'a-line'));
-        card.appendChild(el('div', 'Won ' + rs(st.won) + (target ? ' · ' + aPct(st.won, target) : '') + ' · logged, not invoiced', 'a-line won'));
+        card.put(el('div', target ? month + ' target ' + rs(target) : 'No target for ' + month, 'a-line'));
+        card.put(el('div', 'Won ' + rs(st.won) + (target ? ' · ' + aPct(st.won, target) : '') + ' · logged, not invoiced', 'a-line won'));
       }
       var chips = el('div', undefined, 'chips');
-      aOpenStages().forEach(function (stage) {
+      aOpenStages().forEach((stage) => {
         var n = st.stages[stage] || 0;
         var text = stage + ' ' + n + (has(rules().valueStages, stage) && st.rq ? ' · ' + rs(st.rq) : '');
-        chips.appendChild(chip(text, rep + ' · ' + stage, function (s) { return s.rep === rep && s.stage === stage && isOpenSite(s); }));
+        chips.put(chip(text, rep + ' · ' + stage, (s) => { return s.rep === rep && s.stage === stage && isOpenSite(s); }));
       });
-      card.appendChild(chips);
+      card.put(chips);
       var month2 = el('div', undefined, 'chips');
-      month2.appendChild(el('span', 'This month:', 'a-line'));
-      month2.appendChild(chip('Won ' + st.wonN, rep + ' · Won this month', function (s) { return s.rep === rep && aWonMonth(s); }));
-      month2.appendChild(chip('Lost ' + st.lostN, rep + ' · Lost this month', function (s) { return s.rep === rep && aLostMonth(s); }));
-      card.appendChild(month2);
+      month2.put(el('span', 'This month:', 'a-line'));
+      month2.put(chip('Won ' + st.wonN, rep + ' · Won this month', (s) => { return s.rep === rep && aWonMonth(s); }));
+      month2.put(chip('Lost ' + st.lostN, rep + ' · Lost this month', (s) => { return s.rep === rep && aLostMonth(s); }));
+      card.put(month2);
       if (st.noNumber || snoozes) {
         var more = el('div', undefined, 'chips');
-        if (st.noNumber) more.appendChild(chip('No number ' + st.noNumber, rep + ' · No number', function (s) { return s.rep === rep && aNoNumber(s); }));
-        if (snoozes) more.appendChild(el('span', 'Snoozed ' + aPlural(snoozes, 'time', 'times') + ' this month', 'a-line snoozes'));
-        card.appendChild(more);
+        if (st.noNumber) more.put(chip('No number ' + st.noNumber, rep + ' · No number', (s) => { return s.rep === rep && aNoNumber(s); }));
+        if (snoozes) more.put(el('span', 'Snoozed ' + aPlural(snoozes, 'time', 'times') + ' this month', 'a-line snoozes'));
+        card.put(more);
       }
       return card;
     }
-    regions.forEach(function (region) {
-      var reps = data.salesmen.filter(function (s) { return s.region === region; });
+    regions.forEach((region) => {
+      var reps = data.salesmen.filter((s) => { return s.region === region; });
       var won = 0;
-      reps.forEach(function (s) { won += stats(s.rep).won; });
+      reps.forEach((s) => { won += stats(s.rep).won; });
       var head = el('div', undefined, 'card region');
       head.setAttribute('data-region', region);
-      head.appendChild(el('div', region, 'big-name'));
-      head.appendChild(el('div', moneyLine(data.regionTargets[region], won), 'a-line'));
-      frag.appendChild(head);
-      reps.forEach(function (s) { frag.appendChild(salesmanCard(s.rep, s.target, s.snoozes, false)); });
+      head.put(el('div', region, 'big-name'));
+      head.put(el('div', moneyLine(data.regionTargets[region], won), 'a-line'));
+      frag.put(head);
+      reps.forEach((s) => { frag.put(salesmanCard(s.rep, s.target, s.snoozes, false)); });
     });
     var others = [];
-    data.sites.forEach(function (s) { if (s.rep && !has(known, s.rep) && !has(others, s.rep)) others.push(s.rep); });
+    data.sites.forEach((s) => { if (s.rep && !has(known, s.rep) && !has(others, s.rep)) others.push(s.rep); });
     if (others.length) {
-      frag.appendChild(el('div', 'Not in the salesmen list', 'a-sub'));
-      others.sort().forEach(function (rep) { frag.appendChild(salesmanCard(rep, null, 0, true)); });
+      frag.put(el('div', 'Not in the salesmen list', 'a-sub'));
+      others.sort().forEach((rep) => { frag.put(salesmanCard(rep, null, 0, true)); });
     }
   }
 
   // ---- Late & cold across the team ----
   function aLateCold(frag, today) {
-    var late = data.sites.filter(function (s) { return aLate(s, today); }).sort(function (a, b) {
+    var late = data.sites.filter((s) => { return aLate(s, today); }).sort((a, b) => {
       return aByDay(a, b) || shownValue(b) - shownValue(a);
     });
-    var cold = data.sites.filter(function (s) { return coldDays(s, today); }).sort(function (a, b) {
+    var cold = data.sites.filter((s) => { return coldDays(s, today); }).sort((a, b) => {
       return shownValue(b) - shownValue(a) || coldDays(b, today) - coldDays(a, today);
     });
     var kinds = el('div', undefined, 'pills');
     kinds.style.marginBottom = '10px';
-    [['late', 'Late ' + late.length], ['cold', 'Going cold ' + cold.length]].forEach(function (k) {
-      var b = pill(k[1], A.lateKind === k[0], function () { A.lateKind = k[0]; A.lateRep = ''; shownCount = PAGE_SIZE; renderList(); });
+    [['late', 'Late ' + late.length], ['cold', 'Going cold ' + cold.length]].forEach((k) => {
+      var b = pill(k[1], A.lateKind === k[0], () => { A.lateKind = k[0]; A.lateRep = ''; shownCount = PAGE_SIZE; renderList(); });
       b.id = 'kind-' + k[0];
-      kinds.appendChild(b);
+      kinds.put(b);
     });
-    frag.appendChild(kinds);
+    frag.put(kinds);
     var list = A.lateKind === 'late' ? late : cold;
     var counts = {};
-    list.forEach(function (s) { counts[s.rep] = (counts[s.rep] || 0) + 1; });
-    var order = data.salesmen.map(function (s) { return s.rep; });
-    Object.keys(counts).sort().forEach(function (rep) { if (!has(order, rep)) order.push(rep); });
-    order = order.filter(function (rep) { return counts[rep]; });
+    list.forEach((s) => { counts[s.rep] = (counts[s.rep] || 0) + 1; });
+    var order = data.salesmen.map((s) => { return s.rep; });
+    Object.keys(counts).sort().forEach((rep) => { if (!has(order, rep)) order.push(rep); });
+    order = order.filter((rep) => { return counts[rep]; });
     if (A.lateRep && !counts[A.lateRep]) A.lateRep = '';
     if (order.length) {
       var row = el('div', undefined, 'areas');
       row.id = 'repRow';
-      row.appendChild(pill('Everyone', !A.lateRep, function () { A.lateRep = ''; shownCount = PAGE_SIZE; renderList(); }));
-      order.forEach(function (rep) {
-        var b = pill(rep + ' ', A.lateRep === rep, function () { A.lateRep = A.lateRep === rep ? '' : rep; shownCount = PAGE_SIZE; renderList(); });
-        b.appendChild(el('span', String(counts[rep]), 'n'));
+      row.put(pill('Everyone', !A.lateRep, () => { A.lateRep = ''; shownCount = PAGE_SIZE; renderList(); }));
+      order.forEach((rep) => {
+        var b = pill(rep + ' ', A.lateRep === rep, () => { A.lateRep = A.lateRep === rep ? '' : rep; shownCount = PAGE_SIZE; renderList(); });
+        b.put(el('span', String(counts[rep]), 'n'));
         b.setAttribute('data-rep', rep);
-        row.appendChild(b);
+        row.put(b);
       });
-      frag.appendChild(row);
+      frag.put(row);
     }
-    var shown = list.filter(function (s) { return !A.lateRep || s.rep === A.lateRep; });
+    var shown = list.filter((s) => { return !A.lateRep || s.rep === A.lateRep; });
     aCards(frag, shown, today, A.lateKind === 'late' ? 'No late sites.' : 'Nothing going cold.');
   }
 
   // ---- This month: won and lost, and why ----
   function aMonth(frag, today) {
     var month = aMonthName();
-    var won = data.sites.filter(aWonMonth).sort(function (a, b) { return (Number(b.value) || 0) - (Number(a.value) || 0); });
+    var won = data.sites.filter(aWonMonth).sort((a, b) => { return (Number(b.value) || 0) - (Number(a.value) || 0); });
     var wonRs = aOrdersRs(''), orders = aOrders('');
-    won.forEach(function (s) { wonRs += Number(s.value) || 0; });
-    frag.appendChild(el('div', month + ': ' + won.length + ' won · ' + rs(wonRs) + ' · logged, not invoiced', 'a-h'));
+    won.forEach((s) => { wonRs += Number(s.value) || 0; });
+    frag.put(el('div', month + ': ' + won.length + ' won · ' + rs(wonRs) + ' · logged, not invoiced', 'a-h'));
     aCards(frag, won, today, orders.length ? 'No new site won yet this month.' : 'Nothing won yet this month.');
     // Spec 015: repeat orders, each with its Rs. and day.
-    if (orders.length) frag.appendChild(el('div', 'Repeat orders · ' + orders.length + ' · ' + rs(aOrdersRs('')), 'a-sub'));
-    orders.slice().sort(function (a, b) { return b.value - a.value; }).forEach(function (o) {
+    if (orders.length) frag.put(el('div', 'Repeat orders · ' + orders.length + ' · ' + rs(aOrdersRs('')), 'a-sub'));
+    orders.slice().sort((a, b) => { return b.value - a.value; }).forEach((o) => {
       var s = siteById(o.site);
-      if (s) frag.appendChild(cardFor(s, today)).appendChild(el('div', 'Repeat order ' + rs(o.value) + ' · ' + shortDay(o.day), 'value pl'));
+      if (s) frag.put(cardFor(s, today)).put(el('div', 'Repeat order ' + rs(o.value) + ' · ' + shortDay(o.day), 'value pl'));
     });
-    var lost = data.sites.filter(aLostMonth).sort(function (a, b) { return a.closed < b.closed ? 1 : a.closed > b.closed ? -1 : 0; });
+    var lost = data.sites.filter(aLostMonth).sort((a, b) => { return a.closed < b.closed ? 1 : a.closed > b.closed ? -1 : 0; });
     var lostRs = 0;
     var reasons = {};
-    lost.forEach(function (s) { lostRs += Number(s.value) || 0; reasons[s.lostReason || 'Other'] = (reasons[s.lostReason || 'Other'] || 0) + 1; });
+    lost.forEach((s) => { lostRs += Number(s.value) || 0; reasons[s.lostReason || 'Other'] = (reasons[s.lostReason || 'Other'] || 0) + 1; });
     var head = el('div', month + ': ' + lost.length + ' lost' + (lostRs ? ' · ' + rs(lostRs) + ' quoted' : ''), 'a-h');
     head.id = 'lostHead';
     head.style.marginTop = '20px';
-    frag.appendChild(head);
+    frag.put(head);
     if (A.lostReason && !reasons[A.lostReason]) A.lostReason = '';
-    var names = Object.keys(reasons).sort(function (a, b) { return reasons[b] - reasons[a] || a.localeCompare(b); });
+    var names = Object.keys(reasons).sort((a, b) => { return reasons[b] - reasons[a] || a.localeCompare(b); });
     if (names.length) {
       var row = el('div', undefined, 'pills');
       row.id = 'reasons';
       row.style.marginBottom = '10px';
-      names.forEach(function (reason) {
-        var b = pill(reason + ' ' + reasons[reason], A.lostReason === reason, function () {
+      names.forEach((reason) => {
+        var b = pill(reason + ' ' + reasons[reason], A.lostReason === reason, () => {
           A.lostReason = A.lostReason === reason ? '' : reason; renderList();
         });
-        row.appendChild(b);
+        row.put(b);
       });
-      frag.appendChild(row);
+      frag.put(row);
     }
-    var shown = lost.filter(function (s) { return !A.lostReason || (s.lostReason || 'Other') === A.lostReason; });
+    var shown = lost.filter((s) => { return !A.lostReason || (s.lostReason || 'Other') === A.lostReason; });
     var keep = shownCount;
     // the lost list sits under the won list: no second Show more
     shownCount = PAGE_SIZE * 4;
