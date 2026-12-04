@@ -641,6 +641,51 @@ test('fix round 2 (R2): Edit details sent again after 6 hours, edited: never run
   assert.equal(w.activity().length, 1);
 });
 
+const T1_SEEN = { stage: LEAD, value: null, terms: '', lostReason: '', followUp: karachiDay(0), contact: { name: 'Asif', phone: '923001234567' } };
+const sentTwice = (w, input) => { w.s.repUpdateSite(RIA, 'S000002', input); w.forget(); return plain(w.s.repUpdateSite(RIA, 'S000002', input)); };
+
+test('fix round 3 (T1a): an identical resend of a late exact day (saved as today) says nothing after 6 hours', () => {
+  const r = sentTwice(world(), { stage: LEAD, followUp: karachiDay(-3), note: 'late one', seen: T1_SEEN, touched: ['followUp'], saveId: 'idLate00001' });
+  assert.deepEqual([r.ok, r.notice], [true, undefined]);
+});
+
+test('fix round 3 (T1b): an identical resend of a number added with no note ("Phone added …" row) says nothing', () => {
+  const w = world({ sites: [site('S000001', 'RIA', 'A'), site('S000002', 'RIA', 'F-11 Tower', { contact_phone: '' })] });
+  const r = sentTwice(w, { stage: RQ, value: '300000', terms: 'Credit', lostReason: '', followUp: '3days', note: '', phone: '0300 7654321',
+    seen: { ...T1_SEEN, contact: { name: 'Asif', phone: '' } }, touched: ['stage', 'money', 'followUp'], saveId: 'idPhone0001' });
+  assert.equal(w.activity()[0].note, 'Phone added 923007654321');
+  assert.deepEqual([r.ok, r.notice], [true, undefined]);
+});
+
+test('fix round 3 (T1c): an identical resend of his own note starting "Admin: " says nothing', () => {
+  const r = sentTwice(world(), { stage: LEAD, followUp: '3days', note: 'Admin: said call back', seen: T1_SEEN, touched: ['followUp'], saveId: 'idAdmin0001' });
+  assert.deepEqual([r.ok, r.notice], [true, undefined]);
+});
+
+test('fix round 3 (T2): sent again after 6 hours with another Lost reason or another new contact person: he is told; the same: not', () => {
+  const seen = { stage: LEAD, value: null, terms: '', lostReason: '', followUp: karachiDay(0), contact: { name: 'Asif', phone: '923001234567' } };
+  const lost = { stage: LOST, lostReason: 'Price Too High', note: 'gone', seen, touched: ['stage', 'lostReason'], saveId: 'idLost00001' };
+  let w = world();
+  const first = plain(w.s.repUpdateSite(RIA, 'S000002', lost));
+  assert.equal(first.ok, true, first.message);
+  w.forget();
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', lost)).notice, undefined);
+  w.forget();
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', { ...lost, lostReason: 'Other' })).notice, ALREADY, 'another Lost reason');
+  const both = { stage: LEAD, followUp: '3days', note: 'met the new man', contact: { name: 'Bilal', phone: '0300 7654321' }, seen,
+    touched: ['followUp'], saveId: 'idBoth00001' };
+  w = world();
+  assert.equal(w.s.repUpdateSite(RIA, 'S000002', both).ok, true);
+  assert.deepEqual(w.activity().map((a) => a.action), ['update', 'contact']);
+  w.forget();
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', both)).notice, undefined, 'the same: nothing to say');
+  for (const contact of [{ name: 'Kamran', phone: '0300 7654321' }, { name: 'Bilal', phone: '0300 1112222' }, undefined]) {
+    w.forget();
+    assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', { ...both, contact })).notice, ALREADY, JSON.stringify(contact));
+  }
+  assert.equal(w.siteRow('S000002').contact_name, 'Bilal', 'the sheet keeps the first');
+});
+
 test('fix round 2 (R3): an Update or New Site arriving after its exact follow-up day saves with today (a Sunday: Monday), not refused', () => {
   const w = world();
   const today = karachiDay(0);

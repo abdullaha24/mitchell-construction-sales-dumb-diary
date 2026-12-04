@@ -795,10 +795,12 @@ const ALREADY_SAVED_MESSAGE = 'This was already saved earlier. Open the site to 
 
 /**
  * A save found in `Activity` (savedRow_) sent again (spec 015): it is never run again, so if what he
- * sends now differs from what was saved then, he is told. Fix round 2: compared against the save's
- * Update / stage change / order row (never its `contact` row: a contact-only save has nothing to
- * compare) on what that row records: the stage it moved to, the Rs. and Cash / Credit (or, when the
- * row says they didn't change, what his form saw), the follow-up day (an exact day) and the note.
+ * sends now differs from what was saved then, he is told. Compared against what the save wrote:
+ * its Update / stage change / order row on what that row records (the stage it moved to, the Rs.
+ * and Cash / Credit, or what his form saw when the row says they didn't change; the Lost reason;
+ * the follow-up day, worked out as the server did on the day it was saved; the note as he typed
+ * it: no "Admin: " the server put before the admin's note, no "Phone added …" it put after), and
+ * its `contact` row on the new contact person. A save sent again exactly the same says nothing.
  * @param {Tab} activity
  * @param {string} who
  * @param {string} saveId
@@ -806,25 +808,38 @@ const ALREADY_SAVED_MESSAGE = 'This was already saved earlier. Open the site to 
  * @returns {{ notice?: string }}
  */
 function alreadyNotice_(activity, who, saveId, input) {
-  const found = activity.rows.find((r) => text_(r.save_id) === saveId && actorOf_(r.rep) === who && text_(r.action) !== 'contact');
-  if (!found || !input || typeof input !== 'object') return {};
-  const seen = input.seen && typeof input.seen === 'object' ? input.seen : {};
-  const rs = (/** @type {any} */ x) => parseRs_(typeof x === 'number' ? x : String(x ?? '').replace(/,/g, '')) || 0;
-  const order = input.order && typeof input.order === 'object' ? input.order : null;
-  const note = text_(found.note).replace(ADMIN_NOTE_PREFIX, '').split(' · Phone added')[0];
-  const differs = [note !== (tidyText_(input.note, Infinity) || '')];
-  if (order) {
-    differs.push(rs(order.value) !== countOf_(found.value_rs), text_(order.terms) !== text_(found.payment_terms));
-  } else {
-    const stage = text_(found.to_stage) || ('stage' in seen ? text_(seen.stage) : text_(input.stage));
-    differs.push(text_(input.stage) !== stage);
-    if (VALUE_STAGES.includes(text_(input.stage))) {
-      const moneyRow = !isBlank_(found.value_rs) || !isBlank_(found.payment_terms);
-      if (moneyRow || 'value' in seen) differs.push(rs(input.value) !== (moneyRow ? countOf_(found.value_rs) : rs(seen.value)));
-      if (moneyRow || 'terms' in seen) differs.push(text_(input.terms) !== text_(moneyRow ? found.payment_terms : seen.terms));
-    }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text_(input.followUp)) && isDate_(found.next_followup)) {
-      differs.push(text_(input.followUp) !== dayKey_(found.next_followup));
+  const mine = activity.rows.filter((r) => text_(r.save_id) === saveId && actorOf_(r.rep) === who);
+  const found = mine.find((r) => text_(r.action) !== 'contact');
+  const contactRow = mine.find((r) => text_(r.action) === 'contact');
+  if (!input || typeof input !== 'object') return {};
+  /** @type {boolean[]} */
+  const differs = [];
+  // The new contact person (spec 011), as the contact row names him ("New contact: Bilal · 0300… (was …)").
+  const added = checkNewContact_(input.contact);
+  if (contactRow) {
+    const person = added.ok && added.contact ? [added.contact.name, added.contact.phone].filter(Boolean).join(' · ') : '';
+    differs.push(person !== text_(contactRow.note).replace(/^[^:]*: /, '').split(' (was ')[0]);
+  }
+  if (found) {
+    const seen = input.seen && typeof input.seen === 'object' ? input.seen : {};
+    const rs = (/** @type {any} */ x) => parseRs_(typeof x === 'number' ? x : String(x ?? '').replace(/,/g, '')) || 0;
+    const order = input.order && typeof input.order === 'object' ? input.order : null;
+    let note = text_(found.note).replace(/(^| · )Phone added .*$/, '');
+    if (actorOf_(found.rep) === ADMIN_ACTOR && note.startsWith(ADMIN_NOTE_PREFIX)) note = note.slice(ADMIN_NOTE_PREFIX.length);
+    differs.push(note !== (tidyText_(input.note, Infinity) || ''));
+    if (order) {
+      differs.push(rs(order.value) !== countOf_(found.value_rs), text_(order.terms) !== text_(found.payment_terms));
+    } else {
+      const stage = text_(found.to_stage) || ('stage' in seen ? text_(seen.stage) : text_(input.stage));
+      differs.push(text_(input.stage) !== stage);
+      if (VALUE_STAGES.includes(text_(input.stage))) {
+        const moneyRow = !isBlank_(found.value_rs) || !isBlank_(found.payment_terms);
+        if (moneyRow || 'value' in seen) differs.push(rs(input.value) !== (moneyRow ? countOf_(found.value_rs) : rs(seen.value)));
+        if (moneyRow || 'terms' in seen) differs.push(text_(input.terms) !== text_(moneyRow ? found.payment_terms : seen.terms));
+      }
+      if (text_(input.stage) === LOST_STAGE) differs.push(text_(input.lostReason) !== text_(found.lost_reason));
+      const day = isDate_(found.timestamp) && isDate_(found.next_followup) ? followUpKey_(input.followUp, dayKey_(found.timestamp)) : null;
+      if (day) differs.push(day !== dayKey_(found.next_followup));
     }
   }
   return differs.includes(true) ? { notice: ALREADY_SAVED_MESSAGE } : {};
