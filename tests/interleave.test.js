@@ -86,12 +86,12 @@ const s = src.sandbox;
 const RULES = plain(s.pageRules_());
 const LOST = RULES.lostStage;
 const TODAY = s.dayKey_(new Date());
-const page = new Function('rules', 'todayKey', [has, digitsOf, addDays, tidyPhone, clone, loose, moveMain, carryContact, carriedBy]
+const page = new Function('rules', 'todayKey', [has, digitsOf, addDays, workDay, tidyPhone, clone, loose, moveMain, carryContact, carriedBy]
   .map((f) => pageFunction(f.name)).join('\n') +
   `\n${block}\n` + 'return { snap: snap, sameSnap: sameSnap, intendedOf: intendedOf, touchedOf: touchedOf, choseFollowUp: choseFollowUp, ' +
   'addDays: addDays, moveMain: moveMain, carryContact: carryContact, carriedBy: carriedBy };')(() => RULES, () => TODAY);
 // Names for pageFunction only (the page's own functions are what runs).
-function has() {} function digitsOf() {} function addDays() {} function tidyPhone() {} function clone() {} function loose() {}
+function has() {} function digitsOf() {} function addDays() {} function workDay() {} function tidyPhone() {} function clone() {} function loose() {}
 function moveMain() {} function carryContact() {} function carriedBy() {}
 // Every change of the main contact in this run, and who made it (promise 5 for contacts: a refusal
 // needs a change by someone else after his form's knowledge of the site).
@@ -145,9 +145,10 @@ function makePhone(who) {
     // A form left open: brought up to date if the site it shows changed (rebaseOpenForm).
     if (p.form && !page.sameSnap(p.form.shown, page.snap(p.card))) p.form = { ...rebased(p.form, p.card), openLog: p.synced };
   };
+  // As App.html's emptyUpdate (spec 015: a follow-up due today pre-picks nothing; here none is ever today).
   const emptyUpdate = (card) => ({
     stage: card.stage, value: card.value ? String(card.value) : '', terms: card.terms || '', lostReason: card.lostReason || '',
-    followUp: card.followUp && card.followUp >= TODAY ? 'keep' : 'tomorrow', date: '', note: '', phone: '',
+    followUp: card.followUp && card.followUp > TODAY ? 'keep' : card.followUp === TODAY ? '' : 'tomorrow', date: '', note: '', phone: '',
     saveId: newSaveId(), seen: JSON.parse(JSON.stringify(p.confirmed)), shown: page.snap(card),
   });
   function rebased(u, card) {
@@ -187,7 +188,7 @@ function makePhone(who) {
     if (RULES.valueStages.includes(u.stage) && !u.terms) u.terms = 'Cash';
     if (u.stage === LOST && !u.lostReason) u.lostReason = 'Price Too High';
     if (u.stage === LOST && u.lostReason === 'Other' && !u.note) u.note = `${who} why ${++p.notes}`;
-    if (u.followUp === 'keep' && !(u.shown.followUp && u.shown.followUp >= TODAY)) u.followUp = 'tomorrow';
+    if (u.followUp === 'keep' && !(u.shown.followUp && u.shown.followUp > TODAY)) u.followUp = 'tomorrow';
     // Spec 011: + New contact person, or Make main on an earlier contact, or × / an empty box.
     const earlier = (p.card.earlier || []).filter((e) => e.till);
     if (rnd.chance(0.3)) {
@@ -506,9 +507,9 @@ const ADMIN_HTML = fs.readFileSync(path.join(SRC_DIR, 'Admin.html'), 'utf8');
 const aSumCardsSource = ADMIN_HTML.slice(ADMIN_HTML.indexOf('  function aSumCards('), ADMIN_HTML.indexOf('\n  }\n', ADMIN_HTML.indexOf('  function aSumCards(')) + 4);
 function queuePage() {
   const world = { data: { sites: [{ id: 'S000001', name: 'On the page' }] }, sum: { c: {} }, queue: [] };
-  const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', `${APP_QUEUE}\n${aSumCardsSource}\n` +
+  const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', 'clockGap', `${APP_QUEUE}\n${aSumCardsSource}\n` +
     'return { enqueue: enqueue, showCard: showCard, aSumCards: aSumCards, dropEarlier: dropEarlier };')(
-    world.data, world.sum, world.queue, () => {}, () => {});
+    world.data, world.sum, world.queue, () => {}, () => {}, 0);
   return { ...world, ...fns };
 }
 

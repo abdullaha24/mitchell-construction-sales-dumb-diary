@@ -138,7 +138,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
   window.__land = (id, ok) => {
     const i = window.__pending.findIndex((p) => p.id === id);
     const p = window.__pending.splice(i, 1)[0];
@@ -222,6 +224,7 @@ let browser;
     });
     await page.addInitScript(stub);
     await page.goto(`file://${file}`);
+    await page.waitForFunction(() => window.fresh);
     await page.waitForSelector('#dailyOpen');
 
     /** The latest ask: { call: id } or { kept: day } (a kept day shown with no trip). */

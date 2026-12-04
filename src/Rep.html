@@ -1,3 +1,278 @@
-<!-- The salesman's own parts (spec 015): inserted by doGet into App.html only on a salesman's page. -->
+<!-- The salesman's own parts (spec 015): inserted by doGet into App.html ONLY on a salesman's page,
+     so the admin's page never carries them (the reverse of Admin.html): the list kept on his phone,
+     his scoreboard, ✓ Met / No answer, History, + New order, the area picker, the Open buttons for
+     his own number and Clear form. Every value goes on screen with textContent, never as HTML.
+     This script runs before App.html's: at its top level it uses nothing of App.html's. -->
+<style>
+  .target .meter { height: 6px; margin: 4px 0 2px; max-width: 320px; }
+  #history, #newOrder { margin: 10px 0 0 8px; }
+  .quick .met { color: var(--green); }
+  #histList div { padding: 9px 2px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  #dupes .plain { margin: 6px 6px 0 0; color: var(--blue); }
+</style>
+<main id="histView" hidden>
+  <button class="plain" id="histBack">‹ Back</button>
+  <h2 class="section" id="histTitle"></h2>
+  <div id="histList"></div>
+  <div id="histMsg" class="note"></div>
+  <button class="plain more" id="histMore" hidden></button>
+</main>
+<main id="orderView" hidden>
+  <h2 class="section" id="orderTitle"></h2>
+  <label for="o-value">Rs. of this order</label>
+  <input id="o-value" type="text" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="e.g. 15,000">
+  <div class="label">Cash or Credit</div>
+  <div class="pills" id="o-terms"></div>
+  <label for="o-note">Quick note <span class="opt">(optional)</span></label>
+  <textarea id="o-note" rows="2" maxlength="500"></textarea>
+  <div id="o-noteN" class="note" hidden></div>
+  <div id="o-problem" class="note error" hidden></div>
+</main>
+<main id="areaView" hidden>
+  <button class="plain" id="areaBack">‹ Back</button>
+  <div class="section">All areas</div>
+  <div class="pills" id="areaAll"></div>
+</main>
 <script>
+  // ---- His list kept on the phone (spec 015, ADR-0014): shown greyed at once on the next open ----
+  // Kept under the scramble of his code (never the code), with Google's clock gap, so an overnight
+  // list shows today's Chase. Wiped only when repLoad says this same code no longer works.
+  function listKey() { return 'salesdiary.list.' + KEY; }
+  function repStart() {
+    var kept = fetchStored(listKey());
+    if (kept && kept.d && kept.d.sites) { data = kept.d; data.k = k; clockGap = kept.g || 0; confirmAll(data.sites); }
+    $('history').hidden = false;
+    $('history').onclick = openHistory;
+    $('newOrder').onclick = function () { repOrder(); };
+    $('histBack').onclick = function () { back1(); showOnly('site'); };
+    $('histMore').onclick = getHist;
+    $('areaBack').onclick = function () { back1(); showOnly('form'); };
+    $('clearForm').onclick = function () {
+      ask('Clear everything you typed?', [['Yes, clear it', function () {
+        store(DRAFT_KEY, null); form = emptyForm(); phoneCheck = { valid: true }; renderForm(); repDupeButtons();
+      }], ['No', function () {}]]);
+    };
+    $('o-value').oninput = function () { OF.value = this.value; orderKeep(); };
+    noteBox('o-note', function (v) { OF.note = v; orderKeep(); });
+  }
+  function repKeep() {
+    var d = {};
+    for (var x in data) if (x !== 'k') d[x] = data[x];
+    store(listKey(), { d: d, g: clockGap });
+  }
+  // Google's data came: keep it, get his scoreboard; the first time, move what the version before kept
+  // under his salesman code (drafts and waiting saves), once.
+  function repFresh(first) {
+    repKeep();
+    getScore();
+    if (!first) return;
+    var old = 'salesdiary.draft.' + data.rep, q = 'salesdiary.queue.' + data.rep;
+    try {
+      (JSON.parse(localStorage.getItem(q)) || []).forEach(addStored);
+      localStorage.removeItem(q);
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var key = localStorage.key(i), to = DRAFT_KEY + key.slice(old.length);
+        if (key !== old && key.indexOf(old + '.')) continue;
+        if (localStorage.getItem(to) === null) localStorage.setItem(to, localStorage.getItem(key));
+        localStorage.removeItem(key);
+      }
+    } catch (e) {}
+    saveQueue();
+  }
+  // This code no longer works: forget everything kept for it (never another code's), and say so.
+  function repGone(message) {
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i--) if (localStorage.key(i).indexOf(KEY) > 0) localStorage.removeItem(localStorage.key(i));
+    } catch (e) {}
+    queue = []; data = { k: k };
+    [].forEach.call(document.querySelectorAll('main,.top,.actions'), function (n) { n.hidden = true; });
+    document.body.appendChild(el('main', message, 'empty')).id = 'gone';
+  }
+  // His scoreboard after a win or an order, or his first work of the day.
+  function repSaved(entry, r) {
+    repKeep();
+    if (r.site && (r.site.stage === wonStage() || entry.input.order ||
+      (SB && !SB.today && (entry.fn === 'repAddSite' || (entry.fn === 'repUpdateSite' && !r.only))))) getScore();
+  }
+  function wonStage() { return rules().closedStages.filter(function (st) { return st !== rules().lostStage; })[0]; }
+
+  // ---- His scoreboard (spec 015, S15-16, S15-21): only his own numbers ----
+  var SB = null, sbN = 0;
+  function getScore() {
+    var n = ++sbN;
+    google.script.run.withSuccessHandler(function (r) { if (n === sbN && r && r.ok) { SB = r; redraw(); } })
+      .withFailureHandler(function () {}).repScoreboard(k);
+  }
+  // Under his name: "December: Rs. 90,000 of 450,000 (20%)", a thin bar, "Worked 6 days in a row";
+  // his target as before until it comes.
+  function repTop(today) {
+    var t = $('target'), g = data.target, b = SB && SB.month === today.slice(0, 7) && SB;
+    var month = MONTH_NAMES[Number(today.slice(5, 7)) - 1], pct = b && b.target ? Math.floor(b.won * 100 / b.target) : 0;
+    t.textContent = '';
+    if (b) {
+      t.appendChild(el('div', month + ': ' + rs(b.won) + (b.target ? ' of ' + rs(b.target).slice(4) + ' (' + pct + '%)' : ' won')));
+      if (b.target) t.appendChild(el('div', '', 'meter')).appendChild(el('i')).style.width = Math.min(pct, 100) + '%';
+      if (b.streak > 1) t.appendChild(el('div', 'Worked ' + b.streak + (b.plus ? '+' : '') + ' days in a row'));
+    } else if (g && g.amount && g.month === today.slice(0, 7)) {
+      t.appendChild(document.createTextNode(month + ' target: '));
+      t.appendChild(el('span', rs(g.amount), 'nowrap'));
+    }
+    t.hidden = !t.firstChild;
+  }
+
+  // ---- ✓ Met and No answer (spec 015, S15-5, S15-19, S15-20) on Today's Chase, beside Snooze ----
+  function repQuick(s) {
+    var row = el('div', undefined, 'btnrow quick');
+    row.appendChild(ownTap(el('button', '✓ Met', 'met'), function () { quickSave(s, 1); }));
+    row.appendChild(ownTap(el('button', 'No answer', 'noans'), function () { quickSave(s, 0); }));
+    row.appendChild(snoozeButton(s));
+    return row;
+  }
+  // One tap saves an Update with the exact date shown (Met: 3 days; No answer: tomorrow; never a Sunday).
+  function quickSave(s, met) {
+    if (waiting()) return;
+    var today = todayKey(), u = emptyUpdate(s), card = clone(s);
+    u.followUp = 'date'; u.date = card.followUp = workDay(addDays(today, met ? 3 : 1)); u.note = met ? 'Met' : 'No answer';
+    var input = { stage: u.stage, value: u.value, terms: u.terms, lostReason: u.lostReason, followUp: u.date, note: u.note,
+      phone: '', saveId: u.saveId, seen: clone(u.seen), touched: touchedOf(u, today) };
+    card.worked = today;
+    if (met) { card.note = 'Met'; card.noteDay = today; delete card.tried; } else { card.tried = today; u.noAnswer = input.noAnswer = true; }
+    enqueue({ id: u.saveId, fn: 'repUpdateSite', siteId: s.id, input: input, card: card, state: u, fromStage: s.stage, carries: [] });
+    toast(u.note + ' · next ' + shortDay(u.date));
+    redraw();
+  }
+
+  // The phone's Back on his own screens (spec 015). The site screen: + New order on a Won site.
+  function repBack() {
+    var b = $(screen === 'hist' ? 'histBack' : 'areaBack');
+    if (screen === 'hist' || screen === 'area') b.click();
+    return !!/hist|area/.exec(screen);
+  }
+  function repHead(s) { $('newOrder').hidden = $('orderHint').hidden = s.stage !== wonStage(); }
+
+  // ---- History (spec 015, S15-8, S15-9; ADR-0015): fetched on tap, 10 at a time, newest first ----
+  // Only the latest ask counts.
+  var HS = { n: 0 };
+  function openHistory() {
+    var s = siteById(openId);
+    HS = { id: s.id, n: HS.n + 1, rows: [], bad: /^new-/.test(s.id) ? 'Not saved yet.' : '' };
+    fwd();
+    showOnly('hist');
+    $('histTitle').textContent = s.name;
+    if (HS.bad) drawHist(); else getHist();
+  }
+  function getHist() {
+    var n = ++HS.n, last = HS.rows[HS.rows.length - 1];
+    function done(r, bad) { if (n === HS.n) { HS.busy = 0; HS.bad = bad; if (r) { HS.rows = HS.rows.concat(r.rows); HS.more = r.more; } drawHist(); } }
+    HS.busy = 1; HS.bad = '';
+    drawHist();
+    google.script.run.withSuccessHandler(function (r) { done(r && r.ok && r, r && r.ok ? '' : 'Something went wrong. Try again.'); })
+      .withFailureHandler(function (e) { e = readable(e); done(0, /no signal/.test(e) ? 'No signal. Try again.' : e); })
+      .repSiteHistory(k, HS.id, last ? last.id : undefined);
+  }
+  function drawHist() {
+    var box = $('histList'), retry = HS.bad && !/^Not saved/.test(HS.bad);
+    box.textContent = '';
+    HS.rows.forEach(function (x) { box.appendChild(el('div', x.t)); });
+    $('histMsg').textContent = HS.busy ? 'Loading history…' : HS.bad || (HS.rows.length ? '' : 'Nothing yet.');
+    $('histMore').textContent = retry ? 'Try again' : 'More';
+    $('histMore').hidden = HS.busy || !(retry || HS.more);
+  }
+
+  // ---- + New order (spec 015, S15-10; ADR-0016): Rs. and Cash / Credit, a note; the site stays Won ----
+  // One save ID for the whole form: Google never logs it twice, even sent again changed.
+  var OF = null;
+  function orderKey() { return DRAFT_KEY + '.order.' + openId; }
+  function repOrder(entry) {
+    retrying = entry || null;
+    OF = entry ? clone(entry.state) : fetchStored(orderKey()) || { value: '', terms: '', note: '', saveId: newSaveId() };
+    fwd();
+    showOnly('order');
+    $('orderTitle').textContent = 'New order · ' + siteById(openId).name;
+    drawOrder();
+  }
+  function orderKeep() {
+    if (retrying) { retrying.state = clone(OF); saveQueue(); } else store(orderKey(), OF);
+    clearProblem();
+  }
+  function drawOrder() {
+    $('o-value').value = OF.value;
+    pills('o-terms', rules().paymentTerms, OF.terms, function (t) { OF.terms = t; orderKeep(); drawOrder(); });
+    $('o-note').value = OF.note;
+    noteFit('o-note');
+    renderSave();
+  }
+  function repOrderBack(was) {
+    if (!was) store(orderKey(), null);
+    retrying = null;
+    back1();
+    showOnly('site');
+  }
+  function repOrderSave() {
+    var rs = Number(digitsOf(OF.value)) || 0, s = siteById(openId), card = clone(s);
+    if (!/^\d+$/.test(digitsOf(OF.value)) || rs < 1) return problemHere('Type the Rs. of this order.');
+    if (!OF.terms) return problemHere('Tap Cash or Credit.');
+    card.orders = (card.orders || 0) + 1;
+    card.ordersRs = (card.ordersRs || 0) + rs;
+    card.worked = todayKey();
+    delete card.tried;
+    if (OF.note.trim()) { card.note = OF.note.trim(); card.noteDay = todayKey(); }
+    store(orderKey(), null);
+    enqueue({ id: OF.saveId, fn: 'repUpdateSite', siteId: s.id, card: card, state: clone(OF), carries: [],
+      input: { order: { value: OF.value, terms: OF.terms }, note: OF.note, saveId: OF.saveId } }, retrying);
+    retrying = OF = null;
+    showList(true);
+  }
+
+  // ---- His own number on another of his sites (spec 015, S15-11): Open buttons, one question ----
+  // Matched on the phone against his own list (main or earlier contacts), so it works without signal.
+  function repDupes(phone) {
+    var p = tidyPhone(phone);
+    return !p || mode.kind !== 'new' ? [] : data.sites.filter(function (s) {
+      return (!retrying || s.id !== retrying.card.id) && (s.phone === p || (s.earlier || []).some(function (e) { return e.phone === p; }));
+    }).slice(0, 3);
+  }
+  function repDupeButtons() {
+    var box = $('dupes'), list = repDupes(form.phone);
+    box.textContent = '';
+    if (list.length) box.appendChild(el('div', 'You already have this number:', 'note warn'));
+    list.forEach(function (s) { box.appendChild(el('button', 'Open ' + s.name, 'plain')).onclick = function () { openDupe(s.id); }; });
+  }
+  // Keeps the New Site draft: Back (or Save) on the site returns to it.
+  function openDupe(id, same) {
+    fromNew = 1;
+    showSite(id, null, same);
+  }
+  function repAskDupe() {
+    var s = repDupes(form.phone)[0];
+    ask('You already have this number on ' + s.name + '. Add a second site anyway?', [
+      ['Yes, add it', function () { form.dupOk = 1; saveForm(); }], ['Open ' + s.name, function () { openDupe(s.id, 1); }, 1]]);
+  }
+
+  // ---- Area (spec 015, S15-12): his 6 most-used areas, search or add, All areas A–Z ----
+  function repAreas() {
+    var box = $('f-areas'), key = form.addingArea ? areaKey(form.newArea) : '';
+    var list = key ? data.areas.filter(function (a) { return areaKey(a).indexOf(key) >= 0; }).slice(0, 8)
+      : areaGroups().slice(0, 6).map(function (g) { return g.name; });
+    // his pick (or his site's) stays
+    if (form.area && !form.addingArea && !has(list, form.area)) list.unshift(form.area);
+    box.textContent = '';
+    list.forEach(function (a) { box.appendChild(pill(a, !form.addingArea && form.area === a, function () { pickArea2(a); })); });
+    box.appendChild(pill('All areas', false, function () {
+      fwd();
+      showOnly('area');
+      $('areaAll').textContent = '';
+      data.areas.slice().sort(function (a, b) { return a.localeCompare(b); }).forEach(function (a) {
+        $('areaAll').appendChild(pill(a, form.area === a && !form.addingArea, function () { back1(); showOnly('form'); pickArea2(a, 1); }));
+      });
+    })).id = 'allAreas';
+    $('f-newarea').value = form.newArea;
+    renderSuggestions();
+  }
+  function pickArea2(a, set) {
+    form.area = form.area === a && !form.addingArea && !set ? '' : a;
+    form.addingArea = false;
+    form.newArea = '';
+    changed();
+  }
 </script>

@@ -142,7 +142,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 let browser;
@@ -163,6 +165,7 @@ let browser;
     });
     await page.addInitScript(stub);
     await page.goto(`file://${file}`);
+    await page.waitForFunction(() => window.fresh);
     return page;
   }
   const helpers = (page) => ({
@@ -263,10 +266,10 @@ let browser;
 
   // ================================================================ The salesman's page (RIA)
   {
-    const page = await open(RIA, 'ria', ['repSummary', 'repUpdateSite', 'repSnoozeSite', 'repSaveStatus']);
+    const page = await open(RIA, 'ria', ['repLoad', 'repSummary', 'repUpdateSite', 'repSnoozeSite', 'repSaveStatus']);
     const h = helpers(page);
     await page.waitForSelector('#who');
-    assert.deepEqual(await h.calls(), [], 'opening the app makes no trip to Google (its data comes with the page)');
+    assert.deepEqual(await h.calls(), ['repLoad', 'repScoreboard'], 'spec 015: the light page asks for his data, then his scoreboard (not allowed here: his target shows)');
     await h.fitsTopLine('#newSite');
     await h.oneLineUnderName();
     await h.noSideways('his list');
@@ -390,7 +393,7 @@ let browser;
     await page.click('#sumBody .card button.snooze');
     await page.click('#snoozeChoices .big:nth-child(1)');
     await page.waitForFunction(() => !document.querySelector('#sumBody .tag.saving'));
-    assert.match(await page.textContent('#sumBody .card .meta:has-text("Follow up")'), /^Follow up: \d+ \w+$/, 'snoozed: no longer late');
+    assert.match(await page.textContent('#sumBody .card .meta:has-text("Follow up")'), /^Follow up: \w{3} \d+ \w+$/, 'snoozed: no longer late');
     assert.equal(await page.isVisible('#sumBody h2'), true, 'still the list');
     await page.click('#sumBack');
     assert.equal(await page.locator('#sumBody tr.tap:has(td:text-is("Going cold"))').count(), 1);
@@ -478,8 +481,10 @@ let browser;
 
     // ---- A save still on its way: the line shows, and goes once Google confirms it (no tap). ----
     await page.click('#tab-chase');
-    await page.click('#sites .card:has(.name:text-is("Lead 2"))');
+    await page.click('#sites .card:has(.name:text-is("Lead 2")) .name');
     await page.fill('#u-note', 'on its way');
+    // (due today: he picks the next follow-up, spec 015)
+    await page.click('#u-follow .pill:has-text("Tomorrow")');
     await page.evaluate(() => { window.__delay = 1500; });
     await page.click('#save');
     await page.evaluate(() => { window.__delay = 0; }); // the summary comes back first
@@ -492,8 +497,9 @@ let browser;
 
     // ---- A save not sent yet: the summary says it isn't in it. ----
     await page.click('#tab-chase');
-    await page.click('#sites .card:has(.name:text-is("Lead 1"))');
+    await page.click('#sites .card:has(.name:text-is("Lead 1")) .name');
     await page.fill('#u-note', 'rang him');
+    await page.click('#u-follow .pill:has-text("Tomorrow")');
     await page.evaluate(() => { window.__offline = true; });
     await page.click('#save');
     await page.waitForSelector('.card.failed');
@@ -502,7 +508,7 @@ let browser;
     await h.shown();
     assert.equal(await page.textContent('#sumUnsent'), '1 save not sent yet is not in this summary.');
     assert.equal(await page.isVisible('#sumUnsent'), true);
-    assert.deepEqual([...new Set(await h.calls())].sort(), ['repSnoozeSite', 'repSummary', 'repUpdateSite']);
+    assert.deepEqual([...new Set(await h.calls())].sort(), ['repLoad', 'repScoreboard', 'repSnoozeSite', 'repSummary', 'repUpdateSite']);
     await page.context().close();
   }
 
@@ -511,7 +517,7 @@ let browser;
     const page = await open(ADMIN, 'admin', ['adminPageSummary', 'adminPageUpdateSite', 'adminPageLoad', 'adminPageSaveStatus']);
     const h = helpers(page);
     await page.waitForSelector('#adminTabs');
-    assert.deepEqual(await h.calls(), [], 'opening makes no summary trip');
+    assert.deepEqual(await h.calls(), ['adminPageLoad'], 'opening asks for his data only (spec 015), no summary');
     await h.fitsTopLine('#refresh');
     await h.oneLineUnderName();
     await h.noSideways('admin top');
@@ -625,7 +631,7 @@ let browser;
     await page.click('#sumBody .tile:nth-child(5)');
     assert.deepEqual(await h.texts('#sumBody .card .name'), ['Old Win']);
     assert.deepEqual(await h.texts('#sumBody .card .pl'), ['Won Rs. 333,000 · Cash']);
-    assert.match(await page.textContent('#sumBody .card .meta:has-text("Won ")'), /^Won \d+ \w+$/, 'the day it was won');
+    assert.match(await page.textContent('#sumBody .card .meta:has-text("Won ")'), /^Won \w{3} \d+ \w+$/, 'the day it was won');
     const inPage = () => page.evaluate(() => data.sites.some((s) => s.id === 'S000060'));
     assert.equal(await inPage(), false, 'never in his page\'s sites');
     const wonTop = await page.evaluate(() => document.querySelector('#target div:nth-child(2)').textContent);
@@ -659,7 +665,7 @@ let browser;
 
     // ---- His own Update not sent yet. ----
     await page.locator('.card.team[data-rep="RIA"] .chip:has-text("Rate Quoted")').click();
-    await page.click('#sites .card:has(.name:text-is("Big Quote"))');
+    await page.click('#sites .card:has(.name:text-is("Big Quote")) .name');
     await page.fill('#u-note', 'push him');
     await page.evaluate(() => { window.__offline = true; });
     await page.click('#save');

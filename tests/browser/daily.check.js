@@ -136,7 +136,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 let browser;
@@ -170,6 +172,7 @@ let browser;
     });
     await page.addInitScript(stub);
     await page.goto(`file://${file}`);
+    await page.waitForFunction(() => window.fresh);
     return page;
   }
   const helpers = (page, width) => ({
@@ -373,6 +376,7 @@ let browser;
 
     // ---- A reload remembers the region (Center). ----
     await page.reload();
+    await page.waitForFunction(() => window.fresh);
     await page.waitForSelector('#dailyOpen');
     await page.click('#dailyOpen');
     await h.shown();

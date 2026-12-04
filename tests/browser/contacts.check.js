@@ -99,7 +99,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 let browser;
@@ -121,6 +123,7 @@ let browser;
     fs.writeFileSync(file, world.s.doGet({ parameter: { k } }).getContent());
     const page = await context.newPage();
     await page.goto(`file://${file}`);
+    await page.waitForFunction(() => window.fresh);
     return page;
   };
   const page = await open(RIA, 'app.html');
@@ -154,8 +157,9 @@ let browser;
   await page.click('#earlier');
   assert.equal(await page.textContent('#earlier'), 'Earlier contacts (3) ▴');
   const lines = await page.$$eval('#siteHead > .ec', (els) => els.map((e) => e.textContent));
-  assert.ok(lines.includes('Kamran · 0300 4445555 · till 1 Sep'), lines.join(' | '));
-  assert.ok(lines.includes('Old Nadeem · till 1 Dec 2025'), 'the year when it is not this year');
+  const wk = (key) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(`${key}T00:00:00Z`).getUTCDay()];
+  assert.ok(lines.includes(`Kamran · 0300 4445555 · till ${wk(`${THIS_YEAR}-09-01`)} 1 Sep`), lines.join(' | '));
+  assert.ok(lines.includes('Old Nadeem · till Mon 1 Dec 2025'), 'the year when it is not this year (and the weekday, spec 015)');
   assert.ok(lines.includes('hand typed line'), 'a line that does not parse is shown as typed');
   assert.equal(await page.locator('#siteHead .btnrow a.call').count(), 2, 'Call: the main contact and Kamran');
   assert.equal(await page.locator('#siteHead button:has-text("Make main")').count(), 2, 'Kamran and Old Nadeem (not the odd line)');

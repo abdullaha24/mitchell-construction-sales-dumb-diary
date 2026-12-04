@@ -55,7 +55,9 @@ function stub(list) {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 (async () => {

@@ -44,7 +44,12 @@ function dayCell(offset, hours = 0) {
   const [y, m, d] = dayKey(offset).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d) - 5 * 60 * 60 * 1000 + hours * 60 * 60 * 1000);
 }
-const short = (key) => `${Number(key.slice(8))} ${MONTHS[Number(key.slice(5, 7)) - 1]}`;
+// Spec 015: every date on his screens has its weekday ("Sat 5 Dec"); a quick follow-up never lands on a Sunday.
+const weekday = (key) => new Date(`${key}T00:00:00Z`).getUTCDay();
+const short = (key) => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][weekday(key)]} ${Number(key.slice(8))} ${MONTHS[Number(key.slice(5, 7)) - 1]}`;
+const workDay = (key) => (weekday(key) ? key : new Date(Date.parse(`${key}T00:00:00Z`) + 86400000).toISOString().slice(0, 10));
+/** A quick follow-up's day as the sheet stores it (Sunday → Monday). */
+const workCell = (offset) => dayCell(offset + (weekday(dayKey(offset)) ? 0 : 1));
 const LONG_NOTE = 'Quoted WP-100 and WP-200 for the basement and the roof, consultant wants a trial patch first, '
   + 'then a meeting with the owner after Eid, then the final rate will be decided with the contractor on site';
 
@@ -132,7 +137,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 (async () => {
@@ -153,6 +160,8 @@ function stub() {
   });
   await page.addInitScript(stub);
   await page.goto(`file://${file}`);
+  await page.waitForFunction(() => window.fresh);
+  await page.evaluate(() => { window.__calls.length = 0; });
   await page.waitForSelector('#who');
 
   const calls = () => page.evaluate(() => window.__calls.slice());
@@ -173,9 +182,10 @@ function stub() {
 
   // ---- Today's Chase: the cards, their buttons, going cold, the last-spoken line. ----
   assert.deepEqual(await names(), ['Spare Due', 'No Number Due', 'Cold Quote', 'Trial Site']);
-  assert.deepEqual(await buttons('Cold Quote'), ['Call', 'WhatsApp', 'Snooze']);
-  assert.deepEqual(await buttons('Trial Site'), ['Call', 'Snooze'], 'a landline has no WhatsApp');
-  assert.deepEqual(await buttons('No Number Due'), ['Snooze'], 'no number: no Call or WhatsApp');
+  // Spec 015: ✓ Met and No answer beside Snooze, in their own row.
+  assert.deepEqual(await buttons('Cold Quote'), ['Call', 'WhatsApp', '✓ Met', 'No answer', 'Snooze']);
+  assert.deepEqual(await buttons('Trial Site'), ['Call', '✓ Met', 'No answer', 'Snooze'], 'a landline has no WhatsApp');
+  assert.deepEqual(await buttons('No Number Due'), ['✓ Met', 'No answer', 'Snooze'], 'no number: no Call or WhatsApp');
   assert.equal(await card('Cold Quote').locator('a.call').getAttribute('href'), 'tel:+923001234567');
   assert.equal(await card('Cold Quote').locator('a.wa').getAttribute('href'), 'https://wa.me/923001234567', 'an empty chat (P6-3)');
   assert.equal(await card('Trial Site').locator('a.call').getAttribute('href'), 'tel:+924235761234');
@@ -186,9 +196,12 @@ function stub() {
   assert.equal(await card('Cold Quote').locator('.said').textContent(),
     `${short(dayKey(-8))}: Quoted WP-100 @ Rs. 1,450, waiting for consultant`);
   assert.equal(await card('Trial Site').locator('.said').count(), 0, 'no note, no line');
-  // The three buttons share one row inside the card on a 360px phone.
-  const tops = await card('Cold Quote').locator('.btnrow > *').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-  assert.equal(new Set(tops).size, 1, 'one row');
+  // Call and WhatsApp share one row inside the card on a 360px phone; ✓ Met, No answer and Snooze the next.
+  for (const row of [0, 1]) {
+    const tops = await card('Cold Quote').locator('.btnrow').nth(row).locator('> *')
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    assert.equal(new Set(tops).size, 1, `one row (${row})`);
+  }
   const heights = await card('Cold Quote').locator('.btnrow > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   assert.ok(heights.every((h) => h >= 44), 'big enough to tap');
   await noSideways('Today\'s Chase');
@@ -207,7 +220,7 @@ function stub() {
   assert.equal(await page.isVisible('#snoozeSheet'), true);
   assert.equal(await page.textContent('#snoozeTitle'), 'Snooze Cold Quote to:');
   assert.deepEqual(await page.$$eval('#snoozeChoices .big', (els) => els.map((e) => e.textContent)),
-    [`Tomorrow${short(dayKey(1))}`, `3 days${short(dayKey(3))}`, `1 week${short(dayKey(7))}`]);
+    [`Tomorrow${short(workDay(dayKey(1)))}`, `3 days${short(workDay(dayKey(3)))}`, `1 week${short(workDay(dayKey(7)))}`]);
   await noSideways('Snooze panel');
   if (shots) await page.screenshot({ path: path.join(shots, 'cards-snooze.png') });
   await page.click('#snoozeCancel');
@@ -222,7 +235,7 @@ function stub() {
   await card('Cold Quote').locator('button.snooze').click();
   await page.click('#snoozeChoices .big:has-text("3 days")');
   assert.deepEqual(await names(), ['Spare Due', 'No Number Due', 'Trial Site'], 'gone from Today\'s Chase at once');
-  await page.waitForSelector(`#toast:has-text("Snoozed to ${short(dayKey(3))}")`);
+  await page.waitForSelector(`#toast:has-text("Snoozed to ${short(workDay(dayKey(3)))}")`);
   await page.click('#tab-hot');
   assert.equal(await card('Cold Quote').locator('.tag.saving').textContent(), 'Saving…');
   assert.ok((await classes('Cold Quote')).includes('cold'), 'Snooze does not reset going cold (P6-2)');
@@ -231,7 +244,7 @@ function stub() {
   await page.evaluate(() => { window.__delay = 0; });
   assert.ok((await classes('Cold Quote')).includes('cold'), 'still cold after Google confirms');
   let row = sitesRow('S000001');
-  assert.equal(row.next_followup.getTime(), dayCell(3).getTime());
+  assert.equal(row.next_followup.getTime(), workCell(3).getTime());
   assert.equal(row.worked_at.getTime(), dayCell(-7, 10).getTime(), 'worked_at untouched');
   assert.deepEqual(activity().map((a) => [a.site_id, a.action]), [['S000001', 'snooze']]);
   assert.ok((await calls()).includes('repSnoozeSite'));
@@ -257,7 +270,7 @@ function stub() {
   assert.deepEqual(await page.$$eval('#snoozeRetry button', (els) => els.map((e) => e.textContent)), ['Open site', "Don't snooze"]);
   await page.click('#snoozeChoices .big:has-text("Tomorrow")');
   await page.waitForFunction(() => !document.querySelector('.card.failed') && !document.querySelector('.tag.saving'));
-  assert.equal(sitesRow('S000003').next_followup.getTime(), dayCell(1).getTime());
+  assert.equal(sitesRow('S000003').next_followup.getTime(), workCell(1).getTime());
   assert.equal(activity().filter((a) => a.site_id === 'S000003').length, 1, 'saved once');
 
   // ---- A failed snooze never traps the site: Open site, and an Update replaces the snooze. ----
@@ -301,7 +314,7 @@ function stub() {
   await page.waitForFunction(() => /Lost \/ Dead/.test(document.querySelector('#sites').textContent));
   assert.equal(await card('No Number Due').locator('.tag.lost').textContent(), 'Lost / Dead', 'his list as Google has it');
   assert.equal(await page.evaluate(() => queue.length), 0);
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('salesdiary.queue.RIA'))), [], 'gone for good');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => x.indexOf('salesdiary.queue.') === 0)))), [], 'gone for good');
   assert.equal(activity().filter((a) => a.site_id === 'S000005').length, 0);
 
   // ---- Hot Pipeline: 6 days is not cold; a row typed by hand goes cold from created_at. ----
@@ -362,7 +375,7 @@ function stub() {
     'the count is its own badge, never part of the area name');
   const before = await calls();
   await page.click('#areaRow .pill:has-text("DHA 4")');
-  assert.deepEqual(await names(), ['Old Note', 'Trial Site', 'Warm Quote', 'Cold Quote B'], 'his DHA sites, newest first');
+  assert.deepEqual(await names(), ['Old Note', 'Warm Quote', 'Cold Quote B', 'Trial Site'], 'his DHA sites, last worked first (spec 015)');
   assert.deepEqual(await picked(), ['DHA 4']);
   if (shots) await page.screenshot({ path: path.join(shots, 'cards-area.png') });
   const search = async (text) => { await page.fill('#search', text); await page.waitForTimeout(200); return names(); };
@@ -380,7 +393,7 @@ function stub() {
   await search('no number');
   assert.deepEqual(await names(), ['No Number Due']);
   await page.click('#areaRow .pill:has-text("All areas")');
-  assert.deepEqual(await names(), ['No Number Due', 'No Number'], 'All areas keeps the search');
+  assert.deepEqual(await names(), ['No Number', 'No Number Due'], 'All areas keeps the search (open first, then Closed: spec 015)');
   assert.deepEqual(await calls(), before, 'the area filter needs no trip to Google');
   await page.click('#clearSearch');
   await noSideways('area row');

@@ -83,7 +83,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 // A phone where the page may not keep anything (third-party storage blocked).
@@ -103,6 +105,7 @@ async function open(world, { blocked = false, timing } = {}) {
   await page.addInitScript(stub);
   if (blocked) await page.addInitScript(blockStorage);
   await page.goto(`file://${file}`);
+  await page.waitForFunction(() => window.fresh);
   await page.waitForSelector('#who');
   await page.click('#tab-all'); // these cases are about his whole list (spec 005)
   return { page, context, dir };
@@ -110,7 +113,9 @@ async function open(world, { blocked = false, timing } = {}) {
 
 const names = (page) => page.$$eval('.card .name', (els) => els.map((e) => e.textContent));
 const failedNames = (page) => page.$$eval('.card.failed .name', (els) => els.map((e) => e.textContent));
-async function addSite(page, name, { phone = '0321 0000000' } = {}) {
+// (a number of its own: spec 015 asks before a second site with one of his numbers)
+let phones = 0;
+async function addSite(page, name, { phone = `0321 ${String(1000000 + ++phones)}` } = {}) {
   await page.click('#newSite');
   await page.fill('#f-name', name);
   await page.click('#f-buyer .pill:has-text("Dealer")');
@@ -171,7 +176,9 @@ const want = (name) => !process.env.ONLY || name.split('/').includes(process.env
     await page.click('.card.failed:has-text("Site A")');
     await page.click('#save');
     await page.waitForSelector('#toast:has-text("Saved")');
-    assert.deepEqual(await failedNames(page), ['Site B'], 'Site B is still there, still not saved');
+    // Spec 015: a save that went through means signal: Site B (not refused) goes by itself.
+    await page.waitForFunction(() => !document.querySelector('.card.failed') && !document.querySelector('.tag.saving'));
+    assert.equal(world.diary.getSheetByName('Sites').getLastRow(), 4, 'both saved, once each');
     await context.close();
   }
 
@@ -190,6 +197,7 @@ const want = (name) => !process.env.ONLY || name.split('/').includes(process.env
     const again = await open(world);
     await again.page.evaluate((q) => { localStorage.setItem('salesdiary.queue.RIA', q); }, queued);
     await again.page.reload();
+    await again.page.waitForFunction(() => window.fresh);
     await again.page.waitForSelector('.card');
     await again.page.click('#tab-all');
     await again.page.waitForFunction(() => ![...document.querySelectorAll('.tag')].some((t) => t.textContent === 'Checking…'));
@@ -273,8 +281,9 @@ const want = (name) => !process.env.ONLY || name.split('/').includes(process.env
   }
 
   if (want('H')) {
-    // An Update kept on the phone by version 9 (no `seen`, no base): after the update, its retry
-    // saves as it always did, never refused as "changed".
+    // An Update kept on the phone by version 9 (no `seen`, no base) under his salesman code, still on its
+    // way when the app closed: spec 015 moves it under the scramble of his code and sends it again by
+    // itself, saved as it always was, never refused as "changed".
     console.error('case H');
     const world = buildWorld();
     const { page, context } = await open(world);
@@ -288,14 +297,13 @@ const want = (name) => !process.env.ONLY || name.split('/').includes(process.env
         input, card, state, status: 'saving' }]));
     });
     await page.reload();
+    await page.waitForFunction(() => window.fresh);
     await page.click('#tab-all');
-    await page.waitForSelector('.card.failed:has-text("F-11 Tower")');
-    await page.click('.card.failed');
-    await page.click('#save');
     await page.waitForSelector('#toast:has-text("Saved")');
     const row = world.diary.getSheetByName('Sites').getDataRange().getValues()[1];
     assert.deepEqual([row[9], row[14]], ['Sample / Trial', 'from v9'], 'saved as before, not refused');
     assert.deepEqual(await failedNames(page), []);
+    assert.equal(await page.evaluate(() => localStorage.getItem('salesdiary.queue.RIA')), null, 'the old key is gone');
     await context.close();
   }
 
@@ -314,6 +322,7 @@ const want = (name) => !process.env.ONLY || name.split('/').includes(process.env
     // He opens the app again: Google serves the page with the site as it is now.
     fs.writeFileSync(path.join(dir, 'app.html'), world.s.doGet({ parameter: { k: RIA } }).getContent());
     await page.reload();
+    await page.waitForFunction(() => window.fresh);
     await page.click('#tab-all');
     await page.click('.card:has-text("F-11 Tower")');
     assert.equal(await page.textContent('#u-problem'), 'This site was changed a moment ago. Check and tap Save again.');
@@ -408,13 +417,13 @@ const want = (name) => !process.env.ONLY || name.split('/').includes(process.env
 
   if (want('M')) {
     // Spec 008: an Edit details that didn't go through is its own save: a later Update doesn't
-    // carry it, so when he retries it, it is applied ("Saved", and its new area shows at once).
+    // carry it, so it is applied by itself (spec 015: sent again once a save shows there is signal),
+    // and its new area shows at once.
     console.error('case M');
     const world = buildWorld();
     const { page, context } = await open(world);
     await page.click('.card:has-text("F-11 Tower")');
     await page.click('#editDetails');
-    await page.click('#f-areas .pill:has-text("+ New area")');
     await page.fill('#f-newarea', 'Zone Q');
     await page.evaluate(() => { window.__offline = true; });
     await page.click('#save');
@@ -422,10 +431,6 @@ const want = (name) => !process.env.ONLY || name.split('/').includes(process.env
     await page.evaluate(() => { window.__offline = false; });
     await page.waitForSelector('#siteView:not([hidden])'); // back on the site screen: an Update
     await page.fill('#u-note', 'called him');
-    await page.click('#save');
-    await page.waitForFunction(() => document.querySelector('#toast').textContent === 'Saved');
-    await page.waitForSelector('.card.failed:has-text("F-11 Tower")');
-    await page.click('.card.failed');
     await page.click('#save');
     await page.waitForFunction(() => document.querySelector('#toast').textContent === 'Saved' && !queue.length);
     assert.ok(await page.evaluate(() => data.areas.includes('Zone Q')), 'its new area shows at once');

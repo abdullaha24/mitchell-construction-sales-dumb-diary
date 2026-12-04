@@ -81,7 +81,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 (async () => {
@@ -99,6 +101,7 @@ function stub() {
   });
   await page.addInitScript(stub);
   await page.goto(`file://${file}`);
+  await page.waitForFunction(() => window.fresh);
   const row = (n) => Object.fromEntries(SITES.map((h, i) => [h, world.diary.getSheetByName('Sites').getDataRange().getValues()[n][i]]));
   const activity = () => world.diary.getSheetByName('Activity').getDataRange().getValues().slice(1);
   const openSite = async (name) => { await page.click(`.card:has-text("${name}")`); await page.waitForSelector('#siteView:not([hidden])'); };
@@ -140,7 +143,7 @@ function stub() {
   // ---- A site with a date ahead keeps it unless he picks another; Back throws away the draft. ----
   await openSite('F-11 Tower');
   const firstFollow = page.locator('#u-follow .pill').first();
-  assert.match(await firstFollow.textContent(), /^Keep \d+ \w{3}$/);
+  assert.match(await firstFollow.textContent(), /^Keep \w{3} \d+ \w{3}$/);
   assert.equal(await firstFollow.getAttribute('aria-pressed'), 'true');
   await page.fill('#u-note', 'not saved');
   await page.click('#cancel');
@@ -197,6 +200,7 @@ function stub() {
   // A draft survives a reload.
   await page.fill('#u-note', 'trial bags dropped');
   await page.reload();
+  await page.waitForFunction(() => window.fresh);
   await page.click('#tab-all');
   await openSite('Blue Area');
   assert.equal(await page.inputValue('#u-note'), 'trial bags dropped');

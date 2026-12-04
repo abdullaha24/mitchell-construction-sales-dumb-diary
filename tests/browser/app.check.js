@@ -97,7 +97,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 (async () => {
@@ -112,12 +114,13 @@ function stub() {
   const context = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1, hasTouch: true });
   const page = await context.newPage();
   await page.exposeFunction('__server', (name, argsJson) => {
-    const allowed = ['repLoad', 'repCheckPhone', 'repAddSite', 'repSaveStatus'];
+    const allowed = ['repLoad', 'repCheckPhone', 'repAddSite', 'repSaveStatus', 'repScoreboard'];
     if (!allowed.includes(name)) throw new Error(`page called ${name}`);
     return JSON.stringify(world.s[name](...JSON.parse(argsJson)));
   });
   await page.addInitScript(stub);
   await page.goto(`file://${file}`);
+  await page.waitForFunction(() => window.fresh);
   const calls = () => page.evaluate(() => window.__calls);
   const sitesRows = () => world.diary.getSheetByName('Sites').getDataRange().getValues();
 
@@ -134,7 +137,7 @@ function stub() {
   assert.equal(await page.evaluate(() => window.__xss), undefined);
   assert.equal(await page.locator('.card').nth(0).locator('.nonum').count(), 1);
   assert.equal(await page.locator('.card').nth(1).locator('.nonum').count(), 0);
-  assert.deepEqual(await calls(), [], 'the list needs no server call');
+  assert.deepEqual(await calls(), ['repLoad', 'repScoreboard'], 'spec 015: the light page asks for his data, then his scoreboard');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360, 'no sideways scrolling');
   if (shots) await page.screenshot({ path: path.join(shots, 'app-list.png') });
 
@@ -153,10 +156,11 @@ function stub() {
   await page.fill('#f-phone', '+92 300 7654321');
   await page.waitForSelector('#phoneNote:not([hidden])');
   assert.equal(await page.textContent('#phoneNote'), 'Someone in the team already works with this contact.');
+  // Spec 015: his own number shows Open buttons at once (matched on the phone), not a line.
   await page.fill('#f-phone', '0300-1234567');
   await page.dispatchEvent('#f-phone', 'change');
-  await page.waitForSelector('#phoneNote:has-text("You already have this number")');
-  assert.equal(await page.textContent('#phoneNote'), 'You already have this number: F-11 Tower.');
+  await page.waitForSelector('#dupes button:has-text("Open F-11 Tower")');
+  assert.equal(await page.textContent('#dupes'), 'You already have this number:Open F-11 Tower');
   await page.fill('#f-phone', '0300-12');
   await page.dispatchEvent('#f-phone', 'change');
   await page.waitForSelector('#phoneNote:has-text("Check the number")');
@@ -164,7 +168,6 @@ function stub() {
   assert.equal(await page.textContent('#formNote'), 'Check the number.');
 
   // ---- Area: "Did you mean"; products; draft survives a reload. ----
-  await page.click('#f-areas .pill:has-text("+ New area")');
   await page.fill('#f-newarea', 'dha phase 6');
   await page.waitForSelector('#areaSuggest .pill');
   assert.deepEqual(await page.$$eval('#areaSuggest .pill', (els) => els.map((e) => e.textContent)), ['Did you mean DHA?']);
@@ -174,6 +177,7 @@ function stub() {
   await page.click('#f-products .pill:has-text("Mortars, Plasters & Putties")');
   await page.fill('#f-phone', '');
   await page.reload();
+  await page.waitForFunction(() => window.fresh);
   await page.waitForSelector('#draftBanner:not([hidden])');
   await page.click('#tab-all');
   await page.click('#newSite');
@@ -183,6 +187,8 @@ function stub() {
   // ---- No signal: he is back on his list at once; the card says it didn't save; nothing lost. ----
   await page.fill('#f-phone', '0321 5556666');
   await page.evaluate(() => { window.__offline = true; });
+  // (still no signal when the app opens again)
+  await page.addInitScript(() => { window.__offline = true; });
   await page.click('#save');
   assert.equal(await page.isVisible('#listView'), true, 'straight back to his list');
   await page.waitForSelector('.card.failed');
@@ -190,17 +196,23 @@ function stub() {
   assert.ok((await page.textContent('.card.failed')).includes('Not saved. Tap to try again.'));
   assert.ok((await page.textContent('.card.failed')).includes('Not saved: no signal.'));
   assert.equal(sitesRows().length, 4, 'nothing saved');
-  // Nothing is lost even if he closes the app: on reopening, the card is still there, not sent.
+  // Nothing is lost even if he closes the app: on reopening with no signal (spec 015), his list kept on
+  // the phone shows at once, greyed, with the card still there; nothing can be sent.
   await page.reload();
+  await page.waitForSelector('#loadMsg:has-text("No signal. Showing your list from")');
   await page.waitForSelector('.card.failed');
+  assert.equal(await page.getAttribute('body', 'class'), 'stale');
   await page.click('#tab-all');
   assert.ok((await page.textContent('.card.failed')).includes('Not saved. Tap to try again.'));
-  assert.equal(sitesRows().length, 4, 'not sent on its own');
+  assert.equal(sitesRows().length, 4, 'not sent: no signal');
   await page.click('.card.failed');
   assert.equal(await page.inputValue('#f-name'), 'Askari Heights', 'reopened exactly as he left it');
   assert.equal(await page.inputValue('#f-phone'), '0321 5556666');
-  assert.equal(await page.textContent('#formNote'), 'Not sent: the app was closed. Check and tap Save again.');
-  await page.evaluate(() => { window.__offline = false; });
+  assert.equal(await page.textContent('#formNote'), 'Not saved: no signal. Check and tap Save again.');
+  // Signal again: his data comes; the save he has open is not sent behind his back.
+  await page.evaluate(() => { window.__offline = false; window.dispatchEvent(new Event('online')); });
+  await page.waitForFunction(() => window.fresh);
+  assert.equal(sitesRows().length, 4, 'the open one waits for his Save');
 
   // ---- Without a number: the first tap only asks. ----
   await page.evaluate(() => { window.__offline = false; });
@@ -260,12 +272,13 @@ function stub() {
   await page.fill('#f-name', 'Saddar Site');
   await page.click('#f-buyer .pill:has-text("Dealer")');
   await page.fill('#f-phone', '0333 1112222');
-  await page.click('#f-areas .pill:has-text("+ New area")');
   await page.fill('#f-newarea', 'Saddar');
   await page.click('#f-follow .pill:has-text("Pick date")');
   const today = await page.evaluate(() => document.getElementById('f-date').min);
   const [y, m, d] = today.split('-').map(Number);
-  const picked = new Date(Date.UTC(y, m - 1, d + 10)).toISOString().slice(0, 10);
+  // (not a Sunday: Pick date on a Sunday asks first, spec 015)
+  const sunday = new Date(Date.UTC(y, m - 1, d + 10)).getUTCDay() === 0;
+  const picked = new Date(Date.UTC(y, m - 1, d + 10 + (sunday ? 1 : 0))).toISOString().slice(0, 10);
   await page.fill('#f-date', picked);
   await page.click('#save');
   await page.waitForSelector('#toast:has-text("Saved")');

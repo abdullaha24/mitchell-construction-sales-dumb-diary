@@ -1,0 +1,533 @@
+'use strict';
+// Spec 015 (an easier diary) on the server: every save's save_id and a save found there never run
+// again, repeat orders (ADR-0016) and how every count adds them, ✓ Met / No answer, Sundays, notes of
+// 500 letters, the site's history (ADR-0015) and his scoreboard, with their privacy and what they
+// cost, and the light first page (ADR-0014).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { loadSrc, plain } = require('./helpers/load-src');
+const {
+  makeSpreadsheet, makeSpreadsheetApp, makeUtilities, makeLockService, makeCacheService,
+  makePropertiesService, makeHtmlService,
+} = require('./helpers/fakes');
+const { META_TIME_ZONE, metaDataTabs } = require('./fixtures/meta-data');
+
+const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
+const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
+const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
+  'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
+const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
+  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
+const RIA = 'a'.repeat(64);
+const AUR = 'e'.repeat(64);
+const ADMIN = 'c'.repeat(64);
+const OLD_RIA = 'f'.repeat(64);
+const NO_LINK = "This link doesn't work. Ask the admin for a new one.";
+const DAY = 24 * 60 * 60 * 1000;
+const WON = 'Won (Order)';
+const RQ = 'Rate Quoted';
+const LEAD = 'Visited / Lead';
+const LOST = 'Lost / Dead';
+
+/** A moment in Pakistan time (UTC+5). */
+const pk = (y, m, d, h = 12, min = 0) => new Date(Date.UTC(y, m - 1, d, h - 5, min));
+/** yyyy-MM-dd in Pakistan, `offset` days from now. */
+const karachiDay = (offset = 0, from = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' })
+  .format(new Date(from + offset * DAY));
+/** Midnight Pakistan time of a yyyy-MM-dd day. */
+const dayStart = (key) => { const [y, m, d] = key.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d) - 5 * 3600000); };
+const weekday = (key) => new Date(`${key}T00:00:00Z`).getUTCDay();
+const LONG_AGO = pk(2026, 8, 10);
+
+const site = (id, rep, name, extra = {}) => SITES.map((h) => ({
+  site_id: id, rep, region: 'North', site_name: name, buyer_type: 'Dealer', area: 'DHA', contact_name: 'Asif',
+  contact_phone: '923001234567', products: 'Tile Adhesives', stage: LEAD, next_followup: dayStart(karachiDay(0)),
+  last_note: 'first note', created_at: LONG_AGO, updated_at: LONG_AGO, worked_at: LONG_AGO, note_at: LONG_AGO, ...extra,
+})[h] ?? '');
+let activityId = 0;
+const act = (when, rep, siteId, action, extra = {}) => ACTIVITY.map((h) => ({
+  activity_id: `A${String(++activityId).padStart(7, '0')}`, timestamp: when, rep, site_id: siteId, action, ...extra,
+})[h] ?? '');
+
+function world({ sites, activity = [] } = {}) {
+  activityId = Math.max(activityId, activity.length);
+  const lists = [['list', 'value', 'region', 'added_by', 'active', 'sort']];
+  ['Tile Adhesives'].forEach((v, i) => lists.push(['product_category', v, '', 'owner', true, (i + 1) * 10]));
+  ['Dealer'].forEach((v, i) => lists.push(['buyer_type', v, '', 'owner', true, (i + 1) * 10]));
+  ['Price Too High', 'Other'].forEach((v, i) => lists.push(['lost_reason', v, '', 'owner', true, (i + 1) * 10]));
+  const diary = makeSpreadsheet({
+    Sites: [SITES, ...(sites || [
+      site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '' }),
+      site('S000002', 'RIA', 'F-11 Tower'),
+      site('S000003', 'AUR', 'Gulberg Mall'),
+    ])],
+    Activity: [ACTIVITY, ...activity],
+    Lists: lists,
+    Links: [['role', 'rep', 'token', 'active', 'issued_at'], ['rep', 'RIA', OLD_RIA, false, LONG_AGO], ['rep', 'RIA', RIA, true, LONG_AGO],
+      ['rep', 'AUR', AUR, true, LONG_AGO], ['owner', '', ADMIN, true, LONG_AGO]],
+  }, { name: 'Sales Diary' });
+  const metaData = makeSpreadsheet(metaDataTabs(), { readOnly: true, timeZone: META_TIME_ZONE, name: 'Meta-Data' });
+  const app = makeSpreadsheetApp({ byId: { [SALES_DIARY_ID]: diary, [META_DATA_ID]: metaData } });
+  const cache = makeCacheService();
+  const opened = [];
+  const src = loadSrc({
+    PropertiesService: makePropertiesService(),
+    SpreadsheetApp: { ...app, openById(id) { opened.push(id === SALES_DIARY_ID ? 'diary' : 'meta'); return app.openById(id); } },
+    Utilities: makeUtilities(), LockService: makeLockService(), CacheService: cache, HtmlService: makeHtmlService(),
+  });
+  const tab = (name) => diary.getSheetByName(name);
+  const rows = (name, headers) => tab(name).getDataRange().getValues().slice(1).map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i]])));
+  /** What the next call costs: sheet opens, whole-tab reads, and Activity rows read. */
+  function cost(call) {
+    opened.length = 0;
+    const names = ['Links', 'Sites', 'Activity', 'Lists'];
+    const before = Object.fromEntries(names.map((t) => [t, tab(t)._reads]));
+    const rowsBefore = tab('Activity')._rowsRead;
+    const result = call();
+    return {
+      result, opens: opened.slice(), activityRows: tab('Activity')._rowsRead - rowsBefore,
+      reads: Object.fromEntries(names.map((t) => [t, tab(t)._reads - before[t]]).filter(([, n]) => n > 0)),
+    };
+  }
+  return {
+    s: src.sandbox, diary, cache, cost,
+    sites: () => rows('Sites', SITES), activity: () => rows('Activity', ACTIVITY),
+    siteRow: (id) => rows('Sites', SITES).find((r) => r.site_id === id),
+    forget: () => cache._store.clear(), // the 6-hour memory gone
+  };
+}
+const thrown = (fn) => { try { fn(); } catch (e) { return e.message; } return 'nothing thrown'; };
+const order = (value, terms = 'Cash', note = '', saveId) => ({ order: { value, terms }, note, ...(saveId ? { saveId } : {}) });
+
+// ------------------------------------------------------------------ save_id (ADR-0014)
+
+test('every row a save writes carries its save_id: created, update + contact, details + contact, snooze, order', () => {
+  const w = world();
+  assert.equal(w.s.repAddSite(RIA, { name: 'New One', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'saveAdd0001' }).ok, true);
+  assert.equal(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: '3days', note: 'x', contact: { name: 'Bilal', phone: '0300 7654321' },
+    saveId: 'saveUpd0001' }).ok, true);
+  assert.equal(w.s.repEditSite(RIA, 'S000002', { name: 'F-11 B', buyerType: 'Dealer', contactName: 'Kamran', phone: '0300 1112222',
+    newPerson: true, saveId: 'saveEdit001' }).ok, true);
+  assert.equal(w.s.repSnoozeSite(RIA, 'S000002', { followUp: '1week', saveId: 'saveSnz0001' }).ok, true);
+  assert.equal(w.s.repUpdateSite(RIA, 'S000001', order('15000', 'Cash', '', 'saveOrd0001')).ok, true);
+  assert.deepEqual(w.activity().map((a) => [a.action, a.save_id]), [['created', 'saveAdd0001'], ['update', 'saveUpd0001'],
+    ['contact', 'saveUpd0001'], ['details', 'saveEdit001'], ['contact', 'saveEdit001'], ['snooze', 'saveSnz0001'], ['order', 'saveOrd0001']]);
+});
+
+test('a landed save sent again after the 6-hour memory is gone is never run again (found by its save_id)', () => {
+  const w = world();
+  const add = { name: 'Once', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'lateAdd0001' };
+  const first = plain(w.s.repAddSite(RIA, add));
+  const upd = { stage: LEAD, followUp: '3days', note: 'once', saveId: 'lateUpd0001' };
+  w.s.repUpdateSite(RIA, 'S000002', upd);
+  w.s.repSnoozeSite(RIA, 'S000002', { followUp: '1week', saveId: 'lateSnz0001' });
+  w.s.repUpdateSite(RIA, 'S000001', order('20000', 'Credit', '', 'lateOrd0001'));
+  const rows = w.activity().length;
+  const sites = w.sites().length;
+  w.forget();
+  const again = plain(w.s.repAddSite(RIA, add));
+  assert.equal(again.ok, true);
+  assert.equal(again.site.id, first.site.id, 'the site it made then');
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', upd)).ok, true);
+  assert.equal(plain(w.s.repSnoozeSite(RIA, 'S000002', { followUp: '1week', saveId: 'lateSnz0001' })).ok, true);
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', order('99999', 'Cash', 'changed', 'lateOrd0001'))).ok, true);
+  assert.equal(w.activity().length, rows, 'nothing written twice');
+  assert.equal(w.sites().length, sites, 'no second site');
+  assert.equal(w.siteRow('S000001').orders_rs, 20000, 'the order counted once, as it was');
+  // Another salesman's save with the same ID is not his.
+  w.forget();
+  assert.equal(plain(w.s.repUpdateSite(AUR, 'S000003', { stage: LEAD, followUp: '3days', note: 'his own', saveId: 'lateUpd0001' })).ok, true);
+  assert.equal(w.activity().length, rows + 1);
+});
+
+test('repSaveStatus: the 6-hour memory first; with `since`, Activity from then (14 days at most), never anyone else\'s', () => {
+  const w = world();
+  w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: '3days', note: 'a', saveId: 'statusA0001' });
+  w.s.repUpdateSite(AUR, 'S000003', { stage: LEAD, followUp: '3days', note: 'b', saveId: 'statusB0001' });
+  assert.deepEqual(plain(w.s.repSaveStatus(RIA, ['statusA0001', 'statusB0001'])).landed, ['statusA0001']);
+  w.forget();
+  assert.deepEqual(plain(w.s.repSaveStatus(RIA, ['statusA0001'])), { ok: true, landed: [] }, 'no since: the memory only');
+  const since = Date.now() - 60000;
+  const r = plain(w.s.repSaveStatus(RIA, ['statusA0001', 'statusB0001', 'neverSent01'], since));
+  assert.deepEqual(r.landed, ['statusA0001'], "AUR's save is not his");
+  assert.equal(r.from, since);
+  const old = plain(w.s.repSaveStatus(RIA, ['neverSent01'], Date.now() - 40 * DAY));
+  assert.ok(Math.abs(old.from - (Date.now() - 14 * DAY)) < 5000, 'searched from the 14-day limit, and says so');
+  assert.deepEqual(plain(w.s.repSaveStatus(RIA, ['neverSent01'], Date.now() + DAY)), { ok: true, landed: [] }, 'a time to come: no search');
+  assert.equal(thrown(() => w.s.repSaveStatus('junk', ['statusA0001'], since)), NO_LINK);
+  w.forget();
+  w.s.adminPageUpdateSite(ADMIN, 'S000002', { stage: LEAD, followUp: '1week', note: 'from admin', saveId: 'statusC0001' });
+  w.forget();
+  assert.deepEqual(plain(w.s.adminPageSaveStatus(ADMIN, ['statusC0001', 'statusA0001'], since)).landed, ['statusC0001'], "only the admin's own");
+});
+
+test('speed: repSaveStatus reads Activity only with since and only for IDs the memory lacks, from the bottom', () => {
+  const w = world();
+  w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: '3days', note: 'a', saveId: 'speedA00001' });
+  const inMemory = w.cost(() => w.s.repSaveStatus(RIA, ['speedA00001'], Date.now() - DAY));
+  assert.equal(inMemory.activityRows, 0, 'all in the memory: Activity not read');
+  const missing = w.cost(() => w.s.repSaveStatus(RIA, ['speedB00001'], Date.now() - DAY));
+  assert.equal(missing.reads.Activity, undefined, 'never the whole tab');
+  assert.ok(missing.activityRows > 0);
+});
+
+// ------------------------------------------------------------------ Repeat orders (ADR-0016)
+
+test('+ New order: an order row; the totals on the site; its note the last note; work; stage and Rs. unchanged', () => {
+  const w = world({ sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '',
+    no_answer_at: pk(2026, 11, 1) })] });
+  const r = plain(w.s.repUpdateSite(RIA, 'S000001', order('15,000', 'Credit', 'second  order', 'order00001')));
+  assert.equal(r.ok, true, r.message);
+  const row = w.siteRow('S000001');
+  assert.deepEqual([row.stage, row.value_rs, row.payment_terms, row.orders, row.orders_rs, row.last_note, row.no_answer_at],
+    [WON, 100000, 'Cash', 1, 15000, 'second order', '']);
+  assert.ok(row.worked_at > LONG_AGO && row.note_at > LONG_AGO, 'work, with its note');
+  const a = w.activity()[0];
+  assert.deepEqual([a.action, a.value_rs, a.payment_terms, a.note, a.from_stage, a.to_stage, a.next_followup],
+    ['order', 15000, 'Credit', 'second order', '', '', '']);
+  assert.deepEqual([r.site.orders, r.site.ordersRs, r.site.value, r.site.tried], [1, 15000, 100000, undefined]);
+  w.s.repUpdateSite(RIA, 'S000001', order('35000', 'Cash', '', 'order00002'));
+  assert.deepEqual([w.siteRow('S000001').orders, w.siteRow('S000001').orders_rs, w.siteRow('S000001').last_note], [2, 50000, 'second order'],
+    'two orders, Rs. 50,000 (the card says "3 orders · Rs. 150,000")');
+});
+
+test('+ New order: only on a Won site; Rs. and Cash / Credit needed; never from the admin link; never twice for one save', () => {
+  const w = world();
+  for (const [input, message] of [
+    [order('15000', 'Cash'), null],
+    [order('', 'Cash'), 'Type the Rs. of this order.'],
+    [order('15000', ''), 'Tap Cash or Credit.'],
+    [order('15000', 'Cash', 'x'.repeat(501)), 'The note is too long (500 letters at most).'],
+  ]) {
+    const r = plain(w.s.repUpdateSite(RIA, 'S000002', input));
+    assert.deepEqual(r, { ok: false, message: 'This site is not at Won (Order) now. Open it to check.' }, 'F-11 Tower is not won');
+    if (message) assert.deepEqual(plain(w.s.repUpdateSite(RIA, 'S000001', input)), { ok: false, message });
+  }
+  assert.equal(thrown(() => w.s.repUpdateSite(RIA, 'S000003', order('15000', 'Cash'))), "That site isn't in your list.");
+  assert.deepEqual(plain(w.s.adminPageUpdateSite(ADMIN, 'S000001', order('15000', 'Cash'))),
+    { ok: false, message: "A new order is added from the salesman's own page." });
+  const first = plain(w.s.repUpdateSite(RIA, 'S000001', order('15000', 'Cash', '', 'orderOnce01')));
+  const again = plain(w.s.repUpdateSite(RIA, 'S000001', order('99000', 'Credit', 'changed', 'orderOnce01')));
+  assert.deepEqual(again, first, 'sent again with changes: never run again (report)');
+  assert.equal(w.activity().filter((a) => a.action === 'order').length, 1);
+});
+
+// ------------------------------------------------------------------ ✓ Met, No answer, Sundays, notes
+
+test('✓ Met: an Update with the note "Met" and the exact date sent; a day already past is refused', () => {
+  const w = world();
+  const date = karachiDay(3);
+  const r = plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: date, note: 'Met', saveId: 'met0000001',
+    seen: { stage: LEAD, value: null, terms: '', lostReason: '', followUp: karachiDay(0) }, touched: ['followUp'] }));
+  assert.equal(r.ok, true, r.message);
+  const row = w.siteRow('S000002');
+  assert.equal(row.next_followup.getTime(), dayStart(date).getTime());
+  assert.equal(row.last_note, 'Met');
+  assert.ok(row.worked_at > LONG_AGO, 'work');
+  assert.deepEqual([w.activity()[0].action, w.activity()[0].note], ['update', 'Met']);
+  assert.deepEqual(plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: karachiDay(-1), note: 'Met' })),
+    { ok: false, message: 'Pick a follow-up date from today to a year ahead.' }, 'sent again too late: refused');
+});
+
+test('No answer: work, worked_at and no_answer_at; the last note stays; cleared by his next work save, not by a snooze or the admin', () => {
+  const w = world();
+  const r = plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: karachiDay(1), note: 'No answer', noAnswer: true,
+    saveId: 'noAns00001' }));
+  assert.equal(r.ok, true, r.message);
+  let row = w.siteRow('S000002');
+  assert.deepEqual([row.last_note, row.note_at.getTime()], ['first note', LONG_AGO.getTime()], 'the real last note stays (S15-20)');
+  assert.ok(row.worked_at > LONG_AGO && row.no_answer_at > LONG_AGO);
+  assert.equal(r.site.tried, karachiDay(0));
+  assert.deepEqual([w.activity()[0].action, w.activity()[0].note], ['update', 'No answer']);
+  w.s.repSnoozeSite(RIA, 'S000002', { followUp: '1week' });
+  w.s.adminPageUpdateSite(ADMIN, 'S000002', { stage: LEAD, followUp: '1week', note: 'admin note' });
+  assert.notEqual(w.siteRow('S000002').no_answer_at, '', 'a snooze or the admin: still "Tried …"');
+  const next = plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: '3days', note: 'spoke to him' }));
+  row = w.siteRow('S000002');
+  assert.deepEqual([row.no_answer_at, row.last_note, next.site.tried], ['', 'spoke to him', undefined]);
+  // From the admin's link it is an ordinary note.
+  w.s.adminPageUpdateSite(ADMIN, 'S000002', { stage: LEAD, followUp: '3days', note: 'No answer', noAnswer: true });
+  assert.deepEqual([w.siteRow('S000002').last_note, w.siteRow('S000002').no_answer_at], ['Admin: No answer', '']);
+});
+
+test('Sundays (S15-19): Tomorrow, 3 days, 1 week and Snooze move to Monday; a picked Sunday is allowed', () => {
+  const w = world();
+  const s = w.s;
+  // 2026-12-05 is a Saturday, 2026-12-03 a Thursday, 2026-11-29 a Sunday.
+  assert.equal(s.followUpKey_('tomorrow', '2026-12-05'), '2026-12-07');
+  assert.equal(s.followUpKey_('3days', '2026-12-03'), '2026-12-07');
+  assert.equal(s.followUpKey_('1week', '2026-11-29'), '2026-12-07');
+  assert.equal(s.followUpKey_('tomorrow', '2026-12-03'), '2026-12-04', 'other days as they were');
+  assert.equal(s.followUpKey_('2026-12-06', '2026-12-03'), '2026-12-06', 'Pick date: a Sunday if he chose it');
+  const cur = { stage: LEAD, followUp: '' };
+  assert.equal(plain(s.checkSnooze_({ followUp: '3days' }, cur, '2026-12-03')).followUp, '2026-12-07');
+  assert.equal(plain(s.checkSnooze_({ followUp: '1week' }, cur, '2026-12-05')).followUp, '2026-12-12');
+});
+
+test('notes: 500 letters kept whole; 501 refused; a line break is a space', () => {
+  const w = world();
+  const long = 'n'.repeat(250) + '\n' + 'm'.repeat(249);
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: '3days', note: long })).ok, true);
+  assert.equal(w.siteRow('S000002').last_note, `${'n'.repeat(250)} ${'m'.repeat(249)}`);
+  assert.equal(w.siteRow('S000002').last_note.length, 500);
+  assert.equal(plain(w.s.repAddSite(RIA, { name: 'Long', buyerType: 'Dealer', followUp: 'tomorrow', note: 'x'.repeat(500) })).ok, true);
+  assert.deepEqual(plain(w.s.repAddSite(RIA, { name: 'Longer', buyerType: 'Dealer', followUp: 'tomorrow', note: 'x'.repeat(501) })),
+    { ok: false, message: 'The note is too long (500 letters at most).' });
+});
+
+// ------------------------------------------------------------------ Site history (ADR-0015)
+
+function historyWorld(count = 14) {
+  activityId = 0;
+  const base = Date.now() - 20 * DAY;
+  const at = (i) => new Date(base + i * 3600000);
+  const activity = [
+    act(at(0), 'AUR', 'S000002', 'created', { to_stage: LEAD, note: 'met him first' }),
+    act(at(1), 'AUR', 'S000002', 'stage_change', { from_stage: LEAD, to_stage: RQ, value_rs: 42000, payment_terms: 'Credit', note: 'rate zyada hai' }),
+    act(at(2), 'admin', 'S000002', 'update', { note: 'Admin: call the consultant', next_followup: dayStart(karachiDay(2)) }),
+    act(at(3), 'RIA', 'S000002', 'snooze', { next_followup: dayStart('2026-12-01') }),
+    act(at(4), 'RIA', 'S000002', 'details', { note: 'Phone 923001234567 → 923211234567' }),
+    act(at(5), 'RIA', 'S000002', 'contact', { note: 'New contact: Bilal · 923001110001 (was Asif · 923001234567)' }),
+    act(at(6), 'RIA', 'S000001', 'order', { value_rs: 15000, payment_terms: 'Cash', note: 'repeat' }),
+    act(at(7), 'RIA', 'S000003', 'update', { note: 'not his' }),
+    act('', 'RIA', 'S000002', 'update', { note: 'no date: skipped' }),
+  ];
+  for (let i = 0; i < count - 6; i++) activity.push(act(at(8 + i), 'RIA', 'S000002', 'update', { note: `visit ${i + 1}` }));
+  return world({
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash' }),
+      site('S000002', 'RIA', 'Handed Over', { created_at: at(0) }), site('S000003', 'AUR', 'Gulberg Mall')],
+    activity,
+  });
+}
+
+test('repSiteHistory: his site\'s 10 newest lines, newest first; More pages back; who did it; the formats', () => {
+  const w = historyWorld();
+  const page1 = plain(w.s.repSiteHistory(RIA, 'S000002'));
+  assert.equal(page1.ok, true);
+  assert.equal(page1.rows.length, 10);
+  assert.equal(page1.more, true);
+  assert.match(page1.rows[0].t, /^\w{3} \d+ \w{3} · visit 8$/);
+  const page2 = plain(w.s.repSiteHistory(RIA, 'S000002', page1.rows[9].id));
+  assert.equal(page2.more, false);
+  const all = page1.rows.concat(page2.rows).map((r) => r.t.replace(/^\w{3} \d+ \w{3} · /, ''));
+  assert.deepEqual(all.slice(-6), [
+    'New contact: Bilal · 0300 1110001 (was Asif · 0300 1234567)',
+    'Details: Phone 0300 1234567 → 0321 1234567',
+    'Snoozed to Tue 1 Dec',
+    'call the consultant · by Admin',
+    'Rate Quoted Rs. 42,000 Credit · rate zyada hai · by AUR',
+    'New site · met him first · by AUR',
+  ], 'contact changes as their note; the admin\'s without "Admin: "; an earlier salesman\'s with his code');
+  assert.equal(all.length, 14, 'every row of the site (one with no date skipped), no other site\'s');
+  const ids = page1.rows.concat(page2.rows).map((r) => r.id);
+  assert.deepEqual(ids, ids.slice().sort().reverse(), 'newest first');
+  assert.deepEqual(plain(w.s.repSiteHistory(RIA, 'S000001')).rows.map((r) => r.t.replace(/^\w{3} \d+ \w{3} · /, '')), ['Order Rs. 15,000 Cash · repeat']);
+});
+
+test('repSiteHistory privacy (ADR-0015): nothing for a site that is not his now; junk and cancelled codes refused', () => {
+  const w = historyWorld();
+  assert.deepEqual(plain(w.s.repSiteHistory(RIA, 'S000003')), { ok: true, rows: [], more: false }, "AUR's site: nothing");
+  assert.deepEqual(plain(w.s.repSiteHistory(AUR, 'S000002')), { ok: true, rows: [], more: false },
+    'AUR made its first rows, but it is RIA\'s now: nothing');
+  for (const bad of ['S000999', 'junk', null, 42]) assert.deepEqual(plain(w.s.repSiteHistory(RIA, bad)).rows, []);
+  for (const code of ['junk', OLD_RIA, ADMIN]) assert.equal(thrown(() => w.s.repSiteHistory(code, 'S000002')), NO_LINK);
+});
+
+test('speed: repSiteHistory reads Links and Sites once, Activity from the bottom in blocks, never whole; writes nothing', () => {
+  activityId = 0;
+  const old = Date.now() - 400 * DAY;
+  const activity = Array.from({ length: 1500 }, (_, i) => act(new Date(old + i * 60000), 'RIA', 'S000001', 'update', { note: `old ${i}` }));
+  for (let i = 0; i < 3; i++) activity.push(act(new Date(Date.now() - (3 - i) * 3600000), 'RIA', 'S000002', 'update', { note: `new ${i}` }));
+  const w = world({ sites: [site('S000001', 'RIA', 'Old Site'), site('S000002', 'RIA', 'New Site', { created_at: new Date(Date.now() - 5 * 3600000) })],
+    activity });
+  const writes = w.diary._writes().length;
+  w.s.repLoad(RIA); // the first call of the day reads the salesmen
+  const c = w.cost(() => plain(w.s.repSiteHistory(RIA, 'S000002')));
+  assert.deepEqual(c.result.rows.length, 3);
+  assert.deepEqual(c.opens, ['diary']);
+  assert.deepEqual(c.reads, { Links: 1, Sites: 1 }, 'Activity is never read whole');
+  assert.ok(c.activityRows <= 501, `one block from the bottom: ${c.activityRows} rows`);
+  assert.equal(w.diary._writes().length, writes);
+});
+
+// ------------------------------------------------------------------ His scoreboard (S15-16, S15-21)
+
+test('repScoreboard: his This month Won Rs. exactly as his Summary shows it (repeat orders in), his target, only his', () => {
+  activityId = 0;
+  const now = new Date();
+  const month = karachiDay(0).slice(0, 7);
+  const first = dayStart(`${month}-01`).getTime() + 3600000;
+  const w = world({
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '' }),
+      site('S000002', 'RIA', 'Won Now', { stage: WON, value_rs: 200000, payment_terms: 'Cash', next_followup: '' }),
+      site('S000003', 'AUR', 'Gulberg Mall', { stage: WON, value_rs: 999000, payment_terms: 'Cash' })],
+    activity: [
+      act(new Date(first), 'RIA', 'S000002', 'stage_change', { from_stage: RQ, to_stage: WON, value_rs: 200000, payment_terms: 'Cash' }),
+      act(new Date(first + 60000), 'RIA', 'S000001', 'order', { value_rs: 15000, payment_terms: 'Cash' }),
+      act(new Date(first + 120000), 'AUR', 'S000003', 'stage_change', { from_stage: RQ, to_stage: WON, value_rs: 999000, payment_terms: 'Cash' }),
+    ],
+  });
+  const sb = plain(w.s.repScoreboard(RIA));
+  const summary = plain(w.s.repSummary(RIA, 'this-month'));
+  assert.equal(sb.won, 215000);
+  assert.equal(summary.tiles.find((t) => t.l === 'Won').rs, 'Rs. 215,000', 'the same as his Summary\'s This month');
+  assert.equal(sb.month, month);
+  assert.equal(sb.target, plain(w.s.repLoad(RIA)).target.amount);
+  assert.ok(!JSON.stringify(sb).includes('999'), 'nothing of AUR\'s');
+  assert.deepEqual(Object.keys(sb).sort(), ['month', 'ok', 'plus', 'streak', 'target', 'today', 'won']);
+  for (const code of ['junk', OLD_RIA, ADMIN]) assert.equal(thrown(() => w.s.repScoreboard(code)), NO_LINK);
+  assert.ok(now);
+});
+
+/** His streak on a day `today` (yyyy-MM-dd, noon), with work on the given days: { RIA: [...], AUR: [...] }. */
+function streakOn(today, days, { action = 'update' } = {}) {
+  activityId = 0;
+  const activity = [];
+  for (const [rep, list] of Object.entries(days)) {
+    for (const d of list) activity.push(act(new Date(dayStart(d).getTime() + 10 * 3600000), rep, rep === 'RIA' ? 'S000002' : 'S000003', action));
+  }
+  activity.sort((a, b) => a[1] - b[1]);
+  const w = world({ activity });
+  const now = new Date(dayStart(today).getTime() + 12 * 3600000);
+  return plain(w.s.scoreboardFor_(w.diary, { rep: 'RIA', region: 'North', target: null }, now));
+}
+const daysBefore = (key, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(`${key}T00:00:00Z`) - (i + 1) * DAY).toISOString().slice(0, 10));
+
+test('streak: working days in a row with real work; Sundays and team-idle days skipped; today once worked; 30+', () => {
+  // Wednesday 2 December 2026. Mon 30 Nov, Sat 28 Nov, Fri 27 Nov he worked; Sun 29 Nov nobody (a Sunday).
+  assert.equal(streakOn('2026-12-02', { RIA: ['2026-11-30', '2026-11-28', '2026-11-27'], AUR: ['2026-12-01'] }).streak, 0,
+    'Tue 1 Dec AUR worked, he didn\'t: broken (today not worked yet: from yesterday)');
+  const s = streakOn('2026-12-02', { RIA: ['2026-12-01', '2026-11-30', '2026-11-28', '2026-11-27'], AUR: ['2026-11-26'] });
+  assert.deepEqual([s.streak, s.today], [4, false], 'Sunday skipped; stops at Thu 26 Nov (AUR worked, he did not)');
+  assert.equal(streakOn('2026-12-02', { RIA: ['2026-12-02', '2026-12-01'], AUR: ['2026-11-30'] }).streak, 2, 'today counts once worked');
+  assert.equal(streakOn('2026-12-02', { RIA: ['2026-12-01', '2026-11-28'], AUR: [] }).streak, 2,
+    'Mon 30 Nov nobody worked (a holiday): skipped, never breaking it');
+  assert.equal(streakOn('2026-12-02', { RIA: ['2026-12-01'], AUR: [] }, { action: 'snooze' }).streak, 0, 'a snooze is not work');
+  const many = streakOn('2026-12-31', { RIA: daysBefore('2026-12-31', 40).filter((d) => weekday(d) !== 0) });
+  assert.deepEqual([many.streak, many.plus], [30, true], '30+');
+  assert.equal(streakOn('2026-12-02', { RIA: ['2026-12-01'], AUR: [] }, { action: 'order' }).streak, 1, 'a repeat order is work');
+});
+
+test('speed: repScoreboard opens Sales Diary once, reads Sites once, Activity never whole; writes nothing', () => {
+  const w = world();
+  const writes = w.diary._writes().length;
+  w.s.repLoad(RIA);
+  const c = w.cost(() => plain(w.s.repScoreboard(RIA)));
+  assert.equal(c.result.ok, true);
+  assert.deepEqual(c.opens, ['diary']);
+  assert.deepEqual(c.reads, { Links: 1, Sites: 1 });
+  assert.equal(w.diary._writes().length, writes);
+});
+
+// ------------------------------------------------------------------ Counting repeat orders
+
+/** A month with a won site, a repeat order on a site won long ago, and a quote revised inside the period. */
+function countWorld() {
+  activityId = 0;
+  return world({
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '' }),
+      site('S000002', 'RIA', 'Won Now', { stage: WON, value_rs: 300000, payment_terms: 'Credit', next_followup: '' }),
+      site('S000004', 'RIA', 'Quoted', { stage: RQ, value_rs: 450000, payment_terms: 'Cash' }),
+      site('S000003', 'AUR', 'Gulberg Mall')],
+    activity: [
+      act(pk(2026, 11, 2, 9), 'RIA', 'S000002', 'stage_change', { from_stage: RQ, to_stage: WON, value_rs: 300000, payment_terms: 'Credit' }),
+      act(pk(2026, 11, 2, 10), 'RIA', 'S000004', 'stage_change', { from_stage: LEAD, to_stage: RQ, value_rs: 400000, payment_terms: 'Cash' }),
+      act(pk(2026, 11, 3, 9), 'RIA', 'S000004', 'update', { value_rs: 450000, payment_terms: 'Cash', note: 'revised' }),
+      act(pk(2026, 11, 3, 11), 'RIA', 'S000001', 'order', { value_rs: 15000, payment_terms: 'Cash', note: 'repeat' }),
+      act(pk(2026, 11, 3, 12), 'RIA', 'S000004', 'order', { value_rs: 7000, payment_terms: 'Cash' }),
+    ],
+  });
+}
+const NOW = pk(2026, 11, 4, 12);
+
+test('summaries: a repeat order is won Rs. on its own day (running and finished); never a site\'s won or quoted Rs.', () => {
+  const w = countWorld();
+  const week = plain(w.s.repSummaryFor_(w.diary, 'RIA', 'this-week', NOW));
+  const won = week.tiles.find((t) => t.l === 'Won');
+  assert.deepEqual([won.n, won.rs], ['1', 'Rs. 322,000'], 'one site won; its Rs. plus two repeat orders');
+  assert.deepEqual(won.ids, ['S000002']);
+  assert.deepEqual(plain(won.o).map((o) => o.id), ['S000001', 'S000004'], 'each repeat order its own line, biggest first');
+  assert.match(won.o[0].p, /^Repeat order Rs\. 15,000 · Cash · Tue 3 Nov$/);
+  const quotes = week.tiles.find((t) => t.l === 'Quotes');
+  assert.deepEqual([quotes.n, quotes.rs], ['1', 'Rs. 450,000'], 'the last price inside the period; the order row never counts as a quote price');
+  const table = week.tables.find((t) => t.h === 'Won');
+  assert.equal(table.n, '1 + 2 repeat orders');
+  assert.deepEqual(table.rows.map((r) => `${r.c[0]} ${r.s || ''} ${r.c[1]}`), ['Won Now · Credit Rs. 300,000', 'Askari Homes · repeat order Rs. 15,000',
+    'Quoted · repeat order Rs. 7,000']);
+  assert.ok(week.text.includes('- Askari Homes · repeat order Rs. 15,000'));
+  assert.ok(week.text.includes('Won Rs. includes 2 repeat orders'));
+  const worked = week.tiles.find((t) => t.l === 'Sites worked');
+  assert.equal(worked.n, '3', 'an order is work');
+  // Finished: Last month (November) seen from December, as the period ended.
+  const last = plain(w.s.repSummaryFor_(w.diary, 'RIA', 'last-month', pk(2026, 12, 2, 12)));
+  assert.equal(last.tiles.find((t) => t.l === 'Won').rs, 'Rs. 322,000');
+  assert.equal(last.tiles.find((t) => t.l === 'Quotes').rs, 'Rs. 450,000');
+});
+
+test('summaries: Won 0 shows its Rs. when there are only repeat orders; the team table and % add them', () => {
+  activityId = 0;
+  const w = world({
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '' })],
+    activity: [act(pk(2026, 11, 3, 11), 'RIA', 'S000001', 'order', { value_rs: 15000, payment_terms: 'Cash' })],
+  });
+  const month = plain(w.s.repSummaryFor_(w.diary, 'RIA', 'this-month', NOW));
+  const won = month.tiles.find((t) => t.l === 'Won');
+  assert.deepEqual([won.n, won.rs, won.ids.length, won.o.length], ['0', 'Rs. 15,000', 0, 1]);
+  assert.ok(month.text.includes('Won 0 · Rs. 15,000 (repeat orders)'));
+  assert.ok(/Won\s+0\s+15,000/.test(month.text), 'the monospace line shows the Rs.');
+  assert.equal(month.target.won, 'Won Rs. 15,000', 'the target bar counts it');
+  const team = plain(w.s.teamSummaryFor_(w.diary, 'this-month', NOW));
+  const row = team.tables[0].rows.find((r) => r.rep === 'RIA');
+  assert.equal(row.c[3], '0.02M', 'Won in the team table');
+  assert.ok(team.cards.some((c) => c.id === 'S000001'), 'the admin\'s reply brings the card of a listed site');
+});
+
+test('the daily message: repeat orders under Won by whoever saved them, "(repeat)"; the total shows the Rs.', () => {
+  activityId = 0;
+  const w = world({
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '' }),
+      site('S000002', 'RIA', 'Won Now', { stage: WON, value_rs: 300000, payment_terms: 'Credit', next_followup: '' })],
+    activity: [act(pk(2026, 11, 3, 9), 'RIA', 'S000001', 'order', { value_rs: 15000, payment_terms: 'Cash' })],
+  });
+  let north = plain(w.s.dailyFor_(w.diary, '2026-11-03', NOW)).regions[0].text;
+  assert.ok(north.includes('\n1 activity · Won 0 Rs. 15,000 (repeat orders)\n'), north);
+  assert.ok(north.includes('*RIA* · 1 activity\nWon: Askari Homes Rs. 15,000 (repeat)'), north);
+  assert.ok(!north.includes('Followed up'), 'named under Won, not also Followed up');
+  activityId = 0;
+  const w2 = world({
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '' }),
+      site('S000002', 'RIA', 'Won Now', { stage: WON, value_rs: 300000, payment_terms: 'Credit', next_followup: '' })],
+    activity: [act(pk(2026, 11, 3, 9), 'RIA', 'S000002', 'stage_change', { from_stage: RQ, to_stage: WON, value_rs: 300000, payment_terms: 'Credit' }),
+      act(pk(2026, 11, 3, 10), 'RIA', 'S000002', 'order', { value_rs: 400000, payment_terms: 'Cash' }),
+      act(pk(2026, 11, 3, 11), 'RIA', 'S000001', 'order', { value_rs: 15000, payment_terms: 'Cash' })],
+  });
+  north = plain(w2.s.dailyFor_(w2.diary, '2026-11-03', NOW)).regions[0].text;
+  assert.ok(north.includes('Won: Won Now Rs. 400,000 (repeat), Won Now Rs. 300,000, Askari Homes Rs. 15,000 (repeat)'), north);
+  assert.ok(north.includes('Won 1 Rs. 715,000'), 'the won site keeps its own Rs.; repeat orders add on top');
+});
+
+test("the admin's data: this month's repeat orders (site, its salesman now, Rs., day) and their sites' cards; the feed", () => {
+  activityId = 0;
+  const now = new Date();
+  const w = world({
+    sites: [site('S000001', 'AUR', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '' })],
+    activity: [act(new Date(now.getTime() - 3600000), 'RIA', 'S000001', 'order', { value_rs: 15000, payment_terms: 'Cash', note: 'repeat' })],
+  });
+  const data = plain(w.s.adminPageLoad(ADMIN));
+  assert.deepEqual(data.orders, [{ site: 'S000001', rep: 'AUR', value: 15000, day: karachiDay(0, now.getTime() - 3600000) }],
+    'counted for the site\'s salesman now');
+  assert.ok(data.sites.some((c) => c.id === 'S000001'), 'the card of a site won in an earlier month comes with it');
+  if (data.feed.length) assert.deepEqual([data.feed[0].action, data.feed[0].value, data.feed[0].terms], ['order', 15000, 'Cash']);
+});
+
+// ------------------------------------------------------------------ The light first page (ADR-0014)
+
+test('the light page: the code, and a one-way scramble of it (SHA-256, 32 hex); doGet reads only Links', () => {
+  const w = world();
+  assert.equal(w.s.codeHash_(RIA), crypto.createHash('sha256').update(RIA).digest('hex').slice(0, 32));
+  const c = w.cost(() => w.s.doGet({ parameter: { k: RIA } }));
+  assert.deepEqual(c.reads, { Links: 1 });
+  assert.equal(c.activityRows, 0);
+});

@@ -5,6 +5,12 @@
      Words on screen say "Admin", never "owner" (owner P7-7). Spec 012: the Daily message screen. -->
 <style>
   #refresh { flex: none; min-height: 44px; padding: 6px 12px; font-size: 15px; }
+  /* The team table (spec 010), only on his summary: moved here from App.html (spec 015: the salesman's page size). */
+  .sumt .cols td, .sumt .cols th { padding: 7px 6px; }
+  .sumt .reg td { background: #eef5f7; font-weight: 700; }
+  .sumt .tot td { background: #eef6ef; font-weight: 700; }
+  .sumt .grey td { font-size: 12px; color: var(--soft); }
+  .sumt .b .num { font-weight: 700; }
   .target .upd { white-space: nowrap; }
   .a-h { font-size: 18px; font-weight: 700; margin: 4px 0 8px; }
   .a-sub { font-size: 16px; font-weight: 700; margin: 18px 0 6px; }
@@ -54,8 +60,8 @@
   var A = { tab: 'today', drill: null, todayRep: '', lateKind: 'late', lateRep: '', lostReason: '', loadedAt: Date.now(),
     tabScroll: 0 };
   var A_TABS = [['today', 'Today'], ['plan', 'Plan'], ['team', 'Team'], ['late', 'Late & cold'], ['month', 'This month']];
-  var A_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  var A_REFRESH_MS = 10 * 60 * 1000; // coming back after 10 minutes refreshes by itself
+  // coming back after 10 minutes refreshes by itself
+  var A_REFRESH_MS = 10 * 60 * 1000;
 
   function aWon() { var r = rules(); return r.closedStages.filter(function (s) { return s !== r.lostStage; })[0]; }
   function aOpenStages() { var r = rules(); return r.stages.filter(function (s) { return !has(r.closedStages, s); }); }
@@ -69,7 +75,16 @@
   function aRegions() { return Object.keys(data.regionTargets || {}).filter(function (k) { return k !== data.houseRegion; }); }
   function aPct(won, target) { return target ? Math.floor(won * 100 / target) + '%' : ''; }
   function aClock() { return new Date(Date.now() + clockGap + PK_OFFSET_MS).toISOString().slice(11, 16); }
-  function aDayName(key) { var p = key.split('-').map(Number); return A_DAYS[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]; }
+  function aDayName(key) { var p = key.split('-').map(Number); return DAYS[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]; }
+  // Spec 015 (ADR-0016): this month's repeat orders (by the site's salesman now), and their Rs.
+  function aOrders(rep) { return (data.orders || []).filter(function (o) { return !rep || o.rep === rep; }); }
+  function aOrdersRs(rep) { var n = 0; aOrders(rep).forEach(function (o) { n += o.value; }); return n; }
+  // The phone's Back (spec 015) on the admin's own screens: a tapped list, the Daily message.
+  function aBack() {
+    if (screen === 'list' && A.drill) { $('drillBack').click(); return true; }
+    if (screen === 'daily') { showList(true); return true; }
+    return false;
+  }
   function aPlural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
   function adminStart() {
@@ -92,7 +107,8 @@
       nav.appendChild(b);
     });
     $('tabs').parentNode.insertBefore(nav, $('tabs').nextSibling);
-    var step = el('div', '', 'btnrow'); // ‹ Prev / Next › on a salesman's or region's summary (spec 011)
+    // ‹ Prev / Next › on a salesman's or region's summary (spec 011)
+    var step = el('div', '', 'btnrow');
     step.id = 'aNav';
     $('sumView').insertBefore(step, $('sumTabs'));
     document.addEventListener('visibilitychange', function () {
@@ -112,7 +128,8 @@
   var A_SUM = { rep: '', y: 0 };
   function aSumKey(x) { return x.rep || '@' + x.reg; }
   function aSumView() {
-    if (screen === 'daily') return aDailyView(); // Copy on the Daily message
+    // Copy on the Daily message
+    if (screen === 'daily') return aDailyView();
     var r = sum.got[sum.p];
     return r && A_SUM.rep ? r.salesmen.concat(r.regions || []).filter(function (x) { return aSumKey(x) === A_SUM.rep; })[0] : r;
   }
@@ -128,7 +145,7 @@
     });
   }
   function aSumGo(key) { A_SUM.rep = key; renderSum(); scrollTo(0, 0); }
-  function aSumTap(row, key) { tapOn(row, function () { A_SUM.y = scrollY; aSumGo(key); }); }
+  function aSumTap(row, key) { tapOn(row, function () { A_SUM.y = scrollY; fwd(); aSumGo(key); }); }
   function aSumNav() {
     var r = sum.got[sum.p], nav = $('aNav'), key = A_SUM.rep;
     nav.textContent = '';
@@ -145,20 +162,20 @@
   }
   function aSumBack() {
     if (!A_SUM.rep) return false;
+    back1();
     A_SUM.rep = '';
     renderSum();
     scrollTo(0, A_SUM.y);
     return true;
   }
   function adminShowOnly(name) {
-    if (name === 'summary' && !sum.o) A_SUM.rep = ''; // Summary opens on the team (not back from a site)
+    // Summary opens on the team (not back from a site)
+    if (name === 'summary' && !sum.o) A_SUM.rep = '';
     $('adminTabs').hidden = name !== 'list';
     $('refresh').hidden = name !== 'list';
     $('editDetails').hidden = true;
     $('newSite').hidden = true;
     $('tabs').hidden = true;
-    $('dailyView').hidden = name !== 'daily';
-    if (name === 'daily') $('formActions').hidden = true;
     var box = $(name === 'daily' ? 'dailyView' : 'sumView');
     ['sumShare', 'sumHold', 'sumCopy'].forEach(function (id) { box.appendChild($(id)); });
   }
@@ -188,6 +205,7 @@
     scrollTo(0, 0);
   }
   function adminDrill(title, test, plan) {
+    fwd();
     A.tabScroll = scrollY || 0;
     A.drill = { title: title, test: test, plan: plan };
     shownCount = PAGE_SIZE;
@@ -246,7 +264,7 @@
     t.hidden = false;
     t.textContent = '';
     t.appendChild(el('div', 'Updated ' + new Date(data.now + PK_OFFSET_MS).toISOString().slice(11, 16), 'upd'));
-    var won = 0;
+    var won = aOrdersRs('');
     data.sites.forEach(function (s) { if (aWonMonth(s)) won += Number(s.value) || 0; });
     t.appendChild(el('div', aMonthName() + ': Won ' + rs(won) + ' logged, not invoiced'));
     var lateOrCold = 0;
@@ -260,6 +278,7 @@
     });
   }
   function adminRender() {
+    if (!data.sites) return;
     var today = todayKey();
     renderedDay = today;
     aTop(today);
@@ -298,7 +317,7 @@
     back.type = 'button';
     back.id = 'drillBack';
     back.addEventListener('click', function () {
-      A.drill = null; shownCount = PAGE_SIZE; renderList(); scrollTo(0, A.tabScroll);
+      A.drill = null; back1(); shownCount = PAGE_SIZE; renderList(); scrollTo(0, A.tabScroll);
     });
     frag.appendChild(back);
     var p = A.drill.plan && aPlanOf(A.drill.plan[0], A.drill.plan[1]);
@@ -309,8 +328,8 @@
   }
 
   // ---- Today: who worked today (P7-2: any save counts; the admin's never) ----
-  var A_KINDS = [['created', 'new site', 'new sites'], ['update', 'update', 'updates'], ['details', 'details change', 'details changes'],
-    ['snooze', 'snooze', 'snoozes'], ['contact', 'contact change', 'contact changes']];
+  var A_KINDS = [['created', 'new site', 'new sites'], ['update', 'update', 'updates'], ['order', 'order', 'orders'],
+    ['details', 'details change', 'details changes'], ['snooze', 'snooze', 'snoozes'], ['contact', 'contact change', 'contact changes']];
   function aKind(action) { return action === 'stage_change' ? 'update' : action; }
   function aFeedWhat(f) {
     var money = f.value ? ' · ' + rs(f.value) + (f.terms ? ' ' + f.terms : '') : '';
@@ -320,11 +339,12 @@
     if (f.action === 'details') return 'Details changed: ' + f.note;
     if (f.action === 'snooze') return 'Snoozed to ' + shortDay(f.followUp);
     if (f.action === 'contact') return f.note; // "New contact: …" (spec 011)
+    if (f.action === 'order') return 'Order' + money.slice(2); // "Order Rs. 15,000 Cash" (spec 015)
     return 'Update' + money + (f.followUp ? ' · follow up ' + shortDay(f.followUp) : '');
   }
   function aToday(frag, today) {
     var top = frag.appendChild(el('div', '', 'a-top'));
-    top.appendChild(el('div', 'Today, ' + aDayName(data.today) + ' ' + shortDay(data.today), 'a-h'));
+    top.appendChild(el('div', 'Today, ' + shortDay(data.today), 'a-h'));
     var daily = top.appendChild(el('button', 'Daily message', 'plain'));
     daily.type = 'button';
     daily.id = 'dailyOpen';
@@ -398,6 +418,7 @@
   }
   // The button: the day it opens on (known for today's date: at once).
   function aDailyOpen() {
+    fwd();
     showOnly('daily');
     var r = DM.def.at === todayKey() && DM.got[DM.def.day];
     if (r) return aDailyShow(r);
@@ -436,7 +457,7 @@
     }).withFailureHandler(function (e) {
       if (n !== DM.n) return;
       e = readable(e);
-      aDailyFail(!/no signal/.test(e) ? e : day && DM.shown ? "Couldn't get " + aDayName(day) + ' ' + shortDay(day) + ': no signal.'
+      aDailyFail(!/no signal/.test(e) ? e : day && DM.shown ? "Couldn't get " + shortDay(day) + ': no signal.'
         : "Couldn't get the message: no signal. Try again.");
     }).adminPageDaily(k, day);
     aDailyDraw();
@@ -450,8 +471,9 @@
       b.textContent = to ? (i ? '' : '‹ ') + aDayName(to) + ' ' + Number(to.slice(8)) + (i ? ' ›' : '') : '';
       b.onclick = function () { aDailyGo(to); };
     });
-    $('dailyDay').textContent = day ? aDayName(day) + ' ' + shortDay(day) + (r.next ? '' : ' (so far)') : '';
-    if (!DM.reg) DM.reg = (fetchStored('salesdiary.daily') || {}).r; // the pill he used last
+    $('dailyDay').textContent = day ? shortDay(day) + (r.next ? '' : ' (so far)') : '';
+    // the pill he used last
+    if (!DM.reg) DM.reg = (fetchStored('salesdiary.daily') || {}).r;
     if (!has(regions, DM.reg)) DM.reg = regions[0];
     var row = $('dailyRegions');
     row.textContent = '';
@@ -476,7 +498,7 @@
   function aPlanOf(rep, tmr) {
     var day = tmr ? addDays(data.today, 1) : data.today, p = { done: [], due: [], late: [], ids: {} };
     if (!tmr) data.feed.forEach(function (f) {
-      var s = f.by === rep && !p.ids[f.site] && has(['created', 'stage_change', 'update'], f.action) && siteById(f.site);
+      var s = f.by === rep && !p.ids[f.site] && has(['created', 'stage_change', 'update', 'order'], f.action) && siteById(f.site);
       if (s) { p.ids[s.id] = 1; p.done.push(s); }
     });
     data.sites.forEach(function (s) {
@@ -531,7 +553,8 @@
       if (aLostMonth(s)) st.lostN++;
       if (isOpenSite(s)) {
         st.stages[s.stage] = (st.stages[s.stage] || 0) + 1;
-        if (has(rules().valueStages, s.stage)) st.rq += Number(s.value) || 0; // open: Rate Quoted
+        // open: Rate Quoted
+        if (has(rules().valueStages, s.stage)) st.rq += Number(s.value) || 0;
         if (aNoNumber(s)) st.noNumber++;
       }
     });
@@ -539,6 +562,8 @@
     var regions = aRegions();
     var teamTarget = 0, teamHasTarget = false, teamWon = 0;
     regions.forEach(function (r) { if (data.regionTargets[r]) { teamTarget += data.regionTargets[r]; teamHasTarget = true; } });
+    // Spec 015: this month's repeat orders add to won Rs. (the site's salesman now).
+    aOrders('').forEach(function (o) { stats(o.rep).won += o.value; });
     data.salesmen.forEach(function (s) { teamWon += stats(s.rep).won; });
 
     function moneyLine(target, won) {
@@ -654,10 +679,16 @@
   function aMonth(frag, today) {
     var month = aMonthName();
     var won = data.sites.filter(aWonMonth).sort(function (a, b) { return (Number(b.value) || 0) - (Number(a.value) || 0); });
-    var wonRs = 0;
+    var wonRs = aOrdersRs(''), orders = aOrders('');
     won.forEach(function (s) { wonRs += Number(s.value) || 0; });
     frag.appendChild(el('div', month + ': ' + won.length + ' won · ' + rs(wonRs) + ' · logged, not invoiced', 'a-h'));
-    aCards(frag, won, today, 'Nothing won yet this month.');
+    aCards(frag, won, today, orders.length ? 'No new site won yet this month.' : 'Nothing won yet this month.');
+    // Spec 015: repeat orders, each with its Rs. and day.
+    if (orders.length) frag.appendChild(el('div', 'Repeat orders · ' + orders.length + ' · ' + rs(aOrdersRs('')), 'a-sub'));
+    orders.slice().sort(function (a, b) { return b.value - a.value; }).forEach(function (o) {
+      var s = siteById(o.site);
+      if (s) frag.appendChild(cardFor(s, today)).appendChild(el('div', 'Repeat order ' + rs(o.value) + ' · ' + shortDay(o.day), 'value pl'));
+    });
     var lost = data.sites.filter(aLostMonth).sort(function (a, b) { return a.closed < b.closed ? 1 : a.closed > b.closed ? -1 : 0; });
     var lostRs = 0;
     var reasons = {};
@@ -682,7 +713,8 @@
     }
     var shown = lost.filter(function (s) { return !A.lostReason || (s.lostReason || 'Other') === A.lostReason; });
     var keep = shownCount;
-    shownCount = PAGE_SIZE * 4; // the lost list sits under the won list: no second Show more
+    // the lost list sits under the won list: no second Show more
+    shownCount = PAGE_SIZE * 4;
     aCards(frag, shown, today, 'Nothing lost this month.');
     shownCount = keep;
   }

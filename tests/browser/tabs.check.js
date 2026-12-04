@@ -46,7 +46,8 @@ function followCell(offset) {
   const [y, m, d] = dayKey(offset).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d) - 5 * 60 * 60 * 1000);
 }
-const short = (key) => `${Number(key.slice(8))} ${MONTHS[Number(key.slice(5, 7)) - 1]}`;
+// Spec 015: every date on his screens has its weekday ("Sat 5 Dec").
+const short = (key) => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(`${key}T00:00:00Z`).getUTCDay()]} ${Number(key.slice(8))} ${MONTHS[Number(key.slice(5, 7)) - 1]}`;
 
 const TARGETS = { RIA: 1234567, AUR: 7654321, SH: 5555555 };
 const FILLERS = 120;
@@ -121,7 +122,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 async function openPage(browser, world, file, { clockAt } = {}) {
@@ -136,6 +139,9 @@ async function openPage(browser, world, file, { clockAt } = {}) {
   });
   await page.addInitScript(stub);
   await page.goto(`file://${file}`);
+  await page.waitForFunction(() => window.fresh);
+  // (spec 015: the page asked for its data and his scoreboard; what follows asks nothing more)
+  await page.evaluate(() => { window.__calls.length = 0; });
   await page.waitForSelector('#who');
   return { page, context };
 }
@@ -201,15 +207,21 @@ const noSideways = async (page, what) =>
   await noSideways(page, 'Hot Pipeline');
   if (shots) await page.screenshot({ path: path.join(shots, 'tabs-hot.png') });
 
-  // ---- All My Parties: newest first, 50 at a time; search. ----
+  // ---- All My Parties (spec 015): open sites first, the most recently worked on top (ties: newest
+  // added), then Closed (Won and Lost, last worked first); 50 at a time; search. ----
   await page.click('#tab-all');
   const all = await names(page);
   assert.equal(all.length, 50, 'first 50 only');
-  assert.deepEqual(all.slice(0, 8), ['Lost Tower', 'Won Mall', 'No Date Site', 'Askari Heights', 'Gulshan Homes', 'Bahria Plaza', 'F-11 Tower', 'Plot 71, Block 66']);
+  assert.deepEqual(all.slice(0, 8), ['No Date Site', 'Askari Heights', 'Gulshan Homes', 'Bahria Plaza', 'F-11 Tower', 'Filler 1', 'Filler 2', 'Filler 3']);
+  assert.equal(await page.locator('.closed-h').count(), 0, 'the Closed heading only where the closed sites start');
   await page.click('#showMore');
   assert.equal((await names(page)).length, 100);
   await page.click('#showMore');
   assert.equal((await names(page)).length, 8 + FILLERS);
+  assert.deepEqual((await names(page)).slice(-3), ['Lost Tower', 'Won Mall', 'Plot 71, Block 66']);
+  assert.equal(await page.textContent('.closed-h'), 'Closed');
+  assert.equal(await page.evaluate(() => document.querySelector('.closed-h').nextElementSibling.querySelector('.name').textContent), 'Lost Tower');
+  assert.equal(await page.textContent('.card:has-text("Lost Tower") .tag'), 'Lost · Price Too High', 'the lost reason on the card');
   assert.equal(await page.locator('#showMore').count(), 0);
   assert.equal(await page.locator('#searchBox').isVisible(), true);
   await noSideways(page, 'All My Parties');
@@ -228,6 +240,7 @@ const noSideways = async (page, what) =>
   assert.deepEqual(await search('66 71'), ['Plot 71, Block 66'], 'short numbers are separate words');
   assert.deepEqual(await search('0300 1234 567'), ['F-11 Tower'], 'a long number is one number');
   assert.deepEqual(await search('rate quoted'), ['Askari Heights', 'Bahria Plaza'], 'the stage');
+  assert.deepEqual(await search('dha'), ['Askari Heights', 'F-11 Tower', 'Lost Tower', 'Won Mall'], 'search keeps the order: open, then Closed');
   assert.deepEqual(await search('Gulberg'), [], 'never another salesman\'s site');
   assert.equal(await page.textContent('#sites .empty'), 'No site matches "Gulberg".');
   if (shots) await page.screenshot({ path: path.join(shots, 'tabs-search.png') });
@@ -248,9 +261,9 @@ const noSideways = async (page, what) =>
   assert.equal(await count(page, 'chase'), '3');
 
   await page.click('#tab-all');
-  assert.deepEqual((await names(page)).slice(0, 8),
-    ['Lost Tower', 'Won Mall', 'No Date Site', 'Askari Heights', 'Gulshan Homes', 'Bahria Plaza', 'F-11 Tower', 'Plot 71, Block 66'],
-    'a saved update keeps the site in its place (newest first)');
+  assert.deepEqual((await names(page)).slice(0, 6),
+    ['F-11 Tower', 'No Date Site', 'Askari Heights', 'Gulshan Homes', 'Bahria Plaza', 'Filler 1'],
+    'spec 015: the site he just worked goes on top');
   await page.click('#tab-chase');
 
   // ---- A save that didn't go through shows at the top of every tab. ----

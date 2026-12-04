@@ -49,7 +49,10 @@ function dayCell(offset, hours = 0) {
   const [y, m, d] = dayKey(offset).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d) - 5 * 60 * 60 * 1000 + hours * 60 * 60 * 1000);
 }
-const short = (key) => `${Number(key.slice(8))} ${MONTHS[Number(key.slice(5, 7)) - 1]}`;
+// Spec 015: every date on screen has its weekday ("Sat 5 Dec"); a quick follow-up never lands on a Sunday.
+const weekdayOf = (key) => new Date(`${key}T00:00:00Z`).getUTCDay();
+const short = (key) => `${DAYS[weekdayOf(key)]} ${Number(key.slice(8))} ${MONTHS[Number(key.slice(5, 7)) - 1]}`;
+const workDay = (key) => (weekdayOf(key) ? key : new Date(Date.parse(`${key}T00:00:00Z`) + 86400000).toISOString().slice(0, 10));
 const TODAY = dayKey(0);
 const MONTH = MONTH_NAMES[Number(TODAY.slice(5, 7)) - 1];
 const monthCell = () => {
@@ -138,7 +141,9 @@ function stub() {
       },
     });
   }
-  window.google = { script: { get run() { return runner(null, null); } } };
+  // Apps Script's google.script.history (spec 015: the phone's Back), on the page's own history.
+  window.google = { script: { get run() { return runner(null, null); }, history: { push: (s) => history.pushState(s, ''),
+    replace: (s) => history.replaceState(s, ''), setChangeHandler: (f) => addEventListener('popstate', (e) => f({ state: e.state })) } } };
 }
 
 let browser;
@@ -158,6 +163,7 @@ let browser;
   });
   await page.addInitScript(stub);
   await page.goto(`file://${file}`);
+  await page.waitForFunction(() => window.fresh);
   await page.waitForSelector('#adminTabs');
 
   const calls = () => page.evaluate(() => window.__calls.slice());
@@ -192,8 +198,7 @@ let browser;
 
   // ---- Today: who worked, who logged nothing, the saves (any save counts, P7-2). ----
   assert.equal(await page.getAttribute('#atab-today', 'aria-selected'), 'true', 'opens on Today');
-  const p = TODAY.split('-').map(Number);
-  assert.equal(await page.textContent('#sites .a-h'), `Today, ${DAYS[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()]} ${short(TODAY)}`);
+  assert.equal(await page.textContent(`#sites .a-h`), `Today, ${short(TODAY)}`);
   assert.equal(await page.textContent('#sites .banner'), 'Nothing logged today: AUR (no link)');
   assert.deepEqual(await texts('#sites .rep-row'), ['RIA4 saves: 1 new site, 1 update, 2 snoozes', 'AURnothing yet', 'SH1 save: 1 update']);
   assert.deepEqual(await texts('#sites .feed .when'), ['10:00 · You · Big Cold', '09:30 · RIA · Lost Plaza', '09:00 · SH · Won Mall',
@@ -231,7 +236,7 @@ let browser;
   await page.click('#plan-today');
   // After midnight: the same banner as Today.
   await page.evaluate(() => { window.__realToday = data.today; data.today = addDays(data.today, -1); renderList(); });
-  assert.match(await page.textContent('#sites .banner'), /^This is \d+ \w+\. Tap Refresh\.$/);
+  assert.match(await page.textContent('#sites .banner'), /^This is \w{3} \d+ \w+\. Tap Refresh\.$/);
   await page.evaluate(() => { data.today = window.__realToday; renderList(); });
   assert.equal((await calls()).length, before, 'Plan makes no trip to Google');
 
@@ -412,7 +417,7 @@ let browser;
     await tab('today');
     return (await texts('#sites .feed .what'))[0];
   };
-  assert.match(await quoteUpdate('', 'same price'), /^Update( · follow up \d+ \w+)?$/, 'unchanged Rs.: not shown');
+  assert.match(await quoteUpdate('', 'same price'), /^Update( · follow up \w{3} \d+ \w+)?$/, 'unchanged Rs.: not shown');
   assert.deepEqual([lastActivity().action, lastActivity().value_rs], ['update', '']);
   assert.match(await quoteUpdate('330,000', 'new price'), /^Update · Rs\. 330,000 Credit/, 'changed Rs.: shown');
   assert.deepEqual([lastActivity().action, lastActivity().value_rs], ['update', 330000]);
