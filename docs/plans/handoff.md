@@ -47,6 +47,13 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 - Speed (agent, Chromium, warm, v14): admin's page opens in ~4.7 s; a summary in 2–3.5 s.
 
 ## Next
+0000. **IN PROGRESS 2026-12-04: test salesman `DSS` (Center) for an adversarial usability test**
+   (owner's ask). The agent added `DSS, Center` to Meta-Data `Rep_Mapping` row 9 and a `Links` row
+   (row 11) with the owner's OK; the owner taps Refresh salesmen & targets. A tester agent uses the
+   live app as DSS: sites and areas named `TEST …`, fake phones `030000000xx`, amounts ≤ Rs. 50,000,
+   ≤ 25 sites. **Until cleanup DSS shows in Center's daily message and team numbers.** Cleanup (needs
+   the owner's OK): delete DSS's `TEST` rows in `Sites`, `Activity` and `Lists`, remove `DSS` from
+   `Rep_Mapping`, cancel his link. Then turn the report into specs (interview the owner first).
 000. **Done 2026-12-04: RIA left, Asif Raza (`AR`) joined North.** No code change (RIA had 0 sites,
    0 `Activity` rows). The owner made every sheet edit himself: North targets rebalanced from Dec
    2026 (AR's Dec = 0, i.e. no target; North adds up Dec–Jun), RIA out of `Rep_Mapping`, AR in,

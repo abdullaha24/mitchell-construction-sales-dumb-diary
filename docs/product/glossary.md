@@ -7,7 +7,7 @@ Owner: correct anything wrong here; agents should treat this file as the authori
 
 | Term | Meaning |
 | --- | --- |
-| **Salesman / rep** | One of the 7 field salesmen, identified by his short code from the Meta-Data sheet: RIA, AUR, WAK (North), SH, SJ, SM (Center), IB (South). In code: `rep`. (MUB and UAK have left.) |
+| **Salesman / rep** | One of the 7 field salesmen, identified by his short code from the Meta-Data sheet: AR, AUR, WAK (North), SH, SJ, SM (Center), IB (South). In code: `rep`. (MUB, UAK and RIA have left.) |
 | **Region** | North / Center / South. A region can cover more than one city (North ≈ Islamabad and around, Center ≈ Lahore, South ≈ Karachi). Used for targets, area lists and owner reports. |
 | **Admin / Administrator** | The company owner as the app shows him (owner, P7-7). **Use this word on every screen and message**, never "owner". Sees everything on the **admin screen**, opened with his private admin link, and can update any site there; his changes are marked `admin` in the history. |
 | **Owner** | The company owner. A **docs-only** word for the Admin (same person); not used on screens. |
