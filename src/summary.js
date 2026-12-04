@@ -21,8 +21,11 @@ const SUMMARY_HOT_MAX = 5;
 const SUMMARY_LATE_MAX = 3;
 /** "Follow-ups due in the next 7 days": today and the 6 days after (specs 006 to 008). */
 const SUMMARY_DUE_DAYS = 7;
-/** What counts as work on a site (owner S9-12): never a snooze or Edit details (P6-2). */
-const WORK_ACTIONS = ['created', 'stage_change', 'update'];
+/**
+ * What counts as work on a site (owner S9-12): never a snooze or Edit details (P6-2). A repeat order
+ * is work (spec 015, ADR-0016).
+ */
+const WORK_ACTIONS = ['created', 'stage_change', 'update', 'order'];
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /**
@@ -130,11 +133,16 @@ function summaryPeriod_(period, now) {
  * @typedef {{ made: string[], worked: Set<string>, days: Set<string> }} RepWork
  */
 /**
+ * A repeat order in the period (spec 015, ADR-0016): an `order` row of a site still in `Sites`,
+ * counted on its own day for the site's current salesman, like the results.
+ * @typedef {{ site: SummarySite, value: number, terms: string, day: string }} RepeatOrder
+ */
+/**
  * `byId`: each site in `Sites`; `movedOn`: per site, per stage, the last day a row moved it there
- * (of the rows read, from the period's start to now).
+ * (of the rows read, from the period's start to now); `orders` the period's repeat orders.
  * @typedef {{
  *   sites: SummarySite[], results: SiteResult[], work: Map<string, RepWork>, byId: Map<string, SummarySite>,
- *   movedOn: Map<string, Object<string, string>>,
+ *   movedOn: Map<string, Object<string, string>>, orders: RepeatOrder[],
  * }} PeriodFacts
  */
 
@@ -155,6 +163,9 @@ function summaryStages_() {
  *   period: Rs. and reason as they are now); Last week / Last month as the period ended (owner
  *   S9-14: the last move inside the period; the last Rs. and reason saved inside it). A row whose
  *   site is no longer in `Sites` counts as work only. Rows outside the period are never counted.
+ * - spec 015: a quote's Rs. is the last value saved for its site inside the period (S15-13); a
+ *   repeat order (`order` row) is work and its own won Rs. (`orders`), and never changes a site's
+ *   won or quoted Rs.
  * @param {Array<Object<string, any>>} rows the `Sites` rows (readTab_)
  * @param {MonthMove[]} moves `Activity` rows from the period's start on, oldest first
  * @param {SummaryPeriod} period
@@ -178,6 +189,8 @@ function summaryFacts_(rows, moves, period) {
   const seen = new Map();
   /** @type {Map<string, Object<string, string>>} */
   const movedOn = new Map();
+  /** @type {RepeatOrder[]} */
+  const orders = [];
   for (const m of moves) {
     if ((m.action === 'created' || m.action === 'stage_change') && m.to && m.site) {
       movedOn.set(m.site, { ...movedOn.get(m.site), [m.to]: dayKey_(m.when) });
@@ -192,6 +205,10 @@ function summaryFacts_(rows, moves, period) {
       if (m.site && WORK_ACTIONS.includes(m.action)) w.worked.add(m.site);
     }
     if (!byId.has(m.site)) continue;
+    if (m.action === 'order') {
+      if (m.value) orders.push({ site: /** @type {SummarySite} */ (byId.get(m.site)), value: m.value, terms: m.terms, day: dayKey_(m.when) });
+      continue;
+    }
     let f = seen.get(m.site);
     if (!f) seen.set(m.site, f = { sample: false, quote: null, moved: new Set(), last: '', value: null, terms: '', reason: '' });
     if ((m.action === 'created' || m.action === 'stage_change') && m.to) {
@@ -222,9 +239,11 @@ function summaryFacts_(rows, moves, period) {
       if (f.last === st.won) won = { value, terms: f.value !== null ? f.terms : s.terms };
       if (f.last === st.lost) lost = { value, reason: f.reason || s.lostReason };
     }
-    if (f.sample || f.quote !== null || won || lost) results.push({ site: s, sample: f.sample, quote: f.quote, won, lost });
+    // Still one quote per site; its Rs. the last value saved for it inside the period (S15-13).
+    const quote = f.quote === null ? null : f.value !== null ? f.value : f.quote;
+    if (f.sample || quote !== null || won || lost) results.push({ site: s, sample: f.sample, quote, won, lost });
   }
-  return { sites, results, work, byId, movedOn };
+  return { sites, results, work, byId, movedOn, orders };
 }
 
 /**
@@ -251,11 +270,14 @@ function summaryNumbers_(facts, reps) {
   const sum = (/** @type {number[]} */ list) => list.reduce((a, b) => a + b, 0);
   const quotes = results.filter((r) => r.quote !== null);
   const won = results.filter((r) => r.won);
+  const orders = facts.orders.filter((o) => reps.has(o.site.rep));
   return {
     results, made, workedIds: [...worked], created: made.length, worked: worked.size, days: days.size,
     samples: results.filter((r) => r.sample).length,
     quotes: quotes.length, quoteRs: sum(quotes.map((r) => r.quote || 0)),
-    won: won.length, wonRs: sum(won.map((r) => (r.won ? r.won.value : 0))),
+    // Won is the sites won; its Rs. adds the period's repeat orders (spec 015).
+    won: won.length, wonRs: sum(won.map((r) => (r.won ? r.won.value : 0))) + sum(orders.map((o) => o.value)),
+    orders,
     lost: results.filter((r) => r.lost).length,
   };
 }
@@ -408,17 +430,29 @@ function summaryTiles_(n, facts, shown, lh) {
     { n: String(n.samples), l: 'Samples', ...list('Samples', n.results.filter((r) => r.sample).map((r) => r.site.id)) },
     { n: String(n.quotes), l: 'Quotes', ...(n.quotes ? { rs: formatRs_(n.quoteRs) } : {}),
       ...valued('Quotes', n.results.filter((r) => r.quote !== null).map((r) => item(r, r.quote || 0, `Quoted ${formatRs_(r.quote || 0)}`))) },
-    { n: String(n.won), l: 'Won', c: 'won', ...(n.won ? { rs: formatRs_(n.wonRs) } : {}),
+    { n: String(n.won), l: 'Won', c: 'won', ...(n.wonRs ? { rs: formatRs_(n.wonRs) } : {}),
       ...valued('Won', n.results.filter((r) => r.won).map((r) => {
         const won = /** @type {{ value: number, terms: string }} */ (r.won);
         return item(r, won.value, `Won ${formatRs_(won.value)}${won.terms ? ` · ${won.terms}` : ''}`);
-      })) },
+      })),
+      // Spec 015: each repeat order is its own line after the sites won (not a site won: not in the count).
+      ...(n.orders.length ? { o: repeatOrders_(n.orders).map((o) => ({ id: o.site.id,
+        p: `Repeat order ${formatRs_(o.value)}${o.terms ? ` · ${o.terms}` : ''} · ${weekdayDay_(o.day)}` })) } : {}) },
     { n: String(n.lost), l: 'Lost', c: 'lost',
       ...valued('Lost', n.results.filter((r) => r.lost).map((r) => {
         const lost = /** @type {{ value: number, reason: string }} */ (r.lost);
         return item(r, lost.value, `Lost${lost.reason ? ` · ${lost.reason}` : ''}`);
       })) },
   ];
+}
+
+/**
+ * Repeat orders biggest first, then by site name, then by day.
+ * @param {RepeatOrder[]} orders
+ */
+function repeatOrders_(orders) {
+  return orders.slice().sort((a, b) => b.value - a.value || (siteName_(a.site) < siteName_(b.site) ? -1
+    : siteName_(a.site) > siteName_(b.site) ? 1 : a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
 /**
@@ -431,7 +465,7 @@ function numberMono_(n, withDays) {
     monoRow_('New sites', n.created), monoRow_('Sites worked', n.worked),
     ...(withDays ? [monoRow_('Days logged', n.days)] : []),
     monoRow_('Samples', n.samples), monoRow_('Quotes', n.quotes, n.quotes ? n.quoteRs : undefined),
-    monoRow_('Won', n.won, n.won ? n.wonRs : undefined), monoRow_('Lost', n.lost),
+    monoRow_('Won', n.won, n.wonRs ? n.wonRs : undefined), monoRow_('Lost', n.lost),
   ];
 }
 
@@ -487,14 +521,15 @@ function biggestFirst_(items) {
  * site `id` (tapping it opens the site, spec 011).
  * @param {string} h
  * @param {Array<{ value: number, name: string, id: string, s?: string, r: string, m?: boolean, text: string }>} items
+ * @param {string} [n] the count on top, if not the number of lines (Won: sites won + repeat orders)
  */
-function siteTable_(h, items) {
+function siteTable_(h, items, n) {
   const sorted = biggestFirst_(items);
   const shown = sorted.slice(0, SUMMARY_LIST_MAX);
   const more = sorted.length > SUMMARY_LIST_MAX ? `+ ${sorted.length - SUMMARY_LIST_MAX} more` : '';
   /** @type {SummaryTable} */
   const table = {
-    h, n: String(sorted.length),
+    h, n: n || String(sorted.length),
     rows: shown.map((x) => ({ c: [x.name, x.r], ...(x.s ? { s: x.s } : {}), ...(x.m ? { k: 'm' } : {}), ...(x.id ? { id: x.id } : {}) })),
     ...(more ? { more } : {}),
   };
@@ -650,7 +685,12 @@ function groupSummary_(reps, who, facts, period, target, title, withDays, mine) 
       const name = siteName_(r.site);
       return { value: won.value, name, id: r.site.id, ...(won.terms ? { s: `· ${won.terms}` } : {}), r: formatRs_(won.value),
         text: `${waSafe_(name)} · ${formatRs_(won.value)}${won.terms ? ` ${won.terms}` : ''}` };
-    })),
+    }).concat(n.orders.map((o) => {
+      // Spec 015: "Askari Homes · repeat order Rs. 15,000"
+      const name = siteName_(o.site);
+      return { value: o.value, name, id: o.site.id, s: '· repeat order', r: formatRs_(o.value),
+        text: `${waSafe_(name)} · repeat order ${formatRs_(o.value)}` };
+    })), n.orders.length ? `${n.won} + ${plural_(n.orders.length, 'repeat order')}` : ''),
     siteTable_('Quotes given', n.results.filter((r) => r.quote !== null).map((r) => {
       const name = siteName_(r.site);
       return { value: r.quote || 0, name, id: r.site.id, r: formatRs_(r.quote || 0), text: `${waSafe_(name)} · ${formatRs_(r.quote || 0)}` };
@@ -671,9 +711,20 @@ function groupSummary_(reps, who, facts, period, target, title, withDays, mine) 
     ...(period.month ? { target: targetPart_('Target', period.month, target, n.wonRs) } : {}),
     tables: parts.filter((p) => p.table.rows.length).map((p) => p.table),
     now: { cap: now.cap, rows: now.rows, tables: now.tables },
-    text: summaryText_(`${waSafe_(who)} · ${period.name} (${period.days})`, [mono], ['Rs. logged, not invoiced'],
+    text: summaryText_(`${waSafe_(who)} · ${period.name} (${period.days})`, [mono], ['Rs. logged, not invoiced'].concat(ordersNote_(n)),
       parts.map((p) => ({ h: p.table.h, list: p.list })), now, period.running),
   };
+}
+
+/**
+ * The text's note when won Rs. has repeat orders in it (spec 015): "Won 0 · Rs. 15,000 (repeat orders)"
+ * when they are all of it.
+ * @param {SummaryNumbers} n
+ * @returns {string[]}
+ */
+function ordersNote_(n) {
+  if (!n.orders.length) return [];
+  return [n.won ? `Won Rs. includes ${plural_(n.orders.length, 'repeat order')}` : `Won 0 · ${formatRs_(n.wonRs)} (repeat orders)`];
 }
 
 /**
@@ -702,7 +753,7 @@ function teamRow_(name, n, period, target, salesman) {
  * @param {SummaryNumbers} n
  */
 function nothing_(n) {
-  return !n.days && !n.worked && !n.created && !n.results.length;
+  return !n.days && !n.worked && !n.created && !n.results.length && !n.orders.length;
 }
 
 /**
@@ -817,7 +868,7 @@ function teamSummaryFor_(diary, periodKey, now, since) {
     ...(month ? { target: { ...targetPart_('Team target', month, teamTarget, all.wonRs), note: houseNote } } : {}),
     tables, now: { cap: nowPart.cap, rows: nowPart.rows },
     text: summaryText_(`Team · ${period.name} (${period.days})`, [mono, table],
-      ['Rs. logged, not invoiced'].concat(month ? ['House / office sales are not in the diary'] : []),
+      ['Rs. logged, not invoiced'].concat(ordersNote_(all), month ? ['House / office sales are not in the diary'] : []),
       [{ h: `Lost reasons (${all.lost})`, list: reasonList.map(([reason, count]) => `- ${waSafe_(reason)} · ${count}`) }], nowPart, period.running),
     ...views,
   };
@@ -828,7 +879,10 @@ function teamSummaryFor_(diary, periodKey, now, since) {
   /** @type {Set<string>} */
   const listed = new Set();
   for (const view of [team, ...views.salesmen, ...views.regions]) {
-    for (const part of [...view.tiles, ...view.now.rows]) part.ids.forEach((id) => listed.add(id));
+    for (const part of [...view.tiles, ...view.now.rows]) {
+      part.ids.forEach((id) => listed.add(id));
+      ((/** @type {any} */ (part).o || /** @type {Array<{ id: string }>} */ ([]))).forEach((/** @type {{ id: string }} */ x) => listed.add(x.id));
+    }
     for (const t of [...view.tables, ...(('tables' in view.now && view.now.tables) || [])]) t.rows.forEach((r) => r.id && listed.add(r.id));
   }
   /** @type {Object<string, any>[]} */
@@ -868,5 +922,64 @@ function adminPageSummary(k, period, since) {
   return forAdminPage_(() => {
     const { diary } = requireAdminLink_(k);
     return teamSummaryFor_(diary, period, new Date(), since);
+  });
+}
+
+// ---- His scoreboard (spec 015, owner S15-16, S15-21) ----
+
+/** The streak reads this many days of `Activity` (30 working days, their Sundays, a margin). */
+const STREAK_READ_DAYS = 36;
+/** The longest streak counted: more shows as "30+". */
+const STREAK_MAX = 30;
+
+/**
+ * His scoreboard: this month's won Rs. exactly as his Summary's This month shows it, his own target
+ * for this month (or none), and his streak: working days in a row on which he saved work (created,
+ * stage_change, update, order; never snoozes, Edit details or contacts). Sundays and days on which
+ * nobody in the team saved work (holidays) are skipped and never break it; today counts once he has
+ * worked today, otherwise it runs to yesterday; at most STREAK_MAX (`plus`: more). Only his own
+ * numbers (ADR-0004: the team's days are read, never sent). Reads `Sites` once and `Activity` from
+ * the earlier of the month's start and STREAK_READ_DAYS ago, bottom up. Writes nothing.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {HisSelf} salesman
+ * @param {Date} now
+ */
+function scoreboardFor_(diary, salesman, now) {
+  const period = summaryPeriod_('this-month', now);
+  const today = period.today;
+  const from = Math.min(period.start, dayStart_(addDays_(today, -STREAK_READ_DAYS)).getTime());
+  const moves = activitySince_(diary, from);
+  const facts = summaryFacts_(readTab_(diary, DIARY_TABS.sites).rows, moves, period);
+  const won = summaryNumbers_(facts, new Set([salesman.rep])).wonRs;
+  /** @type {Map<string, Set<string>>} day → who saved work that day */
+  const workers = new Map();
+  for (const m of moves) {
+    if (!m.by || m.by === ADMIN_ACTOR || !WORK_ACTIONS.includes(m.action)) continue;
+    const day = dayKey_(m.when);
+    if (!workers.has(day)) workers.set(day, new Set());
+    /** @type {Set<string>} */ (workers.get(day)).add(m.by);
+  }
+  const his = (/** @type {string} */ day) => !!workers.get(day) && /** @type {Set<string>} */ (workers.get(day)).has(salesman.rep);
+  const first = addDays_(today, -STREAK_READ_DAYS);
+  const worked = his(today);
+  let streak = 0;
+  for (let day = worked ? today : addDays_(today, -1); day >= first && streak < STREAK_MAX; day = addDays_(day, -1)) {
+    if (weekdayOf_(day) === 0 || !workers.has(day)) continue; // a Sunday or a team holiday: skipped
+    if (!his(day)) break;
+    streak++;
+  }
+  const target = salesman.target && salesman.target.month === period.month ? salesman.target.amount : null;
+  return { ok: true, month: period.month, won, target, streak, plus: streak >= STREAK_MAX, today: worked };
+}
+
+/**
+ * His scoreboard (spec 015): fetched right after his list shows, and again after a save that adds
+ * won Rs. Only his own figures (ADR-0004). Writes nothing.
+ * @param {any} k his link code
+ */
+function repScoreboard(k) {
+  return forSalesman_(() => {
+    const { salesman, diary } = requireRep_(k);
+    return scoreboardFor_(diary, salesman, new Date());
   });
 }

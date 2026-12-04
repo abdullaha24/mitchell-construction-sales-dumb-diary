@@ -270,6 +270,12 @@ function makeUtilities() {
       const asIfUtc = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
       return new Date(guess - (asIfUtc - guess));
     },
+    DigestAlgorithm: { SHA_256: 'SHA_256' },
+    /** Google's digest: bytes as signed numbers (-128 to 127). Only SHA-256, the one the code uses. */
+    computeDigest(algorithm, value) {
+      if (algorithm !== 'SHA_256') throw new Error(`fake Utilities.computeDigest does not support "${algorithm}"`);
+      return [...crypto.createHash('sha256').update(String(value), 'utf8').digest()].map((b) => (b > 127 ? b - 256 : b));
+    },
     getUuid() {
       const uuid = crypto.randomUUID();
       uuids.push(uuid);

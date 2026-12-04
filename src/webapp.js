@@ -1,9 +1,13 @@
 // @ts-check
-// The web app (specs 002, 003, 008). A visitor's link code decides the page:
-//   salesman → his app (App.html) with his own sites; the owner's link → the admin screen
-//   (App.html with Admin.html inside, spec 008: people see him as "Admin", owner P7-7);
-//   anything else → "This link doesn't work"; Google failing → "Something went wrong", so
-//   nobody thinks a good link was cancelled.
+// The web app (specs 002, 003, 008, 015). A visitor's link code decides the page:
+//   the owner's link → the admin screen (App.html with Admin.html inside, spec 008: people see him
+//   as "Admin", owner P7-7); any other code shaped like ours → the salesman's app (App.html with
+//   Rep.html inside); anything else → "This link doesn't work"; Google failing → "Something went
+//   wrong", so nobody thinks a good link was cancelled.
+// Spec 015 (ADR-0014): the page comes LIGHT, with no data (logo, "Opening your diary…"), so it shows
+// at once; it then fetches its data (repLoad / adminPageLoad). A salesman's link that no longer
+// works is refused by repLoad, which is what tells his phone to wipe the list it kept for that code;
+// every such code gets the same light page, so nothing hints whether a link existed.
 // A code is only ever written into its own holder's page (his page needs it to save), never
 // into anyone else's page, a log or an error.
 // Deployed as "execute as owner", access ANYONE_ANONYMOUS, always at the same address.
@@ -24,11 +28,10 @@ const PAGE_TEXT = {
 function doGet(e) {
   const code = e && e.parameter ? e.parameter[LINK_PARAM] : undefined;
   try {
-    const diary = isWellFormedCode_(code) ? openSalesDiary_() : undefined;
-    const visitor = whoIsVisiting_(code, diary);
-    if (visitor.kind === 'rep' && diary) return renderApp_(visitor, String(code), diary);
-    if (visitor.kind === 'owner' && diary) return renderAdmin_(String(code), diary, visitor.linked);
-    return renderPage_(PAGE_TEXT.none);
+    if (!isWellFormedCode_(code)) return renderPage_(PAGE_TEXT.none); // no sheet opened for junk
+    // The link check only (ADR-0014): nothing else is read until the page asks for its data.
+    const visitor = whoIsVisiting_(code, openSalesDiary_());
+    return renderLight_(String(code), visitor.kind === 'owner');
   } catch (error) {
     // Deliberately not logged: keep it simple and keep codes out of logs.
     return renderPage_(PAGE_TEXT.error);
@@ -36,37 +39,31 @@ function doGet(e) {
 }
 
 /**
- * The salesman's app, with his page data inside it so it shows at once on a weak connection.
- * The data goes in as escaped text and the page reads it back with JSON.parse.
- * @param {HisSelf} salesman
- * @param {string} code his own link code (his page needs it to save)
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary already open (spec 005)
+ * The light page (spec 015, ADR-0014): App.html with no data but the visitor's own code (his page
+ * needs it to ask for its data and to save) and, for a salesman's page, a one-way scramble of it
+ * (`kh`: what his phone keeps his list, drafts and waiting saves under, so the code itself is never
+ * stored). The admin's link gets Admin.html inside (spec 008); every other code Rep.html, the
+ * salesman-only parts the admin's page never carries.
+ * @param {string} code the visitor's own link code
+ * @param {boolean} admin
  * @returns {GoogleAppsScript.HTML.HtmlOutput}
  */
-function renderApp_(salesman, code, diary) {
+function renderLight_(code, admin) {
   const template = servedTemplate_('App');
-  template.data = JSON.stringify({ ...loadFor_(salesman, diary), k: code });
-  template.adminParts = ''; // a salesman's page never carries the admin's part
+  template.data = JSON.stringify(admin ? { k: code, admin: true } : { k: code, kh: codeHash_(code) });
+  template.parts = servedHtml_(HtmlService.createHtmlOutputFromFile(admin ? 'Admin' : 'Rep').getContent());
   return template.evaluate()
-    .setTitle('Sales Diary')
+    .setTitle(admin ? 'Sales Diary · Admin' : 'Sales Diary')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 /**
- * The admin's screen (spec 008): the same App.html (site screen, Update form, save queue) with
- * the admin's part (Admin.html) inside, and every salesman's data. Only for a working admin link.
- * @param {string} code his own link code (his page needs it to save)
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary already open
- * @param {string[]} linked salesmen with a working link
- * @returns {GoogleAppsScript.HTML.HtmlOutput}
+ * A one-way scramble of a link code (spec 015): the first 16 bytes of its SHA-256, as 32 hex digits.
+ * @param {string} code
  */
-function renderAdmin_(code, diary, linked) {
-  const template = servedTemplate_('App');
-  template.data = JSON.stringify({ ...adminDataFor_(diary, linked, new Date()), k: code });
-  template.adminParts = servedHtml_(HtmlService.createHtmlOutputFromFile('Admin').getContent());
-  return template.evaluate()
-    .setTitle('Sales Diary · Admin')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+function codeHash_(code) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, code).slice(0, 16)
+    .map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
 }
 
 /**

@@ -57,6 +57,7 @@ function requireAdminLink_(k) {
  * @typedef {{
  *   when: Date, by: string, site: string, action: string, from: string, to: string,
  *   value: number | null, terms: string, lostReason: string, note: string, followUp: string, id?: string,
+ *   saveId?: string,
  * }} MonthMove
  */
 
@@ -109,7 +110,7 @@ function activitySince_(diary, start) {
       block.push({
         when,
         id: text_(line[c.activity_id]),
-        by: looseText_(line[c.rep]) === ADMIN_ACTOR ? ADMIN_ACTOR : tidyCode_(line[c.rep]),
+        by: actorOf_(line[c.rep]),
         site: text_(line[c.site_id]),
         action: looseText_(line[c.action]),
         from: text_(line[c.from_stage]),
@@ -119,6 +120,7 @@ function activitySince_(diary, start) {
         lostReason: text_(line[c.lost_reason]),
         note: text_(line[c.note]),
         followUp: dayText_(line[c.next_followup]),
+        saveId: text_(line[c.save_id]),
       });
     }
     moves.unshift(...block);
@@ -144,8 +146,10 @@ function shownTarget_(amounts, key, month) {
  * lost this month (with the day: the last move to that stage this month, owner P7-1) and those
  * in today's saves; salesmen with this month's target, a working link yes/no and snoozes this
  * month and the day of his last save this month (spec 011); region and house / office targets;
- * today's saves, newest first. Read: `Sites`, `Lists`
- * once, `Activity` this month only, Meta-Data through the kept copy.
+ * today's saves, newest first. Spec 015 (ADR-0016): this month's repeat orders (`orders`: site, the
+ * site's salesman now, Rs., day) and the cards of their sites, so the Team and This month tabs add
+ * them to won Rs. Read: `Sites`, `Lists` once, `Activity` this month only, Meta-Data through the
+ * kept copy.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {string[]} linked salesmen with a working link
  * @param {Date} now
@@ -169,7 +173,10 @@ function adminDataFor_(diary, linked, now) {
   const lastSave = {};
   /** @type {MonthMove[]} */
   const todays = [];
+  /** @type {MonthMove[]} */
+  const orderMoves = [];
   for (const m of moves) {
+    if (m.action === 'order' && m.site && m.value) orderMoves.push(m);
     const day = dayKey_(m.when);
     if (!(lastSave[m.by] >= day)) lastSave[m.by] = day;
     if ((m.action === 'created' || m.action === 'stage_change') && m.to) {
@@ -181,14 +188,17 @@ function adminDataFor_(diary, linked, now) {
     }
     if (day === today) todays.push(m);
   }
-  const inFeed = new Set(todays.map((m) => m.site));
+  const inFeed = new Set(todays.map((m) => m.site).concat(orderMoves.map((m) => m.site)));
 
   /** @type {Object<string, string>} */
   const names = {};
+  /** @type {Object<string, string>} each site's salesman now */
+  const repOf = {};
   const cards = sites.rows
     .map((r) => {
       const card = cardOf_(r);
       names[card.id] = card.name;
+      if (!(card.id in repOf)) repOf[card.id] = tidyCode_(r.rep);
       const closedStage = CLOSED_STAGES.includes(card.stage);
       const closed = closedStage ? ((movedTo[card.id] || {})[card.stage] || '') : '';
       if (closedStage && !closed && !inFeed.has(card.id)) return null;
@@ -224,6 +234,8 @@ function adminDataFor_(diary, linked, now) {
       note: m.note, followUp: m.followUp, ...(pairedContact_(todays[i - 1], m) ? { paired: true } : {}),
     })).reverse(),
     lostReasons: choicesFor_(lists, '').lostReasons,
+    orders: orderMoves.filter((m) => m.site in repOf)
+      .map((m) => ({ site: m.site, rep: repOf[m.site], value: m.value, day: dayKey_(m.when) })),
     rules: pageRules_(),
   };
 }
@@ -262,20 +274,26 @@ function adminPageLoad(k) {
 function adminPageUpdateSite(k, siteId, input) {
   return forAdminPage_(() => {
     const { diary } = requireAdminLink_(k);
+    // + New order is the salesman's own (spec 015): never from the admin's link.
+    if (input && typeof input === 'object' && input.order) return { ok: false, message: ADMIN_NO_ORDER_MESSAGE };
     return saveUpdate_(diary, { admin: true }, siteId, input, new Date(), saveIdOf_(input)).result;
   });
 }
 
+const ADMIN_NO_ORDER_MESSAGE = 'A new order is added from the salesman\'s own page.';
+
 /**
  * Which of the admin's recent saves already reached the sheet (spec 005), asked when his page
- * reopens with saves it never heard back about. Only his own (`save:admin:…`) can match.
+ * reopens with saves it never heard back about, and before a save is sent again by itself (spec
+ * 015; `since` as repSaveStatus). Only his own (`save:admin:…`, `Activity.rep` admin) can match.
  * @param {any} k his link code
  * @param {any} saveIds up to 50 one-time save IDs
- * @returns {{ ok: true, landed: string[] }}
+ * @param {any} [since]
+ * @returns {{ ok: true, landed: string[], from?: number }}
  */
-function adminPageSaveStatus(k, saveIds) {
+function adminPageSaveStatus(k, saveIds, since) {
   return forAdminPage_(() => {
-    requireAdminLink_(k);
-    return { ok: true, landed: landedSaves_(ADMIN_ACTOR, saveIds) };
+    const { diary } = requireAdminLink_(k);
+    return { ok: true, ...landedSaves_(ADMIN_ACTOR, saveIds, diary, since, new Date()) };
   });
 }

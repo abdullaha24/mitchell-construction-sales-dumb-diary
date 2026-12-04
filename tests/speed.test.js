@@ -14,9 +14,9 @@ const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
 const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup'];
+  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
 const RIA = 'a'.repeat(64);
 const D = new Date('2026-10-01T05:00:00Z');
 const OWNER = 'owner@example.com';
@@ -116,12 +116,12 @@ test('a contact change (spec 011) costs the same: one open, each tab read once, 
   assert.deepEqual(plain(check.result).mine, [], 'the site itself is skipped');
 });
 
-test('opening his page costs one Sales Diary open and one read of Links, Sites and Lists', () => {
+test('opening his page: the light page (spec 015) reads only Links; repLoad one Sales Diary open and one read of Links, Sites and Lists', () => {
   const w = world();
   w.s.repLoad(RIA);
   const page = w.cost(() => w.s.doGet({ parameter: { k: RIA } }));
   assert.deepEqual(page.opens, ['diary']);
-  assert.deepEqual(page.reads, { Links: 1, Sites: 1, Lists: 1 });
+  assert.deepEqual(page.reads, { Links: 1 }, 'the link check only');
   // Spec 007: going cold and the last-spoken line come from Sites; Activity only grows.
   const load = w.cost(() => w.s.repLoad(RIA));
   assert.deepEqual(load.opens, ['diary']);

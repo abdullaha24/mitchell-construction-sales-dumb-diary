@@ -13,9 +13,9 @@ const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'owner notes'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at', 'owner notes'];
 const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup'];
+  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
 const LINKS = ['role', 'rep', 'token', 'active', 'issued_at'];
 const RIA = 'a'.repeat(64);
 const SH = 'b'.repeat(64);
@@ -111,13 +111,13 @@ test('Update: only the changed cells, nothing else in the row (owner columns unt
 
 test('Update: one Activity row, stage_change with from / to, value, terms, note, follow-up', () => {
   const w = world();
-  w.s.repUpdateSite(RIA, 'S000001', QUOTE);
+  w.s.repUpdateSite(RIA, 'S000001', { ...QUOTE, saveId: 'quoteSave01' });
   const a = lastActivity(w);
   assert.ok(isDate(a.timestamp) && isDate(a.next_followup));
   assert.deepEqual({ ...a, timestamp: 'D', next_followup: 'D' }, {
     activity_id: 'A0000004', timestamp: 'D', rep: 'RIA', site_id: 'S000001', action: 'stage_change',
     from_stage: 'Visited / Lead', to_stage: 'Rate Quoted', value_rs: 450000, payment_terms: 'Credit',
-    lost_reason: '', note: 'WP-100 @ 1,450', next_followup: 'D',
+    lost_reason: '', note: 'WP-100 @ 1,450', next_followup: 'D', save_id: 'quoteSave01',
   });
 });
 

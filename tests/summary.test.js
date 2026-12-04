@@ -15,9 +15,9 @@ const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
 const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup'];
+  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
 const LINKS = ['role', 'rep', 'token', 'active', 'issued_at'];
 const RIA = 'a'.repeat(64);
 const AUR = 'e'.repeat(64);
@@ -352,7 +352,7 @@ test('sites worked and days logged: a snooze or Edit details is a day logged, ne
   assert.deepEqual([n.worked, n.days, n.created], [1, 3, 0]);
 });
 
-test('quotes: Rs. from the latest move to Rate Quoted in the period; a revised price is not another quote (S9-13)', () => {
+test('quotes: one per site; its Rs. the last value saved inside the period (S15-13); a revised price is not another quote (S9-13)', () => {
   activityId = 0;
   const w = world({
     sites: [site('S000001', 'RIA', 'Requoted', { stage: RQ, value_rs: 450000, payment_terms: 'Cash' })],
@@ -364,8 +364,8 @@ test('quotes: Rs. from the latest move to Rate Quoted in the period; a revised p
     ],
   });
   const n = numbers(w, ['RIA'], 'this-week');
-  assert.deepEqual([n.quotes, n.quoteRs, n.samples], [1, 400000, 1], 'one site, the latest move\'s Rs., a revised price not counted');
-  assert.deepEqual(lines(ria(w, 'this-week'), 'Quotes given'), ['Requoted | Rs. 400,000']);
+  assert.deepEqual([n.quotes, n.quoteRs, n.samples], [1, 450000, 1], 'one site, at the latest price; a revised price is not another quote');
+  assert.deepEqual(lines(ria(w, 'this-week'), 'Quotes given'), ['Requoted | Rs. 450,000']);
 });
 
 test('a Won or Lost site moved back to Rate Quoted is a new quote given (owner S9-16)', () => {

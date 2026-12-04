@@ -15,9 +15,12 @@
  * One site as the salesman's page shows it. Plain values only (no Dates). `worked` is the day
  * it was last really worked (added or updated, spec 007: drives going cold); `noteDay` the day
  * its note was written ('' if unknown). `earlier`: the earlier contacts, newest first, only when
- * there are any (spec 011; a salesman only ever gets his own sites' cards, ADR-0004).
+ * there are any (spec 011; a salesman only ever gets his own sites' cards, ADR-0004). Spec 015:
+ * `orders` / `ordersRs` the repeat orders' count and Rs. (only when there are any, ADR-0016);
+ * `tried` the day of the last No answer (only while it is set).
  * @typedef {CurrentSite & { id: string, note: string, created: string, worked: string, noteDay: string,
- *   earlier?: Array<{ name: string, phone: string, till: string }> }} SiteCard
+ *   earlier?: Array<{ name: string, phone: string, till: string }>, orders?: number, ordersRs?: number,
+ *   tried?: string }} SiteCard
  */
 
 /**
@@ -197,13 +200,53 @@ function phoneText_(value) {
  */
 function cardOf_(r) {
   const earlier = earlierContacts_(r.earlier_contacts).map((e) => ({ name: e.name, phone: e.phone, till: e.till }));
+  const orders = countOf_(r.orders);
+  const tried = dayText_(r.no_answer_at);
   return {
     id: text_(r.site_id), ...currentSiteOf_(r), note: text_(r.last_note), created: dayText_(r.created_at),
     // A row without worked_at (typed by hand) goes cold from the day it was added (spec 007).
     worked: dayText_(r.worked_at) || dayText_(r.created_at),
     noteDay: dayText_(r.note_at),
     ...(earlier.length ? { earlier } : {}),
+    ...(orders ? { orders, ordersRs: countOf_(r.orders_rs) } : {}),
+    ...(tried ? { tried } : {}),
   };
+}
+
+/**
+ * A count or Rs. total cell (`Sites.orders`, `Sites.orders_rs`, spec 015): a whole number, blank
+ * (or anything else typed by hand) = 0.
+ * @param {any} value
+ */
+function countOf_(value) {
+  return parseRs_(typeof value === 'number' ? value : text_(value)) || 0;
+}
+
+/**
+ * Who an `Activity.rep` cell names: a salesman's code, or the admin's key.
+ * @param {any} cell
+ */
+function actorOf_(cell) {
+  return looseText_(cell) === ADMIN_ACTOR ? ADMIN_ACTOR : tidyCode_(cell);
+}
+
+/**
+ * The first `Activity` row a save with this one-time ID wrote (spec 015, ADR-0014: every save
+ * writes its `save_id` on every row), by `who` (a salesman's code or the admin's key), or null. A
+ * save found here is never run again, however late it is sent again (the 6-hour memory may be
+ * gone).
+ * @param {Tab} activity
+ * @param {string} who
+ * @param {string | undefined} saveId
+ */
+function savedRow_(activity, who, saveId) {
+  if (!saveId) return null;
+  return activity.rows.find((r) => text_(r.save_id) === saveId && actorOf_(r.rep) === who) || null;
+}
+
+/** A reply's "no duplicate number" warning. */
+function noWarning_() {
+  return { team: false, mine: /** @type {string[]} */ ([]) };
 }
 
 /**
@@ -301,6 +344,8 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readTab_(diary, DIARY_TABS.activity);
     const lists = readTab_(diary, DIARY_TABS.lists);
+    const done = savedRow_(activity, salesman.rep, saveId);
+    if (done) return { ok: true, site: cardOf_(hisRow_(sites, text_(done.site_id), salesman.rep)), warning: noWarning_() };
     const checked = checkNewSite_(input, choicesFor_(lists, salesman.region), dayKey_(now));
     if (!checked.ok) return checked;
     const site = checked.site;
@@ -323,7 +368,7 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
       activity_id: nextId_(activity.rows.map((r) => r.activity_id), 'A', 7), timestamp: now,
       rep: salesman.rep, site_id: siteId, action: 'created', to_stage: site.stage,
       value_rs: row.value_rs, payment_terms: row.payment_terms, lost_reason: site.lostReason,
-      note: site.note, next_followup: followUp,
+      note: site.note, next_followup: followUp, save_id: saveId || '',
     }))]);
     return { ok: true, site: cardOf_(row), warning, ...(site.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}) };
   });
@@ -359,7 +404,8 @@ function areasAfter_(lists, salesman, added) {
  * @param {string} fingerprint what was sent
  * @param {'redo' | 'report'} ifChanged a repeat with different content: run again (updates
  *   just set the latest state) or only report it (a new site must not be made twice)
- * @param {() => any} work
+ * @param {(redo: boolean) => any} work `redo`: the 6-hour memory has this save, and it runs again
+ *   with changed content (so `Activity`'s record of it is no reason to stop, spec 015)
  * @returns {SaveOutcome}
  */
 function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
@@ -374,7 +420,7 @@ function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
       const changed = earlier.fingerprint !== undefined && earlier.fingerprint !== fingerprint;
       if (!changed || ifChanged === 'report') return { repeat: true, changed, result: earlier.result };
     }
-    const result = work();
+    const result = work(!!stored);
     // Remember the save only once the sheet has really taken it.
     if (cacheKey && !(result && result.ok === false)) SpreadsheetApp.flush();
     if (cacheKey && !(result && result.ok === false)) {
@@ -451,10 +497,11 @@ function replyCard_(saver, row) {
 function saveUpdate_(diary, saver, siteId, input, now, saveId) {
   const admin = 'admin' in saver;
   const key = 'admin' in saver ? ADMIN_ACTOR : saver.rep;
-  return oncePerSave_(key, saveId, fingerprintOf_(siteId, input), 'redo', () => {
+  return oncePerSave_(key, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readTab_(diary, DIARY_TABS.activity);
     const row = 'admin' in saver ? anySiteRow_(sites, siteId) : hisRow_(sites, siteId, saver.rep);
+    if (!redo && savedRow_(activity, key, saveId)) return { ok: true, site: replyCard_(saver, row), warning: noWarning_() };
     const rep = tidyCode_(row.rep);
     const before = currentSiteOf_(row);
     const merge = mergeTouched_(input, before, dayKey_(now));
@@ -483,6 +530,9 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     const followUp = update.followUp ? dayStart_(update.followUp) : '';
     const valueStage = VALUE_STAGES.includes(update.stage);
     const note = admin && update.note ? ADMIN_NOTE_PREFIX + update.note : update.note;
+    // No answer (spec 015, S15-20): work, but the card keeps the real last note; `no_answer_at` says
+    // when. Any other work save on the site clears it.
+    const noAnswer = !admin && input.noAnswer === true && !update.contactOnly;
 
     // Only what changes: a value or reason the owner typed by hand is never overwritten by an
     // unrelated update. A salesman's Update is work on the site: it resets going cold (spec 007,
@@ -498,10 +548,12 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     }
     if (update.lostReason !== before.lostReason) cells.lost_reason = update.lostReason;
     if (update.followUp !== before.followUp) cells.next_followup = followUp;
-    if (note) {
+    if (note && !noAnswer) {
       cells.last_note = note;
       cells.note_at = now;
     }
+    if (noAnswer) cells.no_answer_at = now;
+    else if (!admin && !update.contactOnly && !isBlank_(row.no_answer_at)) cells.no_answer_at = '';
     if (update.phone) {
       cells.contact_phone = update.phone;
       const earlier = earlierWithout_(row.earlier_contacts, update.phone);
@@ -533,9 +585,11 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
       payment_terms: money ? asText_(update.terms) : '',
       lost_reason: asText_(update.lostReason),
       note: asText_([note, update.phone ? `Phone added ${update.phone}` : ''].filter(Boolean).join(' · ')),
-      next_followup: followUp,
+      next_followup: followUp, save_id: asText_(saveId || ''),
     })];
-    if (contactNote) rows.push(contactRow_(activity, rows.length ? nextId_([firstId], 'A', 7) : firstId, now, by, siteId, contactNote));
+    if (contactNote) {
+      rows.push(contactRow_(activity, rows.length ? nextId_([firstId], 'A', 7) : firstId, now, by, siteId, contactNote, saveId));
+    }
     appendRows_(activity.sheet, rows);
     return {
       ok: true, site: replyCard_(saver, { ...row, ...cells }), warning,
@@ -553,9 +607,11 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
  * @param {string} by already as text
  * @param {any} siteId
  * @param {string} note
+ * @param {string} [saveId]
  */
-function contactRow_(activity, id, now, by, siteId, note) {
-  return rowFor_(activity.columns, { activity_id: id, timestamp: now, rep: by, site_id: siteId, action: 'contact', note: asText_(note) });
+function contactRow_(activity, id, now, by, siteId, note, saveId) {
+  return rowFor_(activity.columns, { activity_id: id, timestamp: now, rep: by, site_id: siteId, action: 'contact', note: asText_(note),
+    save_id: asText_(saveId || '') });
 }
 
 /**
@@ -574,11 +630,12 @@ function contactRow_(activity, id, now, by, siteId, note) {
  * @returns {SaveOutcome} result: { ok: true, site, warning, areas? } or { ok: false, message }
  */
 function saveDetails_(diary, salesman, siteId, input, now, saveId) {
-  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', () => {
+  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readTab_(diary, DIARY_TABS.activity);
     const lists = readTab_(diary, DIARY_TABS.lists);
     const row = hisRow_(sites, siteId, salesman.rep);
+    if (!redo && savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row), warning: noWarning_() };
     const before = currentSiteOf_(row);
     const checked = checkDetails_(input, before, choicesFor_(lists, salesman.region));
     if (!checked.ok) return checked;
@@ -612,10 +669,11 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     const changes = newPerson ? checked.other : checked.changes;
     const rows = changes.length ? [rowFor_(activity.columns, {
       activity_id: firstId, timestamp: now, rep: by, site_id: siteId, action: 'details', note: asText_(changes.join('; ')),
+      save_id: asText_(saveId || ''),
     })] : [];
     if (newPerson) {
       rows.push(contactRow_(activity, rows.length ? nextId_([firstId], 'A', 7) : firstId, now, by, siteId,
-        contactNote_(next, main, false)));
+        contactNote_(next, main, false), saveId));
     }
     appendRows_(activity.sheet, rows);
     return {
@@ -639,10 +697,11 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
  * @returns {SaveOutcome} result: { ok: true, site, notice? } or { ok: false, message }
  */
 function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
-  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', () => {
+  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readTab_(diary, DIARY_TABS.activity);
     const row = hisRow_(sites, siteId, salesman.rep);
+    if (!redo && savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
     const before = currentSiteOf_(row);
     const checked = checkSnooze_(input, before, dayKey_(now));
     if (!checked.ok) return checked;
@@ -655,7 +714,48 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     setCells_(sites, row._row, cells);
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
       activity_id: nextId_(activity.rows.map((r) => r.activity_id), 'A', 7),
-      timestamp: now, rep: salesman.rep, site_id: siteId, action: 'snooze', next_followup: followUp,
+      timestamp: now, rep: salesman.rep, site_id: siteId, action: 'snooze', next_followup: followUp, save_id: saveId || '',
+    }))]);
+    return { ok: true, site: cardOf_({ ...row, ...cells }) };
+  });
+}
+
+/**
+ * Saves + New order (spec 015, ADR-0016) on one of his Won (Order) sites, **inside the lock**: an
+ * `order` row in `Activity` (Rs., Cash / Credit, note) and the site's repeat-order totals
+ * (`orders`, `orders_rs`). The site's stage and its own Rs. (the first order) never change; the
+ * order's note becomes the last note, like an Update's. An order is work (`worked_at`; it clears a
+ * No answer). Never run twice for one save ID, even with changed content ('report'), like a new site.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {{ rep: string, region: string }} salesman
+ * @param {any} siteId
+ * @param {any} input { order: { value, terms }, note, saveId }
+ * @param {Date} now
+ * @param {string} saveId
+ * @returns {SaveOutcome} result: { ok: true, site } or { ok: false, message }
+ */
+function saveOrder_(diary, salesman, siteId, input, now, saveId) {
+  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'report', () => {
+    const sites = readTab_(diary, DIARY_TABS.sites);
+    const activity = readTab_(diary, DIARY_TABS.activity);
+    const row = hisRow_(sites, siteId, salesman.rep);
+    if (savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
+    const checked = checkOrder_(input, currentSiteOf_(row));
+    if (!checked.ok) return checked;
+    /** @type {Object<string, any>} */
+    const cells = {
+      orders: countOf_(row.orders) + 1, orders_rs: countOf_(row.orders_rs) + checked.value, updated_at: now, worked_at: now,
+    };
+    if (checked.note) {
+      cells.last_note = checked.note;
+      cells.note_at = now;
+    }
+    if (!isBlank_(row.no_answer_at)) cells.no_answer_at = '';
+    setCells_(sites, row._row, textify_(cells));
+    appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
+      activity_id: nextId_(activity.rows.map((r) => r.activity_id), 'A', 7), timestamp: now, rep: salesman.rep,
+      site_id: siteId, action: 'order', value_rs: checked.value, payment_terms: checked.terms, note: checked.note,
+      save_id: saveId || '',
     }))]);
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });

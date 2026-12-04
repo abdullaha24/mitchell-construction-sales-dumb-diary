@@ -128,8 +128,19 @@ function addDays_(key, days) {
 }
 
 /**
- * The follow-up day for a button ('tomorrow', '3days', '1week') or a picked yyyy-MM-dd, which
- * must be a real date from today to a year ahead. Null if not allowed.
+ * A yyyy-MM-dd day, or the Monday after it if it is a Sunday (spec 015, owner S15-19: the quick
+ * follow-up buttons, Snooze, Met and No answer never land on the day off).
+ * @param {string} key
+ */
+function workDay_(key) {
+  return weekdayOf_(key) === 0 ? addDays_(key, 1) : key;
+}
+
+/**
+ * The follow-up day for a button ('tomorrow', '3days', '1week': a Sunday moves to Monday) or a
+ * picked yyyy-MM-dd (any day), which must be a real date from today to a year ahead. Null if not
+ * allowed. ✓ Met and No answer send the exact date the page showed (spec 015): a resend a day later
+ * keeps it, and a day already past is refused.
  * @param {any} choice
  * @param {string} todayKey
  * @returns {string | null}
@@ -137,7 +148,7 @@ function addDays_(key, days) {
 function followUpKey_(choice, todayKey) {
   if (typeof choice !== 'string') return null;
   if (Object.prototype.hasOwnProperty.call(FOLLOW_UP_DAYS, choice)) {
-    return addDays_(todayKey, FOLLOW_UP_DAYS[choice]);
+    return workDay_(addDays_(todayKey, FOLLOW_UP_DAYS[choice]));
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(choice) || addDays_(choice, 0) !== choice) return null;
   return choice >= todayKey && choice <= addDays_(todayKey, LIMITS.followUpDays) ? choice : null;
@@ -482,6 +493,28 @@ function shortDay_(key) {
 }
 
 /**
+ * Checks + New order (spec 015, ADR-0016) on a site as it is now: only a Won (Order) site; Rs. and
+ * Cash / Credit both needed; the note's usual limit. Never trusts the page.
+ * @param {any} input { order: { value, terms }, note }
+ * @param {CurrentSite} current
+ * @returns {{ ok: true, value: number, terms: string, note: string } | Failure}
+ */
+function checkOrder_(input, current) {
+  const order = input && typeof input === 'object' ? input.order : null;
+  if (!order || typeof order !== 'object') return fail_('Something went wrong. Try again.');
+  if (current.stage !== CLOSED_STAGES.filter((s) => s !== LOST_STAGE)[0]) {
+    return fail_('This site is not at Won (Order) now. Open it to check.');
+  }
+  const value = isBlank_(order.value) ? null : parseRs_(order.value);
+  if (value === null || value < 1) return fail_('Type the Rs. of this order.');
+  if (value > LIMITS.valueRs) return fail_(`The Rs. value must be at most ${formatRs_(LIMITS.valueRs)}.`);
+  if (typeof order.terms !== 'string' || !PAYMENT_TERMS.includes(order.terms)) return fail_('Tap Cash or Credit.');
+  const note = tidyText_(input.note, LIMITS.note);
+  if (note === null) return fail_(`The note is too long (${LIMITS.note} letters at most).`);
+  return { ok: true, value, terms: order.terms, note };
+}
+
+/**
  * Checks a Snooze (spec 007, owner P6-1) against the site as it is now. Never trusts the page.
  * Only the three buttons, counted from today; only an open site. `already` is true when the
  * site's follow-up is already on or after that day: a snooze never brings a follow-up earlier.
@@ -497,7 +530,7 @@ function checkSnooze_(input, current, todayKey) {
     return fail_('Tap Tomorrow, 3 days or 1 week.');
   }
   if (CLOSED_STAGES.includes(current.stage)) return fail_('Won and Lost sites have no follow-up.');
-  const followUp = addDays_(todayKey, FOLLOW_UP_DAYS[choice]);
+  const followUp = workDay_(addDays_(todayKey, FOLLOW_UP_DAYS[choice]));
   return { ok: true, followUp, already: !!current.followUp && current.followUp >= followUp };
 }
 

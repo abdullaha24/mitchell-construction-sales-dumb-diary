@@ -17,14 +17,15 @@ const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
 const RIA = 'a'.repeat(64);
 const ADMIN = 'c'.repeat(64);
 const D = new Date('2026-11-04T05:00:00Z');
 /** The served-size pins (bytes of the page as served, before the page data is filled in). */
 // Spec 011's budget: the logo (once in App.html), tappable summaries, the wide screen and the new
 // contact person on both pages; the admin's page also the Plan tab and region summaries.
-const SALESMAN_PIN = 84000;
+// Spec 015 (owner S15-17): the salesman's page (App.html + Rep.html) at most 100,000 bytes.
+const SALESMAN_PIN = 100000;
 const ADMIN_PIN = 111800; // his own page (laptop or phone): spec 011 ~107.7 KB; spec 012's Daily message ~111.7 KB (spec: at most 114,000)
 
 const { s } = (() => {
@@ -135,7 +136,7 @@ function world() {
   const diary = makeSpreadsheet({
     Sites: [SITES, site('S000001', 'RIA', '  // not a comment', '/* kept */  <!-- kept -->  two  spaces')],
     Activity: [['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage', 'value_rs',
-      'payment_terms', 'lost_reason', 'note', 'next_followup']],
+      'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id']],
     Lists: [['list', 'value', 'region', 'added_by', 'active', 'sort'], ['buyer_type', 'Dealer', '', 'owner', true, 10]],
     Links: [['role', 'rep', 'token', 'active', 'issued_at'], ['rep', 'RIA', RIA, true, D], ['owner', '', ADMIN, true, D]],
   }, { name: 'Sales Diary' });
@@ -152,12 +153,14 @@ const page = (sb, k) => sb.doGet({ parameter: { k } }).getContent();
 const pageData = (html) => JSON.parse(/<div id="data" hidden>([^<]*)<\/div>/.exec(html)[1]
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
 
-test('the page data is never touched: it is filled in after the page is stripped', () => {
+test('the page data is never touched: it is filled in after the page is stripped (spec 015: the data itself comes by repLoad)', () => {
   const sb = world();
   const data = pageData(page(sb, RIA));
-  assert.equal(data.sites[0].name, '// not a comment');
-  assert.equal(data.sites[0].note, '/* kept */  <!-- kept -->  two  spaces');
   assert.equal(data.k, RIA);
+  assert.equal(data.kh.length, 32);
+  const load = JSON.parse(JSON.stringify(sb.repLoad(RIA)));
+  assert.equal(load.sites[0].name, '// not a comment');
+  assert.equal(load.sites[0].note, '/* kept */  <!-- kept -->  two  spaces');
 });
 
 test('served pages: no comment lines left, scriptlets filled in, and every script still parses', () => {
@@ -169,7 +172,7 @@ test('served pages: no comment lines left, scriptlets filled in, and every scrip
     const indented = html.replace(/<div id="data" hidden>[^<]*<\/div>/, '').split('\n').filter((l) => /^\s+\S/.test(l));
     assert.deepEqual(indented, [], `${who}: no indentation left`);
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-    assert.equal(scripts.length, who === 'admin' ? 2 : 1);
+    assert.equal(scripts.length, 2, 'App.html and its part (Admin.html or Rep.html)');
     for (const body of scripts) {
       assert.ok(!/^\s*\/\//m.test(body), `${who}: no // comment line`);
       assert.doesNotThrow(() => new vm.Script(body), `${who}: the script parses`);
@@ -180,7 +183,7 @@ test('served pages: no comment lines left, scriptlets filled in, and every scrip
 test('the served script is the source script without its comment lines and indentation', () => {
   // Every code line of the source is in the served script, unchanged apart from its indentation,
   // in the same order; nothing else is.
-  for (const name of ['App', 'Admin']) {
+  for (const name of ['App', 'Admin', 'Rep']) {
     const source = read(name);
     const sourceCode = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].flatMap((m) => m[1].split('\n'))
       .map((l) => l.trimStart()).filter((l) => l && !l.startsWith('//'));
@@ -192,16 +195,17 @@ test('the served script is the source script without its comment lines and inden
 
 test(`served sizes: the salesman's page at most ${SALESMAN_PIN} bytes, the admin's at most ${ADMIN_PIN}`, () => {
   const app = Buffer.byteLength(served(read('App')));
+  const salesman = app + Buffer.byteLength(served(read('Rep')));
   const admin = app + Buffer.byteLength(served(read('Admin')));
-  assert.ok(app <= SALESMAN_PIN, `salesman's page: ${app} bytes served`);
+  assert.ok(salesman <= SALESMAN_PIN, `salesman's page: ${salesman} bytes served`);
   assert.ok(admin <= ADMIN_PIN, `admin's page: ${admin} bytes served`);
   assert.ok(app < Buffer.byteLength(read('App')) * 0.85, 'comments and indentation really go');
 });
 
-test('no function name twice in the page scripts (App.html and Admin.html share one scope)', () => {
-  // Top-level functions: App.html's script is indented 6 spaces, Admin.html's 2 (nested ones may repeat).
-  const names = [['App', 6], ['Admin', 2]].flatMap(([name, indent]) => [...read(name).matchAll(new RegExp(`^ {${indent}}function (\\w+)\\s*\\(`, 'gm'))]
+test('no function name twice in the page scripts (App.html, Admin.html and Rep.html share one scope)', () => {
+  // Top-level functions: App.html's script is indented 6 spaces, Admin.html's and Rep.html's 2 (nested ones may repeat).
+  const names = [['App', 6], ['Admin', 2], ['Rep', 2]].flatMap(([name, indent]) => [...read(name).matchAll(new RegExp(`^ {${indent}}function (\\w+)\\s*\\(`, 'gm'))]
     .map((m) => m[1]));
-  assert.ok(names.includes('renderSum') && names.includes('aSumCards'), 'it finds them');
+  assert.ok(names.includes('renderSum') && names.includes('aSumCards') && names.includes('repStart'), 'it finds them');
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
 });

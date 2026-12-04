@@ -56,11 +56,11 @@ const DIARY_HEADERS = {
     'site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
     'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
     'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at',
-    'earlier_contacts',
+    'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at',
   ],
   Activity: [
     'activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-    'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup',
+    'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id',
   ],
   Lists: ['list', 'value', 'region', 'added_by', 'active', 'sort'],
   Links: ['role', 'rep', 'token', 'active', 'issued_at'],
@@ -123,13 +123,14 @@ const STAGES = ['Visited / Lead', 'Sample / Trial', 'Rate Quoted', 'Won (Order)'
 const FIRST_STAGE = 'Visited / Lead';
 
 /**
- * Follow-up buttons (glossary): days from today. "Pick date" sends a yyyy-MM-dd date.
+ * Follow-up buttons (glossary): days from today; a day that falls on a Sunday moves to Monday
+ * (spec 015, owner S15-19). "Pick date" sends a yyyy-MM-dd date (any day, Sunday too).
  * @type {Object<string, number>}
  */
 const FOLLOW_UP_DAYS = { tomorrow: 1, '3days': 3, '1week': 7 };
 
-/** Limits on typed text, dates and Rs. values (specs 003, 004). */
-const LIMITS = { siteName: 80, contactName: 60, area: 40, note: 200, followUpDays: 365, valueRs: 1000000000 };
+/** Limits on typed text, dates and Rs. values (specs 003, 004; notes 500 since spec 015, S15-7). */
+const LIMITS = { siteName: 80, contactName: 60, area: 40, note: 500, followUpDays: 365, valueRs: 1000000000 };
 
 /** How many earlier contacts a site keeps (spec 011, ADR-0011): the oldest drops off the list. */
 const EARLIER_CONTACTS_MAX = 20;

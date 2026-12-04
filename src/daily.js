@@ -37,10 +37,11 @@ function dailyDay_(day, today) {
 }
 
 /**
- * One salesman's day: `sites` every site he worked (a created, stage_change or update row by him), in
- * the order he first worked it; `made` those he added; `sample` / `quote` those he moved to Sample /
- * Trial or Rate Quoted.
- * @typedef {{ sites: Set<string>, made: Set<string>, sample: Set<string>, quote: Set<string> }} DailyWork
+ * One salesman's day: `sites` every site he worked (a created, stage_change, update or order row by
+ * him), in the order he first worked it; `made` those he added; `sample` / `quote` those he moved to
+ * Sample / Trial or Rate Quoted; `orders` his repeat orders (spec 015: counted for whoever saved it).
+ * @typedef {{ sites: Set<string>, made: Set<string>, sample: Set<string>, quote: Set<string>,
+ *   orders: Array<{ site: string, value: number }> }} DailyWork
  */
 /**
  * The day's facts: each salesman's work (by `Activity.rep`; the admin's rows are never anyone's), and
@@ -65,14 +66,16 @@ function dailyFacts_(moves, start, end) {
   for (const m of moves) {
     const at = m.when.getTime();
     if (at < start || at >= end || !m.site) continue;
-    if (m.value !== null) value.set(m.site, m.value);
+    // A repeat order never changes a site's won Rs. (spec 015, ADR-0016).
+    if (m.value !== null && m.action !== 'order') value.set(m.site, m.value);
     if (m.lostReason) reason.set(m.site, m.lostReason);
     const move = (m.action === 'created' || m.action === 'stage_change') && !!m.to;
     if (move) last.set(m.site, { to: m.to, by: m.by });
     if (!m.by || m.by === ADMIN_ACTOR || !WORK_ACTIONS.includes(m.action)) continue;
     let w = work.get(m.by);
-    if (!w) work.set(m.by, w = { sites: new Set(), made: new Set(), sample: new Set(), quote: new Set() });
+    if (!w) work.set(m.by, w = { sites: new Set(), made: new Set(), sample: new Set(), quote: new Set(), orders: [] });
     w.sites.add(m.site);
+    if (m.action === 'order' && m.value) w.orders.push({ site: m.site, value: m.value });
     if (m.action === 'created') w.made.add(m.site);
     if (move && m.to === st.sample) w.sample.add(m.site);
     if (move && m.to === st.quote) w.quote.add(m.site);
@@ -114,7 +117,7 @@ function activities_(n) {
  */
 function dailyText_(region, reps, facts, sites, day, running) {
   const st = summaryStages_();
-  const total = { n: 0, made: 0, sample: 0, quote: 0, won: 0, wonRs: 0, lost: 0 };
+  const total = { n: 0, made: 0, sample: 0, quote: 0, won: 0, wonRs: 0, lost: 0, orders: 0 };
   /** @param {string} id */
   const nameOf = (id) => {
     const site = sites.get(id);
@@ -135,26 +138,31 @@ function dailyText_(region, reps, facts, sites, day, running) {
     const won = biggestFirst_(wonIds.map((id) => {
       const site = sites.get(id);
       const saved = facts.value.get(id);
-      return { name: nameOf(id), value: saved !== undefined ? saved : (site && site.value) || 0 };
+      return { name: nameOf(id), value: saved !== undefined ? saved : (site && site.value) || 0, repeat: false };
     }));
+    // Spec 015: his repeat orders, under Won with the rest, biggest first: "Askari Homes Rs. 15,000 (repeat)".
+    const orders = w.orders.map((o) => ({ name: nameOf(o.site), value: o.value, repeat: true }));
+    const wonLines = biggestFirst_(won.concat(orders));
     const lost = closed(st.lost);
     const quoted = pick((id) => w.quote.has(id));
     const sample = pick((id) => w.sample.has(id));
     const made = pick((id) => w.made.has(id));
-    const named = new Set([...wonIds, ...lost, ...quoted, ...sample, ...made]);
+    const named = new Set([...wonIds, ...w.orders.map((o) => o.site), ...lost, ...quoted, ...sample, ...made]);
     const followed = pick((id) => !named.has(id));
     total.n += order.length;
     total.made += made.length;
     total.sample += sample.length;
     total.quote += quoted.length;
     total.won += won.length;
-    total.wonRs += won.reduce((sum, x) => sum + x.value, 0);
+    total.wonRs += wonLines.reduce((sum, x) => sum + x.value, 0);
+    total.orders += orders.length;
     total.lost += lost.length;
     /** @param {string[]} ids */
     const names = (ids) => ids.map(nameOf).join(', ');
     return [
       `*${dailySafe_(rep)}* · ${activities_(order.length)}`,
-      ...(won.length ? [`Won: ${won.map((x) => x.name + (x.value ? ` ${formatRs_(x.value)}` : '')).join(', ')}`] : []),
+      ...(wonLines.length ? [`Won: ${wonLines.map((x) => x.name + (x.value ? ` ${formatRs_(x.value)}` : '') +
+        (x.repeat ? ' (repeat)' : '')).join(', ')}`] : []),
       ...(lost.length ? [`Lost: ${lost.map((id) => {
         const site = sites.get(id);
         const why = facts.reason.get(id) || (site && site.lostReason) || '';
@@ -171,7 +179,9 @@ function dailyText_(region, reps, facts, sites, day, running) {
     ...(total.made ? [`New ${total.made}`] : []),
     ...(total.sample ? [`Sample given ${total.sample}`] : []),
     ...(total.quote ? [`Quoted ${total.quote}`] : []),
-    ...(total.won ? [`Won ${total.won}${total.wonRs ? ` ${formatRs_(total.wonRs)}` : ''}`] : []),
+    // Spec 015: Rs. shows whenever there is any won Rs. (repeat orders too).
+    ...(total.won || total.wonRs ? [`Won ${total.won}${total.wonRs ? ` ${formatRs_(total.wonRs)}` : ''}` +
+      (!total.won && total.orders ? ' (repeat orders)' : '')] : []),
     ...(total.lost ? [`Lost ${total.lost}`] : []),
   ].join(' · ');
   return [`*${region} · ${weekdayDay_(day)}${running ? ' (so far)' : ''}*\n${line}`, ...blocks].join('\n\n');

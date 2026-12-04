@@ -137,15 +137,19 @@ function saveIdOf_(input) {
 
 /**
  * Saves an Update to one of his sites (spec 004). The reply carries only that site's card, or
- * { ok: false, message }. Checks run inside the lock (saveUpdate_).
+ * { ok: false, message }. Checks run inside the lock (saveUpdate_). Spec 015: ✓ Met is an Update
+ * with the note "Met"; No answer one with `noAnswer: true` (the card keeps its last note); both
+ * send the exact follow-up date. + New order (`order: { value, terms }`) goes here too (saveOrder_).
  * @param {any} k his link code
  * @param {any} siteId
- * @param {any} input { stage, value, terms, lostReason, followUp, note, phone, saveId }
+ * @param {any} input { stage, value, terms, lostReason, followUp, note, phone, saveId, noAnswer } or
+ *   { order: { value, terms }, note, saveId }
  */
 function repUpdateSite(k, siteId, input) {
   return forSalesman_(() => {
     const { salesman, diary } = requireRep_(k);
-    return saveUpdate_(diary, salesman, siteId, input, new Date(), saveIdOf_(input)).result;
+    const save = input && typeof input === 'object' && input.order ? saveOrder_ : saveUpdate_;
+    return save(diary, salesman, siteId, input, new Date(), saveIdOf_(input)).result;
   });
 }
 
@@ -179,30 +183,48 @@ function repSnoozeSite(k, siteId, input) {
 }
 
 /**
- * Which of his recent saves already reached the sheet (spec 005): asked once when his page
- * reopens with saves it never heard back about, so they aren't shown as unsaved or sent twice.
- * Only his own save IDs can match (the record is keyed by his code). Sends nothing new.
+ * Which of his recent saves already reached the sheet (spec 005): asked when his page reopens with
+ * saves it never heard back about, and before each save is sent again by itself (spec 015), so
+ * none is shown as unsaved or run twice. Only his own save IDs can match (keyed by his code).
+ * Sends nothing new. `since` (spec 015, ADR-0014): when a save waited longer than the 6-hour
+ * memory may keep it, the time (ms, Google's clock) from which `Activity` is also searched for its
+ * `save_id`; `from` in the reply says from when it was searched.
  * @param {any} k his link code
  * @param {any} saveIds up to 50 one-time save IDs
- * @returns {{ ok: true, landed: string[] }}
+ * @param {any} [since]
+ * @returns {{ ok: true, landed: string[], from?: number }}
  */
-function repSaveStatus(k, saveIds) {
+function repSaveStatus(k, saveIds, since) {
   return forSalesman_(() => {
-    const { salesman } = requireRep_(k);
-    return { ok: true, landed: landedSaves_(salesman.rep, saveIds) };
+    const { salesman, diary } = requireRep_(k);
+    return { ok: true, ...landedSaves_(salesman.rep, saveIds, diary, since, new Date()) };
   });
 }
 
+/** How far back `Activity` is searched for a save's ID (spec 015): saves older than this are "not sure". */
+const SAVE_LOOKBACK_DAYS = 14;
+
 /**
  * Which of up to 50 one-time save IDs were saved under `who` (a salesman's code, or the admin's
- * key): nobody can learn about anyone else's saves.
+ * key): nobody can learn about anyone else's saves. The 6-hour memory first; then, only if `since`
+ * is a time in the last SAVE_LOOKBACK_DAYS (or earlier: searched from that limit) and some ID is
+ * not found, the `save_id` of `Activity` rows from then on, read from the bottom (never whole).
  * @param {string} who
  * @param {any} saveIds
- * @returns {string[]}
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {any} since
+ * @param {Date} now
+ * @returns {{ landed: string[], from?: number }}
  */
-function landedSaves_(who, saveIds) {
-  const ids = Array.isArray(saveIds) ? saveIds.slice(0, 50) : [];
+function landedSaves_(who, saveIds, diary, since, now) {
+  const ids = (Array.isArray(saveIds) ? saveIds.slice(0, 50) : [])
+    .filter((id) => typeof id === 'string' && /^[A-Za-z0-9]{8,40}$/.test(id));
   const cache = CacheService.getScriptCache();
-  return ids.filter((id) => typeof id === 'string' && /^[A-Za-z0-9]{8,40}$/.test(id) &&
-    cache.get(`save:${who}:${id}`) !== null);
+  const inCache = new Set(ids.filter((id) => cache.get(`save:${who}:${id}`) !== null));
+  if (inCache.size === ids.length || typeof since !== 'number' || !isFinite(since) || since > now.getTime()) {
+    return { landed: ids.filter((id) => inCache.has(id)) };
+  }
+  const from = Math.max(since, now.getTime() - SAVE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+  const found = new Set(activitySince_(diary, from).filter((m) => m.by === who).map((m) => m.saveId));
+  return { landed: ids.filter((id) => inCache.has(id) || found.has(id)), from };
 }

@@ -15,9 +15,9 @@ const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
 const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup'];
+  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
 const RIA = 'a'.repeat(64);
 const SH = 'b'.repeat(64);
 const ADMIN = 'c'.repeat(64);
@@ -152,7 +152,7 @@ test('a contact-only Update: new main, old to the top of Earlier contacts, one c
   assert.deepEqual({ ...rows[1], timestamp: 'D' }, {
     activity_id: 'A0000004', timestamp: 'D', rep: 'RIA', site_id: 'S000001', action: 'contact', from_stage: '', to_stage: '',
     value_rs: '', payment_terms: '', lost_reason: '', note: 'New contact: Bilal · 923001234567 (was Asif · 923331112222)',
-    next_followup: '',
+    next_followup: '', save_id: '',
   });
   assert.deepEqual([r.site.contactName, r.site.phone], ['Bilal', '923001234567']);
   assert.deepEqual(r.site.earlier, [{ name: 'Asif', phone: '923331112222', till: TODAY },

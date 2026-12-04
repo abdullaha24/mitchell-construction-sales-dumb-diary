@@ -13,9 +13,9 @@ const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
 const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup'];
+  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
 const LISTS = ['list', 'value', 'region', 'added_by', 'active', 'sort'];
 const LINKS = ['role', 'rep', 'token', 'active', 'issued_at'];
 
@@ -176,7 +176,7 @@ test('repCheckPhone: a new number, a blank one and a wrong one', () => {
 test('repAddSite: the exact Sites and Activity rows, who and where from the link', () => {
   const w = world();
   const tomorrow = karachiDay(1);
-  const reply = w.s.repAddSite(RIA, { ...GOOD, rep: 'SH', region: 'South' });
+  const reply = w.s.repAddSite(RIA, { ...GOOD, rep: 'SH', region: 'South', saveId: 'addSave0001' });
   assert.equal(reply.ok, true);
   assert.equal(reply.savedId, undefined, 'the reply never shows team-wide IDs');
   assert.equal(w.diary.getSheetByName('Sites').getDataRange().getValues()[4][0], 'S000004');
@@ -191,7 +191,7 @@ test('repAddSite: the exact Sites and Activity rows, who and where from the link
     area: 'DHA', contact_name: 'Bilal', contact_phone: '923331112222',
     products: 'Waterproofing Job | Mortars, Plasters & Putties', stage: 'Visited / Lead', value_rs: '',
     payment_terms: '', lost_reason: '', next_followup: 'D', last_note: '', created_at: 'D', updated_at: 'D',
-    worked_at: 'D', note_at: '', earlier_contacts: '', // no note, so no note_at
+    worked_at: 'D', note_at: '', earlier_contacts: '', orders: '', orders_rs: '', no_answer_at: '', // no note, so no note_at
   });
   assert.equal(w.diary.getSheetByName('Sites')._numberFormat(5, 8), '@', 'phone cell set to text first');
 
@@ -201,7 +201,7 @@ test('repAddSite: the exact Sites and Activity rows, who and where from the link
   assert.equal(act.next_followup.getTime(), followUp.getTime());
   assert.deepEqual({ ...act, timestamp: 'D', next_followup: 'D' }, {
     activity_id: 'A0000004', timestamp: 'D', rep: 'RIA', site_id: 'S000004', action: 'created', from_stage: '',
-    to_stage: 'Visited / Lead', value_rs: '', payment_terms: '', lost_reason: '', note: '', next_followup: 'D',
+    to_stage: 'Visited / Lead', value_rs: '', payment_terms: '', lost_reason: '', note: '', next_followup: 'D', save_id: 'addSave0001',
   });
 });
 

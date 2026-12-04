@@ -15,9 +15,9 @@ const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
 const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup'];
+  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
 const RIA = 'a'.repeat(64);
 const SH = 'b'.repeat(64);
 const OWNER = 'owner@example.com';
@@ -76,12 +76,10 @@ function world({ meta = metaTabs(), sites = [] } = {}) {
   return { s: src.sandbox, props, metaData, meta, ui: app._ui };
 }
 const kept = (w) => JSON.parse(w.props._store.get('salesmen'));
-/** The page data inside his app's HTML, as his phone gets it. */
+/** His page's data as his phone gets it (spec 015: the light page, then repLoad), and all of it as text. */
 function pageData(w, code) {
-  const html = w.s.doGet({ parameter: { k: code } }).getContent();
-  const text = /<div id="data" hidden>([^<]*)<\/div>/.exec(html)[1]
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  return { data: JSON.parse(text), html };
+  const data = JSON.parse(JSON.stringify(w.s.repLoad(code)));
+  return { data, html: w.s.doGet({ parameter: { k: code } }).getContent() + JSON.stringify(data) };
 }
 
 // ------------------------------------------------------------------------------ His page

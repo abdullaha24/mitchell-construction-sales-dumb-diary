@@ -29,10 +29,11 @@ test('Sales Diary headers match the data model', () => {
     'site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
     'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
     'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts',
+    'orders', 'orders_rs', 'no_answer_at',
   ]);
   assert.deepEqual(headers.Activity, [
     'activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-    'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup',
+    'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id',
   ]);
   assert.deepEqual(headers.Lists, ['list', 'value', 'region', 'added_by', 'active', 'sort']);
   assert.deepEqual(headers.Links, ['role', 'rep', 'token', 'active', 'issued_at']);

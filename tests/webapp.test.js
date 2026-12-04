@@ -14,7 +14,7 @@ const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const LINKS = ['role', 'rep', 'token', 'active', 'issued_at'];
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
 const LISTS = ['list', 'value', 'region', 'added_by', 'active', 'sort'];
 const siteRow = (id, rep, name, phone) => [id, rep, 'North', name, 'Dealer', 'DHA', `${name} contact`, phone,
   '', 'Visited / Lead', '', '', '', NOW, '', NOW, NOW];
@@ -29,7 +29,7 @@ function world({ links, metaTabs = metaDataTabs(), diaryOpens = true, sites } = 
     Sites: sites || [SITES, siteRow('S000001', 'RIA', 'F-11 Tower', '923001234567'), siteRow('S000002', 'SH', 'Gulberg Mall', '923007654321')],
     Lists: [LISTS, ['buyer_type', 'Dealer', '', 'owner', true, 10], ['area', 'DHA', 'North', 'RIA', true, 10]],
     Activity: [['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage', 'value_rs',
-      'payment_terms', 'lost_reason', 'note', 'next_followup']],
+      'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id']],
     Links: links || [
       LINKS,
       ['rep', 'RIA', RIA_CODE, true, NOW],
@@ -52,7 +52,7 @@ function world({ links, metaTabs = metaDataTabs(), diaryOpens = true, sites } = 
     CacheService: makeCacheService(),
     HtmlService: makeHtmlService(),
   });
-  return { doGet: (e) => src.sandbox.doGet(e), opened, diary };
+  return { doGet: (e) => src.sandbox.doGet(e), opened, diary, s: src.sandbox };
 }
 
 const visit = (w, k) => w.doGet({ parameter: k === undefined ? {} : { k } });
@@ -73,7 +73,7 @@ function assertSafePage(page) {
   return html;
 }
 
-/** The page data a salesman's app carries, decoded as the browser would. */
+/** The page data a page carries, decoded as the browser would (spec 015: the light page's). */
 function appData(page) {
   const match = /<div id="data" hidden>([^<]*)<\/div>/.exec(page.getContent());
   assert.ok(match, 'the app page carries its data');
@@ -81,58 +81,79 @@ function appData(page) {
     .replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   return JSON.parse(decoded);
 }
+const crypto = require('node:crypto');
+const scramble = (code) => crypto.createHash('sha256').update(code).digest('hex').slice(0, 32);
+const thrown = (fn) => { try { fn(); } catch (e) { return e.message; } return 'nothing thrown'; };
+const DOESNT_WORK = "This link doesn't work. Ask the admin for a new one.";
 
-test("a salesman's link opens his app with his own sites and his own code only", () => {
-  const page = visit(world(), RIA_CODE);
+test("spec 015: a salesman's link opens his app LIGHT: his own code and its scramble, no data; repLoad brings his own sites only", () => {
+  const w = world();
+  const page = visit(w, RIA_CODE);
   assert.equal(page.getTitle(), 'Sales Diary');
   const html = page.getContent();
   assert.ok(html.includes('+ New Site'));
-  const data = appData(page);
-  assert.equal(data.rep, 'RIA');
-  assert.equal(data.k, RIA_CODE, 'his page needs his own code to save');
-  assert.deepEqual(data.sites.map((x) => x.name), ['F-11 Tower']);
-  for (const secret of ['Gulberg Mall', '923007654321', OWNER_CODE, CANCELLED_CODE, ODD_CODE]) {
+  assert.ok(html.includes('Opening your diary…'), 'the logo strip and "Opening your diary…" show at once');
+  assert.deepEqual(appData(page), { k: RIA_CODE, kh: scramble(RIA_CODE) }, 'no data: it comes with repLoad');
+  for (const secret of ['F-11 Tower', 'Gulberg Mall', '923007654321', OWNER_CODE, CANCELLED_CODE, ODD_CODE]) {
     assert.ok(!html.includes(secret), `the page leaks ${secret}`);
   }
+  const data = JSON.parse(JSON.stringify(w.s.repLoad(RIA_CODE)));
+  assert.equal(data.rep, 'RIA');
+  assert.deepEqual(data.sites.map((x) => x.name), ['F-11 Tower']);
+  assert.ok(!JSON.stringify(data).includes('Gulberg Mall'));
 });
 
 test("a salesman's link writes nothing when the page opens", () => {
   const w = world();
   visit(w, RIA_CODE);
+  w.s.repLoad(RIA_CODE);
   assert.deepEqual(w.diary._writes(), []);
 });
 
-test("the owner's link opens the admin screen (spec 008): everyone's sites, his own code only", () => {
+test("the owner's link opens the admin screen light (spec 008, 015): his own code only; adminPageLoad brings everyone's sites", () => {
   const w = world();
   const page = visit(w, OWNER_CODE);
   assert.equal(page.getTitle(), 'Sales Diary · Admin');
   const html = page.getContent();
-  const data = appData(page);
-  assert.equal(data.admin, true);
-  assert.equal(data.k, OWNER_CODE, 'his page needs his own code to save');
-  assert.deepEqual(data.sites.map((x) => `${x.rep} ${x.name}`).sort(), ['RIA F-11 Tower', 'SH Gulberg Mall']);
+  assert.deepEqual(appData(page), { k: OWNER_CODE, admin: true });
   assert.ok(html.includes('function adminRender()'), "the admin's part is in his page");
-  for (const secret of [RIA_CODE, CANCELLED_CODE, ODD_CODE]) assert.ok(!html.includes(secret), 'no other link code');
+  assert.ok(!html.includes('function repStart('), "the salesman's own part is not");
+  for (const secret of [RIA_CODE, CANCELLED_CODE, ODD_CODE, 'F-11 Tower']) assert.ok(!html.includes(secret), 'no other link code, no data');
+  const data = JSON.parse(JSON.stringify(w.s.adminPageLoad(OWNER_CODE)));
+  assert.deepEqual(data.sites.map((x) => `${x.rep} ${x.name}`).sort(), ['RIA F-11 Tower', 'SH Gulberg Mall']);
   assert.deepEqual(w.diary._writes(), []);
 });
 
-test("a salesman's page never carries the admin's part", () => {
+test("a salesman's page never carries the admin's part; it carries his own (Rep.html)", () => {
   const html = visit(world(), RIA_CODE).getContent();
   assert.ok(!html.includes('function adminRender'));
   assert.ok(!html.includes('Late & cold'));
+  assert.ok(html.includes('function repStart('));
   assert.ok(!html.includes('<?'), 'no template code left over');
 });
 
-test('cancelled, unknown, badly shaped or missing codes all get the same "doesn\'t work" page', () => {
+test('badly shaped or missing codes all get the same "doesn\'t work" page, with no script and no sheet opened', () => {
   const w = world();
   const pages = [
-    visit(w, CANCELLED_CODE), visit(w, ODD_CODE), visit(w, 'hello'), visit(w, `${RIA_CODE}a`),
-    visit(w, RIA_CODE.toUpperCase()), visit(w, ''), visit(w, undefined), w.doGet({}), w.doGet(undefined),
+    visit(w, 'hello'), visit(w, `${RIA_CODE}a`), visit(w, RIA_CODE.toUpperCase()), visit(w, ''), visit(w, undefined),
+    w.doGet({}), w.doGet(undefined),
   ].map((page) => assertSafePage(page));
   for (const html of pages) {
     assert.match(html, NO_LINK);
     assert.ok(html.includes('Ask the admin for a new one.'));
-    assert.equal(html, pages[0], 'every refusal looks the same: it never hints whether a link existed');
+    assert.equal(html, pages[0]);
+  }
+  assert.deepEqual(w.opened, []);
+});
+
+test('spec 015: cancelled and unknown codes get the same light page as a working one; repLoad refuses them (that wipes the phone)', () => {
+  const w = world();
+  const light = (code) => visit(w, code).getContent().replace(code, 'K').replace(scramble(code), 'H');
+  assert.equal(light(CANCELLED_CODE), light(ODD_CODE), 'nothing hints whether a link existed');
+  assert.equal(light(CANCELLED_CODE), light(RIA_CODE), 'the same page as a working link: only its own code differs');
+  for (const code of [CANCELLED_CODE, ODD_CODE]) {
+    assert.deepEqual(appData(visit(w, code)), { k: code, kh: scramble(code) });
+    assert.equal(thrown(() => w.s.repLoad(code)), DOESNT_WORK);
   }
 });
 
@@ -144,10 +165,12 @@ test('junk codes open no sheet at all', () => {
   assert.deepEqual(w.opened, []);
 });
 
-test('a salesman removed from Rep_Mapping gets the "doesn\'t work" page', () => {
+test('a salesman removed from Rep_Mapping: his page refuses him ("doesn\'t work")', () => {
   const tabs = metaDataTabs();
   tabs.Rep_Mapping = tabs.Rep_Mapping.filter((row) => row[0] !== 'RIA');
-  assert.match(assertSafePage(visit(world({ metaTabs: tabs }), RIA_CODE)), NO_LINK);
+  const w = world({ metaTabs: tabs });
+  assert.deepEqual(appData(visit(w, RIA_CODE)), { k: RIA_CODE, kh: scramble(RIA_CODE) });
+  assert.equal(thrown(() => w.s.repLoad(RIA_CODE)), DOESNT_WORK);
 });
 
 test('Google failing gives "Something went wrong", never "doesn\'t work", and no code', () => {
@@ -169,13 +192,13 @@ test('page loads never write to any sheet', () => {
   assert.deepEqual(w.diary._writes(), []);
 });
 
-test('whatever is in the sheet is escaped on the page', () => {
+test('whatever is in the sheet never reaches the page itself; it arrives intact as data', () => {
   const evil = '<img src=x onerror=alert(1)></div><script>alert(2)</script>';
   const w = world({ sites: [SITES, siteRow('S000001', 'RIA', evil, '')] });
   const page = visit(w, RIA_CODE);
   const html = page.getContent();
   assert.deepEqual(html.match(/<img[^>]*?src="[^"]{0,22}/gi), ['<img alt="Mitchell Construction Chemicals" src="data:image/png;base64,'],
     'no raw <img>: the only one is the logo (spec 011)');
-  assert.equal((html.match(/<script>/g) || []).length, 1, 'only the page\'s own script');
-  assert.equal(appData(page).sites[0].name, evil, 'the name arrives intact, as text');
+  assert.equal((html.match(/<script>/g) || []).length, 2, "only the page's own scripts (App.html and Rep.html)");
+  assert.equal(JSON.parse(JSON.stringify(w.s.repLoad(RIA_CODE))).sites[0].name, evil, 'the name arrives intact, as text');
 });

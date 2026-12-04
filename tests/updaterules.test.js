@@ -95,10 +95,10 @@ test('open stages need a follow-up; Won and Lost have none (owner P4-3)', () => 
 
 // ------------------------------------------------------------------------------------- Notes
 
-test('notes are tidied and up to 200 letters', () => {
+test('notes are tidied and up to 500 letters (spec 015)', () => {
   assert.equal(update({ stage: 'Visited / Lead', followUp: 'tomorrow', note: ' met  Asif ' }).update.note, 'met Asif');
-  assert.deepEqual(update({ stage: 'Visited / Lead', followUp: 'tomorrow', note: 'x'.repeat(201) }),
-    { ok: false, message: 'The note is too long (200 letters at most).' });
+  assert.deepEqual(update({ stage: 'Visited / Lead', followUp: 'tomorrow', note: 'x'.repeat(501) }),
+    { ok: false, message: 'The note is too long (500 letters at most).' });
 });
 
 // ------------------------------------------------------------------------------ Number gate

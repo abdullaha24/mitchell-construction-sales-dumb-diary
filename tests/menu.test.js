@@ -60,7 +60,7 @@ function world(options = {}) {
 
 // ----------------------------------------------------------------------------------- Safety
 
-test('the only public functions are the 21 specs 002 to 012 list', () => {
+test('the only public functions are the 23 specs 002 to 015 list', () => {
   const { src } = world();
   const publicFunctions = Object.keys(src.sandbox)
     .filter((name) => !src.globalNamesBefore.has(name))
@@ -69,7 +69,8 @@ test('the only public functions are the 21 specs 002 to 012 list', () => {
     'adminPageDaily', 'adminPageLoad', 'adminPageSaveStatus', 'adminPageSummary', 'adminPageUpdateSite',
     'doGet', 'menuCheckSetup', 'menuLinks', 'menuRefreshSalesmen', 'onOpen',
     'ownerCancelLink', 'ownerListLinks', 'ownerNewLink',
-    'repAddSite', 'repCheckPhone', 'repEditSite', 'repLoad', 'repSaveStatus', 'repSnoozeSite', 'repSummary', 'repUpdateSite',
+    'repAddSite', 'repCheckPhone', 'repEditSite', 'repLoad', 'repSaveStatus', 'repScoreboard', 'repSiteHistory', 'repSnoozeSite',
+    'repSummary', 'repUpdateSite',
   ]);
 });
 
@@ -243,7 +244,7 @@ test('a Meta-Data problem row is listed under Check these', () => {
 
 const SITES_HEADER = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at'];
 const siteWith = (rep, phone) => SITES_HEADER.map((h) => ({ site_id: 'S1', rep, site_name: 'x', contact_phone: phone })[h] ?? '');
 
 test('Check setup lists sites with no phone number per salesman, North to South', () => {

@@ -14,9 +14,9 @@ const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
 const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'contact_name',
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
-  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'owner notes'];
+  'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts', 'orders', 'orders_rs', 'no_answer_at', 'owner notes'];
 const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
-  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup'];
+  'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
 const LINKS = ['role', 'rep', 'token', 'active', 'issued_at'];
 const RIA = 'a'.repeat(64);
 const SH = 'b'.repeat(64);
@@ -197,7 +197,7 @@ test('Snooze: one snooze row in Activity, and nothing typed becomes a formula', 
   assert.equal(a.next_followup.toISOString(), dayStart(karachiDay(3)).toISOString());
   assert.deepEqual({ ...a, timestamp: 'D', next_followup: 'D' }, {
     activity_id: 'A0000008', timestamp: 'D', rep: 'RIA', site_id: 'S000001', action: 'snooze', from_stage: '',
-    to_stage: '', value_rs: '', payment_terms: '', lost_reason: '', note: '', next_followup: 'D',
+    to_stage: '', value_rs: '', payment_terms: '', lost_reason: '', note: '', next_followup: 'D', save_id: '',
   });
   assert.equal(activityRows(w).length, 2);
   assert.ok(!JSON.stringify(w.diary._snapshot()).includes('FORMULA('));
