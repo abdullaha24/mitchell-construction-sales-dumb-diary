@@ -166,7 +166,7 @@ function look() {
       for (const a of world.diary.getSheetByName('Activity').getDataRange().getValues().slice(1)) {
         const id = String(a[ACTIVITY.indexOf('save_id')]);
         counts[id] = (counts[id] || 0) + 1;
-        assert.ok(counts[id] === 1, why(`2. ${id} written twice`, s));
+        assert.ok(counts[id] === 1, why(`2. ${id} written twice: ${JSON.stringify(world.diary.getSheetByName('Activity').getDataRange().getValues().filter((r) => String(r[12]) === id))}`, s));
       }
       for (const e of s.queue) if (e.refused && e.status === 'failed') refused.add(e.id);
       const sent = await page.evaluate(() => window.__calls.splice(0));

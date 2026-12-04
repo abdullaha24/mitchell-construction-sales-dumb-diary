@@ -765,11 +765,15 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
  * What a save sent, as text: tells a plain repeat from a resend with different content. Not
  * `seen` (spec 008): it says what Google had when the form opened, not what he is saving (that is
  * the fields and `touched`, which stay part of it); a retry of a save keeps the same form, so it
- * is still recognised as the same save.
+ * is still recognised as the same save. Keys in name order (spec 015): the same save sent again from
+ * another screen (a ✓ Met / No answer reopened in the Update form) may list them in another order.
  * @param {any} siteId
  * @param {any} input
  */
 function fingerprintOf_(siteId, input) {
   const { saveId, seen, ...rest } = input && typeof input === 'object' ? input : { saveId: '', seen: null };
-  return JSON.stringify([siteId, rest]);
+  /** @param {any} x @returns {any} */
+  const sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === 'object'
+    ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, sorted(x[key])])) : x);
+  return JSON.stringify([siteId, sorted(rest)]);
 }

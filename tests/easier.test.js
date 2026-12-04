@@ -142,6 +142,18 @@ test('a landed save sent again after the 6-hour memory is gone is never run agai
   assert.equal(w.activity().length, rows + 1);
 });
 
+test('a No answer whose reply was lost, saved again from the Update form (its keys in another order): written once', () => {
+  const w = world();
+  const seen = { stage: LEAD, value: null, terms: '', lostReason: '', followUp: karachiDay(0) };
+  const tap = { stage: LEAD, value: '', terms: '', lostReason: '', followUp: karachiDay(1), note: 'No answer', phone: '', saveId: 'noAnsLost01',
+    seen, touched: ['followUp'], noAnswer: true };
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', tap)).ok, true);
+  const again = { noAnswer: true, saveId: 'noAnsLost01', note: 'No answer', phone: '', followUp: karachiDay(1), lostReason: '', terms: '',
+    value: '', stage: LEAD, seen: { ...seen, via: [{ name: 'Asif', phone: '923001234567' }] }, touched: ['followUp'] };
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', again)).ok, true);
+  assert.equal(w.activity().length, 1, 'the same save: not run again');
+});
+
 test('repSaveStatus: the 6-hour memory first; with `since`, Activity from then (14 days at most), never anyone else\'s', () => {
   const w = world();
   w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: '3days', note: 'a', saveId: 'statusA0001' });
