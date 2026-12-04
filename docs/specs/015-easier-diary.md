@@ -229,8 +229,8 @@ the diary is something a salesman wants to open and the owner's numbers are righ
   reverse of `adminParts`). Salesman's page cap **84,000 → 100,000** (S15-17); if the build
   measures more, the owner is told before raising it again. The admin's pin is set from a
   measurement after the build (shared parts: resend, banner, Back, weekdays, notes, Sundays,
-  orders in counts) and stated in this spec. **As built:** salesman's page 99,639 bytes served
-  (`App.html` 88,870 + `Rep.html` 10,769; 361 bytes left under 100,000); admin's page 118,926
+  orders in counts) and stated in this spec. **As built:** salesman's page 99,677 bytes served
+  (`App.html` 88,908 + `Rep.html` 10,769; 323 bytes left under 100,000); admin's page 118,964
   (`App.html` + `Admin.html`), pinned at **119,500** (was 111,800).
 - Docs in the same change: `data-model.md`, AGENTS.md (allow-list 23, page caps, the ADR-0004 line
   "his own sites' activity"), ADR-0004 gets a pointer to ADR-0015, `handoff.md`.
@@ -311,7 +311,7 @@ Choices the build made where the spec left room (2026-12-04; closest to the owne
 10. **History lines**: an Update shows its note (Met, No answer…) or its Rs., else *"Follow-up <day>"*;
     numbers as he knows them (0300 1234567).
 11. **Page size**: to fit 100,000, the team-table styles moved to `Admin.html` and some page code was
-    shared. 361 bytes are left: the speed pass (spec 013) should find room before anything else is
+    shared. 323 bytes are left: the speed pass (spec 013) should find room before anything else is
     added.
 12. The PDF user guides were not rebuilt (owner: only when asked); `scripts/guide/shots.js` still
     taps *+ New area* and needs updating when the guide is next built.
