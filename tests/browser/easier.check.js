@@ -217,6 +217,12 @@ function stub() {
   await page.click('#unsent');
   assert.deepEqual(await names(), ['Later Site'], 'the banner lists those sites');
   assert.equal(await depth(), 1);
+  await card('Later Site').locator('.name').click();
+  assert.equal(await page.inputValue('#u-note'), 'called from the road', 'the save as he left it');
+  assert.equal(await depth(), 2);
+  await page.click('#cancel');
+  assert.deepEqual(await names(), ['Later Site'], "Back: the banner's list again");
+  assert.equal(await depth(), 1);
   await page.goBack();
   await page.waitForFunction(() => nav.d === 0 && document.querySelectorAll('#sites .card').length === 6);
   await page.evaluate(() => { window.__offline = false; window.dispatchEvent(new Event('online')); });

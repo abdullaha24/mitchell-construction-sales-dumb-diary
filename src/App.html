@@ -1876,7 +1876,9 @@
         fromNew = 0;
         if (back && sum.o) { navTo(sum.d); showOnly('summary'); sum.o = 0; renderSum(); return scrollTo(0, sum.ly); }
         sum.o = 0;
-        navTo(0);
+        // (back to the red banner's list if he opened the site from it)
+        if (!back) banList = 0;
+        navTo(banList ? 1 : 0);
         showOnly('list');
         renderList();
         if (back) scrollTo(0, listScroll);
