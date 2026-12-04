@@ -4,8 +4,8 @@
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
 ## Where we are
-**Live: deployment version 15** (2026-11-12), same address since phase 1. Launched to the 7 salesmen
-on 2026-11-05. `main` = GitHub; **2026-12-04: `main` is ahead of live** (spec 015 built, not deployed).
+**Live: deployment version 16** (2026-12-04, spec 015), same address since phase 1. Launched to the 7 salesmen
+on 2026-11-05. `main` = GitHub = what is deployed.
 
 - **Salesman** (his private link): Today's Chase / Hot Pipeline / All My Parties (search, area
   filter), his monthly target, cards with Call / WhatsApp, last-spoken line, going cold, Snooze;
@@ -48,15 +48,15 @@ on 2026-11-05. `main` = GitHub; **2026-12-04: `main` is ahead of live** (spec 01
 
 ## Next
 0000. **Spec 015 (Approved 2026-12-04): an easier diary**, from the DSS usability test (owner answers
-   S15-1 … S15-21 in `open-questions.md`; ADRs 0014–0016 Accepted). **Built and reviewed, in `main`,
-   NOT live yet** (2026-12-04): one builder subagent, then two cold reviewers (server / pages) over
+   S15-1 … S15-21 in `open-questions.md`; ADRs 0014–0016 Accepted). **Built, reviewed and LIVE as version 16**
+   (2026-12-04): one builder subagent, then two cold reviewers (server / pages) over
    5 fix rounds until both came back clean. 503 unit tests + 14 browser checks (new: `easier`,
    `easier-hard`, `resend-random`). Served: salesman 99,218 (cap 100,000, ~780 bytes left: spec 013
    must make room before anything else is added), admin 116,548 (pin 116,600). Deviations: the
-   spec's "Build notes" (36). **Before the push (needs the owner's OK):** add the live columns
-   `Sites.orders`, `Sites.orders_rs`, `Sites.no_answer_at`, `Activity.save_id` (header in row 1; any
-   position), then Check setup, then `clasp push --force` + `update-deployment`. The new code fails
-   without them. **Owner to confirm:** §5 changed in build (a follow-up day 1–14 days past saves as
+   spec's "Build notes" (36). Live columns added with the owner's OK (2026-12-04): `Sites` U–W
+   `orders`, `orders_rs`, `no_answer_at`; `Activity` M `save_id`. Pushed, pulled back (all files
+   match git), `update-deployment` @16. Live smoke as `DSS`: opens in ~3 s, list in ~6 s, ✓ Met /
+   No answer shown, scoreboard *"December: Rs. … won"* (no target), no errors. **Owner to confirm:** §5 changed in build (a follow-up day 1–14 days past saves as
    today instead of being refused). **After deploy:** live check of Back in Google's frame, Android
    Chrome and WhatsApp's browser (esp. the double step back after "Is this a new person?" and
    Save from two screens deep), then re-test live as `DSS`. Left as is (Build notes): one dead

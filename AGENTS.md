@@ -30,12 +30,15 @@ Read before any product or UI work:
 
 ## Status
 
-**Live as deployment version 15** (2026-11-12): phases 0–7 (specs 001–008), summaries (009–010),
-spec 011 (Mitchell look, tappable summaries for the review meeting, Plan tab, new contact person) and
-spec 012 (the Admin's daily region message for the WhatsApp groups).
+**Live as deployment version 16** (2026-12-04): phases 0–7 (specs 001–008), summaries (009–010),
+spec 011 (Mitchell look, tappable summaries for the review meeting, Plan tab, new contact person),
+spec 012 (the Admin's daily region message for the WhatsApp groups) and spec 015 (an easier diary:
+saves resend by themselves, Back, last list on the phone, ✓ Met / No answer, history, repeat orders,
+his scoreboard).
 Launched to the 7 salesmen on 2026-11-05; bugs are fixed as they come in. Spec 014 (quotes from the
-diary, Approved 2026-11-16) is **on hold** (owner, 2026-12-04). Next: the owner's checks (specs
-009–012) and the speed pass (spec 013). Current state, next step and IDs: `docs/plans/handoff.md`.
+diary, Approved 2026-11-16) is **on hold** (owner, 2026-12-04). Next: the live checks of spec 015 (Back in
+Google's frame, re-test as DSS, then DSS cleanup), the owner's checks (specs 009–012) and the speed
+pass (spec 013; the salesman's page has < 1 KB left under its cap). Current state, next step and IDs: `docs/plans/handoff.md`.
 
 ## Commands
 
