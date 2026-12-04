@@ -1,6 +1,6 @@
 # Handoff: start here
 
-> Updated 2026-11-17, session 9. **Every session: read this first, and update it before you
+> Updated 2026-12-04, session 10. **Every session: read this first, and update it before you
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
 ## Where we are
@@ -46,7 +46,15 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 - Speed (agent, Chromium, warm, v14): admin's page opens in ~4.7 s; a summary in 2–3.5 s.
 
 ## Next
-00. **Build spec 014: quotes from the diary** (Approved 2026-11-16; ADR-0013 Accepted). Two repos:
+000. **RIA has left; Asif Raza (`AR`) replaces him in North** (owner, 2026-12-04). No code change
+   needed (RIA had 0 sites, 0 `Activity` rows, checked live). **Waiting on the owner:** he is
+   rebalancing targets himself (RIA's can't go straight to AR: he's new). Then: `Rep_Mapping` A2
+   `RIA` → `AR` (North); AR's `Rep-Targets` rows; Links window → Cancel RIA, New link for AR.
+   Meta-Data edits only with his OK (he may do them himself). After: update `open-questions.md`
+   (team list), `data-model.md` (`Rep_Mapping` list) and this file. Open: does AR get Make quote
+   (spec 014 S14-19)? Ask when 014 is built.
+00. **ON HOLD (owner, 2026-12-04): don't build spec 014 until he says so.** Spec 014: quotes from
+   the diary (Approved 2026-11-16; ADR-0013 Accepted). Two repos:
    this one (form, card, Admin's Quotes waiting, `Quotes` / `Products` tabs, timed job) and the
    private `abdullaha24/mcc-quotations` (`docs/specs/diary-requests.md`: the routine run, the code
    checks, roster, product seed list `config/diary-products-seed.csv`). Attach it with `add_repo`.
