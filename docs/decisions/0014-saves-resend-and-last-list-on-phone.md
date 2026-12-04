@@ -22,7 +22,8 @@ on a weak signal the app shows a blank white screen for about 10 seconds before 
    its data with `repLoad` (the admin's page likewise). Today the data is built into the page, so
    nothing can show until all of it is ready.
 3. The salesman's page keeps **his last list** in the phone's storage under a hash of his link code
-   and shows it greyed at once on the next open; nothing saves until the fresh list lands. The
+   and shows it greyed at once on the next open; nothing is sent until the fresh list lands (saves
+   he makes meanwhile wait in the queue: spec 015, fix round 1). The
    kept list, drafts and waiting saves for a code are wiped only when `repLoad` says that same code
    no longer works. The admin's page keeps no list.
 

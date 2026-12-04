@@ -54,6 +54,7 @@
       /* Spec 015: saves not sent yet (red), a kept list while it updates (grey), notes that grow. */
       .banner.red { background: #fde8e8; color: var(--red); font-weight: 600; cursor: pointer; }
       body.stale #sites { opacity: .55; }
+      .nodata header button { display: none; }
       textarea { width: 100%; padding: 10px 12px; font: inherit; font-size: 17px; border: 1px solid #9aa5b1;
                  border-radius: 10px; resize: none; display: block; }
       .card .tried { font-size: 13px; color: var(--soft); }
@@ -434,7 +435,7 @@
       function has(list, x) { return list.indexOf(x) >= 0; }
       function clone(x) { return JSON.parse(JSON.stringify(x)); }
       function siteById(id) {
-        for (var i = 0; i < data.sites.length; i++) if (data.sites[i].id === id) return data.sites[i];
+        for (var i = 0; i < (data.sites || []).length; i++) if (data.sites[i].id === id) return data.sites[i];
         // the admin's summary brought it (spec 011)
         return sum.c[id] || null;
       }
@@ -505,9 +506,11 @@
       }
       // Pick date on a Sunday asks first (spec 015).
       function sundayAsk(input, set) {
-        if (!input.value || new Date(input.value + 'T00:00:00Z').getUTCDay()) return set(input.value);
-        ask('Sunday is the day off. Pick it anyway?', [['Yes', () => { set(input.value); }],
-          ['Pick another', () => { input.value = ''; set(''); input.focus(); }]]);
+        var v = input.value;
+        if (!v || new Date(v + 'T00:00:00Z').getUTCDay()) return set(v);
+        input.value = '';
+        set('');
+        ask('Sunday is the day off. Pick it anyway?', [['Yes', () => { set(input.value = v); }], ['Pick another', () => { input.focus(); }]]);
       }
       // Notes (spec 015, S15-7): the box grows (2 to 4 lines); a counter from 450 letters; a line break is a space.
       function noteFit(id) {
@@ -570,7 +573,38 @@
       // this tab, and the storage that says which open tab sends by itself
       var TAB = newSaveId(), TAB_KEY = 'salesdiary.tab.' + KEY;
       var asking = 0, lastAsk = 0;
-      function saveQueue() { store(QUEUE_KEY, queue); sumUnsent(); sumRedraw(); unsentBanner(); }
+      // Saves gone from the queue (sent, or dropped), so another open tab's copy never brings them back.
+      var gone = {}, GONE_KEY = 'salesdiary.gone.' + KEY;
+      // The stored queue is the truth his open tabs share (spec 015): merged by save on every write.
+      function saveQueue() { syncQueue(); keep(); sumUnsent(); sumRedraw(); unsentBanner(); }
+      // (stamped: a write the same as this tab last saw still reaches the others, whose copy may differ)
+      function keep() {
+        gone._ = Date.now();
+        if (queue[0]) queue[0].w = gone._;
+        store(QUEUE_KEY, queue); store(GONE_KEY, gone);
+      }
+      // 1: saves of this tab went (another sent them); 2: the stored copy lacked some of this tab's, or
+      // still had some that went.
+      function syncQueue() {
+        var g = fetchStored(GONE_KEY) || {}, t = Date.now(), i, m = 0, ids = {};
+        for (i in gone) { if (!g[i]) m = 2; g[i] = gone[i]; }
+        for (i in g) if (t - g[i] > 864e5) delete g[i];
+        gone = g;
+        for (i = queue.length - 1; i >= 0; i--) if (gone[queue[i].id]) queue.splice(i, m |= 1);
+        var stored = fetchStored(QUEUE_KEY);
+        if (Array.isArray(stored)) stored.forEach((e) => { if (e && !gone[e.id]) addStored(ids[e.id] = e); else m |= 2; });
+        queue.forEach((e) => { if (!ids[e.id]) m |= 2; });
+        return m;
+      }
+      // Another tab of his saved or sent: its saves join this one's (any tab may send them); what its
+      // write missed of this one's (both wrote at once) is written back.
+      addEventListener('storage', (e) => {
+        if (!fresh || (e.key !== QUEUE_KEY && e.key !== GONE_KEY)) return;
+        var m = syncQueue();
+        if (m & 2) keep();
+        if (m & 1) refreshAll();
+        sumUnsent(); unsentBanner(); redraw(); resend();
+      });
       // What is on screen again: the list, or a summary's site list (spec 011) where he is in it.
       function redraw() { if (screen === 'list') renderList(); else sumRedraw(); }
       function sumRedraw() {
@@ -592,24 +626,30 @@
       // sent. Stored on the save as a flag, never worked out again from its text. "Something went
       // wrong" goes again at most 3 times, then counts as refused. 'failed': it failed at least once.
       function failSave(e, message, refused) {
-        if (!refused && /^Something went wrong/.test(message)) refused = (e.tries = (e.tries || 0) + 1) >= 3;
+        // (it waits 1, 5, then 15 minutes before going again, so a short hiccup never turns it orange for good)
+        if (!refused && /^Something went wrong/.test(message)) e.wait = Date.now() + [0, 1, 5, 15][e.tries = (e.tries || 0) + 1] * 6e4;
+        if (e.tries > 3) refused = 1;
         e.status = 'failed';
         e.message = message;
         e.refused = refused ? 1 : 0;
         e.failed = 1;
       }
       // A save kept on the phone by the version before spec 015 (no flag): sorted the same way, once,
-      // from what it said (the only time its text is read). One being sent when the app closed goes again.
+      // from what it said (the only time its text is read). One that may have reached Google (on its way
+      // when the app closed, "not sure", or a new site whose reply never came) is "Not sure it was saved"
+      // unless Google's 6-hour memory says it landed (old saves have no save_id to look for); the rest go again.
       function oldEntry(e, now) {
         if (e.v) return;
+        var m = e.message || '';
         e.v = 2;
         e.at = now;
+        e.old = e.status !== 'failed' || /app was closed|Not sure/.test(m) || (e.fn === 'repAddSite' && /no signal/.test(m)) ? 1 : 0;
         if (e.status !== 'failed') return;
         e.failed = 1;
-        e.refused = /no signal|app was closed|Busy|^Something went wrong/.test(e.message || '') ? 0 : 1;
+        e.refused = /no signal|app was closed|Not sure|Busy|^Something went wrong/.test(m) ? 0 : 1;
       }
-      // Waiting to go again by itself.
-      function due(e) { return e.status === 'checking' || (e.status === 'failed' && !e.refused); }
+      // Waiting to go again by itself (once its wait after "Something went wrong" is over).
+      function due(e) { return e.status === 'checking' || (e.status === 'failed' && !e.refused && !(e.wait > Date.now())); }
       // ---- END queue rules ----
       function savedToast(r) {
         var w = r.warning || {};
@@ -622,6 +662,7 @@
       function removeEntry(entry) {
         var at = queue.indexOf(entry);
         if (at >= 0) queue.splice(at, 1);
+        gone[entry.id] = Date.now();
       }
       // Puts a save in the queue (replacing the failed one it retries) and shows it at once.
       function enqueue(entry, replaces) {
@@ -632,6 +673,7 @@
         entry.message = '';
         entry.v = 2;
         entry.at = Date.now() + clockGap;
+        delete gone[entry.id];
         queue.push(entry);
         saveQueue();
         showCard(entry.card);
@@ -673,7 +715,7 @@
           var q = queue[i];
           var replaced = q.fn === entry.fn || (entry.fn === 'repUpdateSite' && q.fn === 'repSnoozeSite');
           if (entry.carries && entry.carries.indexOf(q.id) < 0) replaced = false;
-          if (q.status === 'failed' && replaced && q.card.id === entry.card.id) queue.splice(i, 1);
+          if (q.status === 'failed' && replaced && q.card.id === entry.card.id) removeEntry(q);
         }
         if (!r.site) {
           // a reply from before this version: just reload his list
@@ -706,18 +748,20 @@
       function refreshAll(onFail) {
         var n = ++loads;
         var run = gs((r) => {
-          if (n !== loads) return;
+          // (before his data came, any reply with it counts: one late, after Try again, too)
+          if (n !== loads && (fresh || !r || !r.ok)) return;
           if (!r || !r.ok) { if (onFail) onFail(); return; }
           var keepK = k, first = !fresh;
           data = r; data.k = keepK; setClock();
           fresh = true;
           confirmAll(data.sites);
-          queue.forEach((e) => { showCard(e.card); });
+          queue.forEach((e) => showCard(e.card));
           loadState();
           if (ADMIN) adminLoaded(); else repFresh(first);
           redraw();
           rebaseOpenForm();
           resend(first);
+          sendNext();
         }, (e) => {
           if (n !== loads) return;
           // Spec 015: Google says this link no longer works: his phone forgets what it kept for it.
@@ -729,7 +773,11 @@
       // Opening (spec 015): "Opening your diary…" (or his kept list, greyed, "Updating…"), then his data.
       function load() {
         loadState();
-        refreshAll((e) => { loadState(e ? readable(e) : 'Something went wrong. Try again.'); });
+        var f = (e) => { if (!fresh) loadState(e ? readable(e) : 'Something went wrong. Try again.'); };
+        refreshAll(f);
+        // no answer at all: like a save, given up on (a late reply still counts)
+        clearTimeout(load.t);
+        load.t = setTimeout(f, GIVE_UP_MS, { message: 'no signal' });
       }
       function loadState(err) {
         var kept = !!data.sites, m = $('loadMsg');
@@ -738,15 +786,11 @@
         m.textContent = !err ? 'Updating…' : !/no signal/.test(err) ? err
           : kept ? 'No signal. Showing your list from ' + shortDay(data.today) + '.' : "Couldn't open your diary: no signal.";
         $('loadRetry').hidden = fresh || !err;
-        document.body.className = !fresh && kept ? 'stale' : '';
+        document.body.className = !kept ? 'nodata' : fresh ? '' : 'stale';
       }
-      // Anything that saves waits for Google's data (spec 015).
-      function waiting() {
-        if (!fresh) toast('One moment, updating…');
-        return !fresh;
-      }
+      // Saves made on a kept list wait in the queue until Google's data has come (spec 015).
       function sendNext() {
-        if (sending) return;
+        if (sending || !fresh) return;
         var entry = null;
         for (var i = 0; i < queue.length; i++) if (queue[i].status === 'saving') { entry = queue[i]; break; }
         if (!entry) return;
@@ -844,7 +888,7 @@
         if (Array.isArray(stored)) stored.forEach(addStored);
       }
       function addStored(e) {
-        if (!e || !e.card || !e.state || queue.some((q) => { return q.id === e.id; })) return;
+        if (!e || !e.card || !e.state || queue.some((q) => q.id === e.id)) return;
         oldEntry(e, Date.now() + clockGap);
         if (e.status !== 'failed') e.status = 'checking';
         queue.push(e);
@@ -862,21 +906,25 @@
       // older than 5 hours is also looked for in its history; if that can't tell, he is asked to
       // check it); the rest join the queue again, oldest first. Never one Google refused.
       function resend(now) {
-        var list = queue.filter((e) => { return due(e) && e !== retrying; }), at = Date.now() + clockGap, since = 0, mine = fresh && sender();
+        if (fresh) syncQueue();
+        var list = queue.filter((e) => due(e) && e !== retrying), at = Date.now() + clockGap, since = 0, mine = fresh && sender(), t;
         if (!fresh || asking || !list.length || (!now && Date.now() - lastAsk < 10000)) return;
-        list.forEach((e) => { if (at - e.at > LONG_MS && (!since || e.at < since)) since = e.at; });
+        // (asked from 10 minutes before the oldest: the server says from when it looked)
+        list.forEach((e) => { if (at - e.at > LONG_MS && (!since || e.at - 6e5 < since)) since = e.at - 6e5; });
         function settle(r) {
+          if (!asking && mine) return;
+          clearTimeout(t);
           asking = 0;
           list.forEach((e) => {
             // (he retried it meanwhile, or it went)
-            if (queue.indexOf(e) < 0 || !due(e)) return;
+            if (queue.indexOf(e) < 0 || !due(e) || e === retrying) return;
             if (!r || !mine) {
               if (e.status === 'checking') failSave(e, mine ? 'Not saved: no signal.' : 'Not sent yet.', 0);
             } else if (r.landed.indexOf(e.id) >= 0) {
               removeEntry(e);
-              if (e.fn === 'repAddSite') data.sites = data.sites.filter((s) => { return s.id !== e.card.id; });
+              if (e.fn === 'repAddSite') data.sites = data.sites.filter((s) => s.id !== e.card.id);
               r.got = 1;
-            } else if (at - e.at > LONG_MS && !(r.from <= e.at - 600000)) {
+            } else if (e.old || (at - e.at > LONG_MS && !(r.from <= e.at - 6e5))) {
               failSave(e, 'Not sure it was saved. Open it to check.', 1);
             } else e.status = 'saving';
           });
@@ -887,8 +935,9 @@
         }
         if (!mine) return settle();
         asking = 1; lastAsk = Date.now();
+        t = setTimeout(settle, GIVE_UP_MS);
         gs((r) => { settle(r && r.ok ? r : null); }, () => { settle(); })
-          [ADMIN ? 'adminPageSaveStatus' : 'repSaveStatus'](k, list.map((e) => { return e.id; }), since || undefined);
+          [ADMIN ? 'adminPageSaveStatus' : 'repSaveStatus'](k, list.map((e) => e.id), since || undefined);
       }
       // The red banner (spec 015): only saves that failed at least once; tap to see them.
       var banList = 0;
@@ -977,7 +1026,6 @@
       function openSnooze(id, retryEntry) {
         var s = siteById(id);
         if (!s) return;
-        if (waiting()) return;
         snoozing = { id: id, entry: retryEntry || null };
         $('snoozeTitle').textContent = 'Snooze ' + s.name + ' to:';
         $('snoozeProblem').hidden = true;
@@ -1027,7 +1075,7 @@
         var card = clone(s);
         card.followUp = followKey(choice);
         // 'before': the site as it was, so a snooze he drops can be undone on the phone.
-        enqueue({ id: saveId, fn: 'repSnoozeSite', siteId: s.id, input: { followUp: choice, saveId: saveId }, card: card,
+        enqueue({ id: saveId, fn: 'repSnoozeSite', siteId: s.id, input: { followUp: card.followUp, saveId: saveId }, card: card,
           state: { followUp: choice }, before: replaces && replaces.before ? replaces.before : clone(s) }, replaces);
         toast('Snoozed to ' + shortDay(card.followUp));
         redraw();
@@ -1067,9 +1115,9 @@
         return Object.keys(groups).map((key) => {
           var g = groups[key];
           // Shown under the spelling most of his sites use.
-          g.name = Object.keys(g.names).sort((a, b) => { return g.names[b] - g.names[a] || a.localeCompare(b); })[0];
+          g.name = Object.keys(g.names).sort((a, b) => g.names[b] - g.names[a] || a.localeCompare(b))[0];
           return g;
-        }).sort((a, b) => { return b.count - a.count || a.name.localeCompare(b.name); });
+        }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
       }
       function pickArea(key) {
         areaPick = key; shownCount = PAGE_SIZE;
@@ -1078,7 +1126,7 @@
       function renderAreas() {
         var row = $('areaRow');
         var groups = tab === 'all' ? areaGroups() : [];
-        if (areaPick && !groups.some((g) => { return g.key === areaPick; }) && tab === 'all') areaPick = '';
+        if (areaPick && !groups.some((g) => g.key === areaPick) && tab === 'all') areaPick = '';
         var keepScroll = row.scrollLeft;
         row.textContent = '';
         row.hidden = !groups.length;
@@ -1125,15 +1173,15 @@
 
       // The sites of a tab, in its order, as { s, i } (i = place in data.sites).
       function tabRows(which, today) {
-        var rows = data.sites.map((s, i) => { return { s: s, i: i }; });
-        if (which === 'chase') return rows.filter((r) => { return inChase(r.s, today); }).sort(byFollowUp);
+        var rows = data.sites.map((s, i) => ({ s: s, i: i }));
+        if (which === 'chase') return rows.filter((r) => inChase(r.s, today)).sort(byFollowUp);
         if (which === 'hot') {
           // Biggest Rs. first (owner, P5-1); then the rest, soonest follow-up first.
-          return rows.filter((r) => { return isHot(r.s); })
-            .sort((a, b) => { return shownValue(b.s) - shownValue(a.s) || byFollowUp(a, b); });
+          return rows.filter((r) => isHot(r.s))
+            .sort((a, b) => shownValue(b.s) - shownValue(a.s) || byFollowUp(a, b));
         }
         var words = searchWords(query);
-        if (areaPick) rows = rows.filter((r) => { return areaKey(r.s.area || '') === areaPick; });
+        if (areaPick) rows = rows.filter((r) => areaKey(r.s.area || '') === areaPick);
         // Spec 015: open sites first, the most recently worked on top (ties: newest added); then Won and Lost.
         rows.sort((a, b) => {
           var x = isOpenSite(a.s), y = isOpenSite(b.s), wa = a.s.worked || a.s.created || '', wb = b.s.worked || b.s.created || '';
@@ -1260,7 +1308,7 @@
         var failed = [];
         data.sites.forEach((s, i) => { if (isFailed(s)) failed.push({ s: s, i: i }); });
         var own = tabRows(tab, today);
-        var rows = failed.concat(own.filter((r) => { return !isFailed(r.s); }));
+        var rows = failed.concat(own.filter((r) => !isFailed(r.s)));
         var frag = document.createDocumentFragment(), closed = 0;
         rows.slice(0, shownCount).forEach((r) => {
           if (tab === 'all' && !closed && !isFailed(r.s) && !isOpenSite(r.s)) closed = frag.put(el('div', 'Closed', 'closed-h'));
@@ -1278,9 +1326,11 @@
       // The red banner's list (spec 015): the sites with a save that didn't go through.
       function renderBanList() {
         var box = $('sites'), today = todayKey(), seen = {};
+        // (every one went: the list as it was)
+        if (!queue.some((e) => e.failed)) { banList = 0; back1(); return renderList(); }
         box.textContent = '';
-        var b = box.put(el('button', '‹ Back', 'plain'));
-        b.onclick = () => { banList = 0; back1(); renderList(); };
+        $('searchBox').hidden = $('areaRow').hidden = true;
+        box.put(el('button', '‹ Back', 'plain')).onclick = () => { banList = 0; back1(); renderList(); };
         queue.forEach((e) => {
           var s = e.failed && !seen[e.card.id] && siteById(e.card.id);
           if (s) { seen[s.id] = 1; box.put(cardFor(s, today)); }
@@ -1470,7 +1520,7 @@
       function dropIfCarried(entry) { if (superseded[entry.id]) removeEntry(entry); }
       function confirmAll(sites) {
         confirmed = {};
-        sites.forEach((c) => { confirmed[c.id] = snap(c); });
+        sites.forEach((c) => confirmed[c.id] = snap(c));
       }
       function confirmedFor(s) { return confirmed[s.id] ? clone(confirmed[s.id]) : snap(s); }
       // The form on a newer state of the site: what he changed stays; what he left takes the site's
@@ -1503,6 +1553,7 @@
       }
       function saveUpdate() {
         var s = siteById(openId);
+        if (!s) { toast("That site isn't in your list any more."); return showList(); }
         var r = rules();
         var box = $('u-problem');
         function problem(text) { box.textContent = text; box.hidden = false; toast(text, true); }
@@ -1528,7 +1579,7 @@
         var followUp = has(r.closedStages, upd.stage) ? '' : followKey(upd.followUp, upd.date, s.followUp);
         var input = {
           stage: upd.stage, value: upd.value, terms: upd.terms, lostReason: upd.lostReason,
-          followUp: upd.followUp === 'keep' ? s.followUp : upd.followUp === 'date' ? upd.date : upd.followUp,
+          followUp: followUp,
           note: upd.note, phone: upd.phone, saveId: upd.saveId,
         };
         // His earlier Updates and snoozes of this site still in the queue: this form was opened over
@@ -1598,7 +1649,7 @@
           return p ? e.phone !== p : cut || !e.till || e.phone || loose(e.name) !== n || !(cut = 1);
         });
         if (card.contactName || card.phone) list.unshift({ name: card.contactName, phone: card.phone, till: todayKey() });
-        card.earlier = list.filter((e) => { return !e.till || ++k <= 20; });
+        card.earlier = list.filter((e) => !e.till || ++k <= 20);
         card.contactName = c.name.trim();
         card.phone = p;
       }
@@ -1633,7 +1684,7 @@
       }
       // The main number is never also an earlier one (spec 011), whatever changed it.
       function dropEarlier(card) {
-        if (card.earlier) card.earlier = card.earlier.filter((e) => { return !card.phone || e.phone !== card.phone; });
+        if (card.earlier) card.earlier = card.earlier.filter((e) => !card.phone || e.phone !== card.phone);
       }
       function setContact(c) { upd.contact = c; upd.phone = ''; $('u-cNote').hidden = true; updChanged(); }
       function showPhoneNote(note, r, current) {
@@ -1661,11 +1712,11 @@
 
         pills('f-buyer', data.buyerTypes, form.buyerType, (x) => { form.buyerType = x; changed(); });
         var products = $('f-products'); products.textContent = '';
-        var categoryList = data.categories.concat(form.products.filter((p) => { return !has(data.categories, p); }));
+        var categoryList = data.categories.concat(form.products.filter((p) => !has(data.categories, p)));
         categoryList.forEach((c) => {
           var on = form.products.indexOf(c) >= 0;
           products.put(pill(c, on, () => {
-            form.products = on ? form.products.filter((p) => { return p !== c; }) : form.products.concat([c]);
+            form.products = on ? form.products.filter((p) => p !== c) : form.products.concat([c]);
             changed();
           }));
         });
@@ -1710,9 +1761,9 @@
           var other = areaKey(name);
           var prefix = other.length >= 3 && (other.indexOf(key) === 0 || key.indexOf(other) === 0);
           return { name: name, d: prefix ? 0 : distance(key, other) };
-        }).filter((m) => { return m.d <= 2; })
-          .sort((x, y) => { return x.d - y.d || x.name.localeCompare(y.name); })
-          .slice(0, 3).map((m) => { return m.name; });
+        }).filter((m) => m.d <= 2)
+          .sort((x, y) => x.d - y.d || x.name.localeCompare(y.name))
+          .slice(0, 3).map((m) => m.name);
       }
       function renderSuggestions() {
         var box = $('areaSuggest'); box.textContent = '';
@@ -1773,7 +1824,7 @@
         if (form.newPerson) input.newPerson = true;
         var card;
         if (isNew) {
-          input.followUp = form.followUp === 'date' ? form.date : form.followUp;
+          input.followUp = has(r.closedStages, form.stage) ? '' : followKey(form.followUp, form.date, '');
           input.stage = form.stage; input.value = form.value; input.terms = form.terms;
           input.lostReason = form.lostReason; input.note = form.note;
           var closed = has(r.closedStages, form.stage);
@@ -1819,24 +1870,27 @@
       // Each screen or question opened on top is one step in the phone's history (Apps Script's
       // google.script.history; the link's code stays in the address). Every way back inside the app
       // steps it back too, so his main list is always one Back from leaving. nav.d: steps open.
-      var nav = { d: 0, skip: 0, phone: 0 };
-      function fwd() {
-        nav.d++;
-        try { google.script.history.push({ d: nav.d }, { k: k }); } catch (e) {}
-      }
+      // nav.exp: the steps the app itself is going back to, [depth, when]: their pops are its own (a
+      // stale one, after 2 s, never swallows a real Back).
+      var nav = { d: 0, exp: [], phone: 0 };
+      function hist(f, d) { try { google.script.history[f]({ d: d }, { k: k }); } catch (e) {} }
+      function fwd() { hist('push', ++nav.d); }
       // Back to n steps (0: his list). Not while the phone's own Back is being acted on (it moved already).
       function navTo(n) {
         if (nav.phone || nav.d <= n) return;
-        nav.skip++;
+        nav.exp.push([n, Date.now()]);
         history.go(n - nav.d);
         nav.d = n;
       }
       function back1() { navTo(nav.d - 1); }
       // The phone's Back: the screen or question on top closes, as its own Back / ✕ / Cancel would.
       function phoneBack(e) {
-        if (nav.skip) { nav.skip--; return; }
-        var d = (e && e.state && e.state.d) || 0;
-        if (d >= nav.d) return;
+        var d = (e && e.state && e.state.d) || 0, t = Date.now(), i;
+        nav.exp = nav.exp.filter((x) => t - x[1] < 2000);
+        for (i = 0; i < nav.exp.length; i++) if (nav.exp[i][0] === d) return nav.exp.splice(i, 1);
+        // A step left from before the page was opened again (its screens are gone): back past it.
+        if (d > nav.d) { if (!nav.d) { nav.exp.push([0, t]); history.go(-d); } return; }
+        if (d === nav.d) return;
         nav.d = d;
         nav.phone = 1;
         try {
@@ -1854,6 +1908,8 @@
         if (screen === 'list' && !banList && $('snoozeSheet').hidden && !(ADMIN && A.drill)) navTo(0);
       }
       try { google.script.history.setChangeHandler(phoneBack); } catch (e) {}
+      // (this page, opened again where it was, starts on his list)
+      hist('replace', 0);
 
       // ---- Screens ----
       function showOnly(name) {
@@ -1873,13 +1929,14 @@
       // summary he opened the site from (spec 011), where he was; or (spec 015) to the New Site form
       // he opened it from.
       function showList(back) {
-        if (back && fromNew) { fromNew = 0; back1(); return showForm('', null, 1); }
+        // (the form he was on, as it was: kept in the page too, if the phone can't keep it)
+        if (back && fromNew) { var e = queue.indexOf(fromNew) < 0 ? null : fromNew; fromNew = 0; back1(); return showForm('', e, 1); }
         fromNew = 0;
         if (back && sum.o) { navTo(sum.d); showOnly('summary'); sum.o = 0; renderSum(); return scrollTo(0, sum.ly); }
         sum.o = 0;
         // (back to the red banner's list if he opened the site from it)
         if (!back) banList = 0;
-        navTo(banList ? 1 : 0);
+        navTo((ADMIN && A.drill) || banList ? 1 : 0);
         showOnly('list');
         renderList();
         if (back) scrollTo(0, listScroll);
@@ -1908,7 +1965,7 @@
         if (!same) fwd();
         mode = editId ? { kind: 'edit', siteId: editId } : { kind: 'new' };
         retrying = retryEntry || null;
-        var draft = retryEntry ? clone(retryEntry.state) : fetchStored(formKey());
+        var draft = retryEntry ? clone(retryEntry.state) : fetchStored(formKey()) || (same && form);
         if (draft) {
           form = Object.assign(emptyForm(), draft);
         } else if (editId) {
@@ -1926,7 +1983,7 @@
         if (form.phone && !editId) checkPhone();
       }
 
-      $('newSite').onclick = () => { showForm(''); };
+      $('newSite').onclick = () => { if (data.sites) showForm(''); };
       $('editDetails').onclick = () => { retrying = null; showForm(openId); };
       // Back throws away an unsaved update or edit (a new site's draft is kept: the list says so).
       // A failed save he reopened stays in the queue as "Not saved" when he goes Back.
@@ -1939,11 +1996,10 @@
           back1();
           return showSite(mode.siteId, null, 1);
         }
-        if (screen === 'site' && !wasRetrying) store(updKey(openId), null);
+        if (screen === 'site' && !wasRetrying && fresh) store(updKey(openId), null);
         showList(true);
       };
       $('save').onclick = () => {
-        if (waiting()) return;
         if (screen === 'site') saveUpdate(); else if (screen === 'order') repOrderSave(); else saveForm();
       };
 
@@ -2073,9 +2129,9 @@
           }
           if (g.note) c.put(el('div', nb(g.note), 'note'));
         }
-        v.tables.forEach((t) => { sumTable(box, t); });
+        v.tables.forEach((t) => sumTable(box, t));
         box.put(el('div', v.now.cap, 'nowcap'));
-        [v.now].concat(v.now.tables || []).forEach((t) => { sumTable(box, t); });
+        [v.now].concat(v.now.tables || []).forEach((t) => sumTable(box, t));
         $('sumWa').href = 'https://wa.me/?text=' + encodeURIComponent(v.text);
       }
       // "Rs. 400,000" never splits
@@ -2134,7 +2190,7 @@
           if (p) c.insertBefore(el('div', p, 'value pl'), c.querySelector('.name').nextSibling);
         }
         L.ids.forEach((id, i) => { if (line(id, L.p && L.p[i])) x++; });
-        o.forEach((r) => { line(r.id, r.p); });
+        o.forEach((r) => line(r.id, r.p));
         if (x) box.put(el('div', '+ ' + x + (ADMIN ? ' not in the sheet any more' : ' no longer in your list'), 'note'));
       }
       // In Google's frame: the clipboard, else select-and-copy, else he copies it by hand.
@@ -2153,7 +2209,7 @@
         b.value = name.toLowerCase().replace(' ', '-');
         b.onclick = () => { getSum(b.value); };
       });
-      $('summary').onclick = () => { sum.l = 0; fwd(); showOnly('summary'); getSum('this-week'); };
+      $('summary').onclick = () => { if (!data.sites) return; sum.l = 0; fwd(); showOnly('summary'); getSum('this-week'); };
       $('sumRetry').onclick = () => { getSum(sum.p); };
       $('sumCopyBtn').onclick = copySum;
       $('sumBack').onclick = () => {
@@ -2165,9 +2221,11 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) { newDayCheck(); resend(); } });
       window.addEventListener('pageshow', newDayCheck);
       // leaving: another tab (or this one opened again) may send at once
-      window.addEventListener('pagehide', () => { if ((fetchStored(TAB_KEY) || {}).t === TAB) store(TAB_KEY, null); });
-      // Every minute (spec 015): a new day; waiting saves go again; Google's data, if it couldn't come.
-      setInterval(() => { newDayCheck(); if (fresh) resend(); else if (!$('loadRetry').hidden) load(); }, RESEND_MS);
+      // (and its saves written once more: two tabs writing at once may each have kept only its own)
+      window.addEventListener('pagehide', () => { if (fresh) saveQueue(); if ((fetchStored(TAB_KEY) || {}).t === TAB) store(TAB_KEY, null); });
+      // Every minute (spec 015): a new day; the saves of his tabs merged and written; waiting saves go
+      // again; Google's data, if it couldn't come.
+      setInterval(() => { newDayCheck(); if (fresh) { saveQueue(); resend(); } else if (!$('loadRetry').hidden) load(); }, RESEND_MS);
       window.addEventListener('online', () => { if (fresh) resend(1); else load(); });
       $('loadRetry').onclick = load;
       $('unsent').onclick = () => { if (!banList) { banList = 1; fwd(); renderList(); scrollTo(0, 0); } };

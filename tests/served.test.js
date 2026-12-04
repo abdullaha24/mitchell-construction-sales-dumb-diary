@@ -27,8 +27,9 @@ const D = new Date('2026-11-04T05:00:00Z');
 // Spec 015 (owner S15-17): the salesman's page (App.html + Rep.html) at most 100,000 bytes.
 const SALESMAN_PIN = 100000;
 // The admin's page (App.html + Admin.html): spec 011 ~107.7 KB; spec 012's Daily message ~111.7 KB; spec 015's shared parts
-// (resend, banner, Back, weekdays, notes, Sundays, repeat orders) ~118.9 KB measured, pinned at 119,500.
-const ADMIN_PIN = 119500;
+// (resend, banner, Back, weekdays, notes, Sundays, repeat orders) ~118.9 KB measured; after spec 015's fix
+// round (arrow functions; the shared queue of his tabs) 117,469 measured, pinned at 117,500.
+const ADMIN_PIN = 117500;
 
 const { s } = (() => {
   const src = loadSrc({ HtmlService: makeHtmlService(), Utilities: makeUtilities() });

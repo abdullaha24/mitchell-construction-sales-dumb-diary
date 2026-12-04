@@ -508,9 +508,9 @@ const ADMIN_HTML = fs.readFileSync(path.join(SRC_DIR, 'Admin.html'), 'utf8');
 const aSumCardsSource = ADMIN_HTML.slice(ADMIN_HTML.indexOf('  function aSumCards('), ADMIN_HTML.indexOf('\n  }\n', ADMIN_HTML.indexOf('  function aSumCards(')) + 4);
 function queuePage() {
   const world = { data: { sites: [{ id: 'S000001', name: 'On the page' }] }, sum: { c: {} }, queue: [] };
-  const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', 'clockGap', `${APP_QUEUE}\n${aSumCardsSource}\n` +
+  const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', 'clockGap', 'gone', `${APP_QUEUE}\n${aSumCardsSource}\n` +
     'return { enqueue: enqueue, showCard: showCard, aSumCards: aSumCards, dropEarlier: dropEarlier };')(
-    world.data, world.sum, world.queue, () => {}, () => {}, 0);
+    world.data, world.sum, world.queue, () => {}, () => {}, 0, {});
   return { ...world, ...fns };
 }
 
@@ -596,7 +596,7 @@ const qr = new Function('queue', 'rules', [has, isOpenSite, inChase, entryFor, c
   'setQueue: function (q) { queue = q; } };')([], () => RULES);
 function isOpenSite() {} function inChase() {} function entryFor() {} function canSnooze() {}
 
-test('spec 015: refused vs not sent is a flag; "Something went wrong" counts to 3; the version before is sorted once', () => {
+test('spec 015: refused vs not sent is a flag; "Something went wrong" waits 1, 5, 15 minutes, then is refused; the version before is sorted once', () => {
   const e = {};
   qr.failSave(e, 'Not saved: no signal.', qr.refusedError('Not saved: no signal.'));
   assert.deepEqual(plain(e), { status: 'failed', message: 'Not saved: no signal.', refused: 0, failed: 1 });
@@ -607,18 +607,32 @@ test('spec 015: refused vs not sent is a flag; "Something went wrong" counts to 
   for (const m of ['Busy right now. Try again in a moment.', 'We\'re sorry, a server error occurred.', 'Something went wrong. Try again in a minute.']) {
     assert.equal(qr.refusedError(m), false, m);
   }
+  // Fix round 1: spaced out (1, 5, 15 minutes), so a short hiccup never turns it orange for good.
   const oops = {};
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 4; i++) {
+    const before = Date.now();
     qr.failSave(oops, 'Something went wrong. Try again in a minute.', 0);
-    assert.equal(oops.refused, i === 3 ? 1 : 0, `try ${i}`);
+    assert.equal(oops.refused, i === 4 ? 1 : 0, `try ${i}`);
+    if (i === 4) break;
+    const minutes = (oops.wait - before) / 60000;
+    assert.ok(minutes >= [1, 5, 15][i - 1] && minutes < [1, 5, 15][i - 1] + 0.1, `try ${i} waits ${minutes} minutes`);
+    assert.equal(qr.due(oops), false, `try ${i}: not before its wait is over`);
+    oops.wait = Date.now() - 1;
+    assert.equal(qr.due(oops), true, `try ${i}: goes again after its wait`);
   }
-  assert.equal(qr.due(oops), false, 'the third: treated as refused');
+  assert.equal(qr.due(oops), false, 'the fourth: treated as refused');
   const answered = {};
   qr.failSave(answered, 'Type the total Rs. value.', 1);
   assert.equal(qr.due(answered), false, 'Google answered why: never sent again by itself');
   // Kept by the version before (no flag): sorted from what it said, once.
-  const old = (status, message) => { const x = { status, message }; qr.oldEntry(x, 5); return plain(x); };
-  assert.deepEqual(old('saving', ''), { status: 'saving', message: '', v: 2, at: 5 }, 'on its way when the app closed: goes again');
+  const old = (status, message, fn) => { const x = { status, message, fn }; qr.oldEntry(x, 5); delete x.fn; return plain(x); };
+  // Fix round 1 (S2): one that may have reached Google is "Not sure" unless the 6-hour memory says it landed (e.old).
+  assert.deepEqual(old('saving', ''), { status: 'saving', message: '', v: 2, at: 5, old: 1 }, 'on its way when the app closed: may have landed');
+  for (const m of ['Not sent: the app was closed.', 'Not sure it was saved (no signal).']) assert.equal(old('failed', m).old, 1, m);
+  assert.equal(old('failed', 'Not saved: no signal.', 'repAddSite').old, 1, 'a new site whose reply never came may have landed');
+  for (const m of ['Not saved: no signal.', 'Busy right now. Try again in a moment.', 'Something went wrong. Try again in a minute.']) {
+    assert.equal(old('failed', m, 'repUpdateSite').old, 0, `${m}: never reached Google, goes again`);
+  }
   for (const m of ['Not saved: no signal.', 'Not sent: the app was closed.', 'Not sure it was saved (no signal).', 'Busy right now. Try again in a moment.',
     'Something went wrong. Try again in a minute.']) assert.equal(old('failed', m).refused, 0, m);
   for (const m of ['Type the total Rs. value.', 'This site was changed a moment ago. Check and tap Save again.', "That site isn't in your list."]) {
@@ -725,12 +739,13 @@ test(`spec 015: ${Math.min(SEEDS.length, 500)} random runs of saves that fail an
       for (let t = rnd.int(3); t >= 0; t--) tap();
       sendAll();
       if (rnd.chance(0.3)) cache._store.clear(); // the 6-hour memory gone (a long wait)
+      if (rnd.chance(0.5)) queue.forEach((e) => { e.wait = 0; }); // their waits after "Something went wrong" over
       if (rnd.chance(0.3)) { queue.forEach((e) => { if (e.status === 'saving') e.status = 'checking'; }); } // the app closed and opened
       resend(rnd.chance(0.7));
       sendAll();
     }
     // Signal for good: every round lands.
-    for (let round = 0; round < 6; round++) { resend(true); sendAll('land'); }
+    for (let round = 0; round < 6; round++) { queue.forEach((e) => { e.wait = 0; }); resend(true); sendAll('land'); }
     // 1. A save Google refused is never sent again by itself.
     for (const [id, times] of Object.entries(sends)) if (times) fail(`refused ${id} sent again ${times} times`);
     // 2. What is left is only what was refused (orange, with its reason).

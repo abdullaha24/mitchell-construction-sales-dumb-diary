@@ -299,11 +299,37 @@ const want = (name) => !process.env.ONLY || name.split('/').includes(process.env
     await page.reload();
     await page.waitForFunction(() => window.fresh);
     await page.click('#tab-all');
+    // Fix round 1 (S2): it was on its way when the old app closed, so it may have landed, and an old
+    // save has no save_id Google can look for after 6 hours: never sent again by itself (a second
+    // New Site), he is asked to check it. Tapping it and Save sends it (the server knows the ID within 6 hours).
+    await page.waitForSelector('.card.failed:has-text("Not sure it was saved. Open it to check.")');
+    assert.equal(world.diary.getSheetByName('Sites').getDataRange().getValues()[1][14] === 'from v9', false, 'not sent by itself');
+    await page.click('.card.failed .name');
+    await page.click('#save');
     await page.waitForSelector('#toast:has-text("Saved")');
     const row = world.diary.getSheetByName('Sites').getDataRange().getValues()[1];
     assert.deepEqual([row[9], row[14]], ['Sample / Trial', 'from v9'], 'saved as before, not refused');
     assert.deepEqual(await failedNames(page), []);
     assert.equal(await page.evaluate(() => localStorage.getItem('salesdiary.queue.RIA')), null, 'the old key is gone');
+    await context.close();
+  }
+
+  if (want('H2')) {
+    // Fix round 1 (S2): an old save known never to have reached Google ("Busy") goes again by itself.
+    console.error('case H2');
+    const world = buildWorld();
+    const { page, context } = await open(world);
+    await page.evaluate(() => {
+      const card = Object.assign(JSON.parse(JSON.stringify(data.sites[0])), { note: 'busy v9' });
+      const state = { stage: card.stage, value: '', terms: '', lostReason: '', followUp: 'tomorrow', date: '', note: 'busy v9', phone: '', saveId: 'v9save00002' };
+      const input = { stage: card.stage, value: '', terms: '', lostReason: '', followUp: 'tomorrow', note: 'busy v9', phone: '', saveId: 'v9save00002' };
+      localStorage.setItem('salesdiary.queue.RIA', JSON.stringify([{ id: 'v9save00002', fn: 'repUpdateSite', siteId: 'S000001',
+        input, card, state, status: 'failed', message: 'Busy right now. Try again in a moment.' }]));
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.fresh && !queue.length);
+    assert.equal(world.diary.getSheetByName('Sites').getDataRange().getValues()[1][14], 'busy v9', 'sent again by itself');
+    assert.deepEqual(await failedNames(page), []);
     await context.close();
   }
 

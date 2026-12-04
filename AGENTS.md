@@ -71,7 +71,7 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
   (bottom-up blocks, `activitySince_`). Pages are served through `servedHtml_` (comments and
   indentation removed, no build step); the served salesman's page (`App.html` + `Rep.html`, his own
   part the admin's page never gets) stays ≤ 100,000 bytes (spec 015, S15-17) and the admin's
-  (`App.html` + `Admin.html`) ≤ 119,500 (`tests/served.test.js`). Every link first gets a light
+  (`App.html` + `Admin.html`) ≤ 117,500 (`tests/served.test.js`). Every link first gets a light
   page with no data; the page asks for it (`repLoad` / `adminPageLoad`, ADR-0014).
 - Every row a save writes carries its `save_id`; a save found there is never run again (ADR-0014).
   Changes to the page's save queue get a case in `tests/interleave.test.js` and the seeded

@@ -53,9 +53,10 @@ the diary is something a salesman wants to open and the owner's numbers are righ
   show early. From now on the link first gets a **light page with no data**: the Mitchell logo strip
   and *"Opening your diary…"*. The page then asks for his list (`repLoad`).
 - If this phone kept his list from last time, it shows **at once**, greyed, with *"Updating…"* on
-  top. He can scroll, search, open a site, Call and WhatsApp; **anything that saves waits** (a tap
-  says *"One moment, updating…"*). A form opened on the kept list is re-checked against the fresh
-  site when it lands.
+  top. He can scroll, search, open a site, Call and WhatsApp; **anything that saves waits**: it goes
+  in the queue (shown on its card at once) and is sent only once the fresh list lands (fix round 1:
+  the first build said *"One moment, updating…"* and saved nothing; see Build note 13). A form
+  opened on the kept list is re-checked against the fresh site when it lands.
 - Today's date on a kept list comes from the phone's clock plus the clock gap kept with the list, so
   an overnight list shows today's Chase, not yesterday's.
 - If the fresh list can't be fetched: *"No signal. Showing your list from Sat 5 Dec."* and **Try
@@ -231,7 +232,9 @@ the diary is something a salesman wants to open and the owner's numbers are righ
   measurement after the build (shared parts: resend, banner, Back, weekdays, notes, Sundays,
   orders in counts) and stated in this spec. **As built:** salesman's page 99,677 bytes served
   (`App.html` 88,908 + `Rep.html` 10,769; 323 bytes left under 100,000); admin's page 118,964
-  (`App.html` + `Admin.html`), pinned at **119,500** (was 111,800).
+  (`App.html` + `Admin.html`), pinned at 119,500 (was 111,800). **After fix round 1:** salesman's
+  page 99,499 (`App.html` 88,986 + `Rep.html` 10,513; 501 bytes left); admin's 117,469, pinned at
+  **117,500**.
 - Docs in the same change: `data-model.md`, AGENTS.md (allow-list 23, page caps, the ADR-0004 line
   "his own sites' activity"), ADR-0004 gets a pointer to ADR-0015, `handoff.md`.
 
@@ -288,14 +291,27 @@ Choices the build made where the spec left room (2026-12-04; closest to the owne
    The code itself is never stored.
 3. **The 6-hour memory comes first.** Within it, a save sent again with the same ID but changed
    content still runs again (spec 008's `redo`); after it, `Activity.save_id` says it landed and it is
-   never run again. + New order is never run again, even changed (`report`).
+   never run again. + New order is never run again, even changed (`report`). Fix round 1: a save
+   found that way (or a changed + New order within the 6 hours) whose note or Rs. differs from what
+   was saved answers *"This was already saved earlier. Open the site to change it."*, shown as its
+   toast. A fingerprint the version before wrote (keys in the order sent) still counts as the same save.
 4. **> 5 hours.** `repSaveStatus(k, ids, since)` searches `Activity` only when a save is older than
-   5 hours, from that time and at most **14 days** back; older than that it is *"Not sure it was
-   saved. Open it to check."* (never sent by itself). Saves kept by the version before count as made
-   when they are moved (the server's `save_id` check still keeps them from running twice).
-5. **One tab sends by itself**: the resends. A save he taps in a tab is sent by that tab. The claim
-   lasts 2.5 minutes and is given up when the page closes. A save he has open (retrying it) is
-   never sent behind his back. Waiting saves also go after any save that went through.
+   5 hours, from **10 minutes before** the oldest such save (the page's clock and Google's differ a
+   little) and at most **14 days** back; the server says from when it looked, and a save older than
+   that is *"Not sure it was saved. Open it to check."* (never sent by itself). Fix round 1: a save
+   kept by the version before that **may have reached Google** (on its way when the app closed, *"Not
+   sure"*, or a new site whose reply never came: an old save has no `save_id` to look for) is *"Not
+   sure…"* unless the 6-hour memory says it landed; one known never to have reached Google (no
+   signal on an Update, Busy, *"Something went wrong"*) goes again by itself.
+5. **His tabs share one queue** (fix round 1). The stored queue is the truth: every write merges it by
+   save, with a list of saves gone (sent or dropped, kept a day) so another tab's copy never brings
+   one back (deletions win); a tab hears the others' writes (`storage` events), writes back what their
+   write missed, and every minute and when it closes writes its saves again (stamped, so a write the
+   same as it last saw still reaches the others: two tabs writing at once can each be left seeing
+   only its own). **One tab sends by itself**: the resends, for every tab's waiting saves. A save he
+   taps in a tab is sent by that tab. The claim lasts 2.5 minutes and is given up when the page
+   closes. A save he has open (retrying it) is never sent behind his back. Waiting saves also go
+   after any save that went through.
 6. The **"Checking…"** tag is gone: a save kept from last time, being asked about, shows *Saving…*
    (the spec's three tags).
 7. **✓ Met / No answer** sit in their own row with Snooze, under Call / WhatsApp, so all stay big
@@ -310,11 +326,40 @@ Choices the build made where the spec left room (2026-12-04; closest to the owne
    stage_change or update row, as written (a later move to Won at another price counts too).
 10. **History lines**: an Update shows its note (Met, No answer…) or its Rs., else *"Follow-up <day>"*;
     numbers as he knows them (0300 1234567).
-11. **Page size**: to fit 100,000, the team-table styles moved to `Admin.html` and some page code was
-    shared. 323 bytes are left: the speed pass (spec 013) should find room before anything else is
-    added.
+11. **Page size**: to fit 100,000, the team-table styles moved to `Admin.html`, some page code was
+    shared, and (fix round 1) page functions became arrow functions where nothing else changes. The
+    salesman's page is **99,499 bytes** served (pin 100,000), the admin's **117,469** (pin 117,500):
+    the speed pass (spec 013) should find room before anything else is added.
 12. The PDF user guides were not rebuilt (owner: only when asked); `scripts/guide/shots.js` still
     taps *+ New area* and needs updating when the guide is next built.
+
+Fix round 1 (two cold reviews, 2026-12-04):
+13. **Saves on the kept list** are not held back with *"One moment, updating…"*: Save, ✓ Met, No
+    answer and Snooze go in the queue at once (shown on the card) and are sent only once Google's
+    data has come (rule 6). Back on the kept list never drops a typed Update.
+14. **No answer at all**: the opening (`repLoad`) and *"which already landed"* (`repSaveStatus`) are
+    given up on like a save (2 minutes): the opening shows *Try again*, a late reply still counts.
+    *"Something went wrong"* waits 1, then 5, then 15 minutes before going again by itself (at most
+    3 resends), then is shown as not saved.
+15. **Exact days**: Update, Snooze, ✓ Met / No answer and New Site send the day the button showed
+    (a late resend keeps it). The server still takes Tomorrow / 3 days / 1 week (saves kept from
+    before) and, for Snooze, a date from tomorrow up to 8 days ahead.
+16. **A link made again**: on the new link's first good open, the saves waiting and the drafts kept
+    for any other link of the same salesman (its kept list says whose it is) move over, and that
+    link's keys are forgotten. A dead link with no kept list also forgets the version before's keys
+    kept under a salesman code (it can't tell whose; another link's scrambled keys and the admin's
+    are never touched).
+17. **History** reads only `activity_id`, `timestamp` and `site_id` in blocks from the bottom, then
+    only the rows of the site; it looks at most 6,000 rows per tap (*More* goes on from there).
+    Rows with no date or no proper `activity_id` are skipped.
+18. **The streak** reads 50 days of `Activity` and shows *"30+"* only when there are more than 30.
+    ✓ Met / No answer is refused on a Won or Lost site; a reopened site's card shows no repeat orders.
+19. **The phone's Back**: the page, opened again where it was, starts on his list; a step left from
+    before is passed over. The app's own steps back are matched by depth and forgotten after 2 s, so
+    one never swallows a real Back. The admin's tapped list stays one step deep after a site's
+    Cancel / Save; a tab tapped from it takes its step away.
+20. **Check setup** also names any data-model column missing from `Sites`, `Activity` (e.g.
+    `save_id`) and `Links`; `Lists` is checked as before.
 
 ## Out of scope
 Note phrases (S15-6: no); area clean-up and a house-number hint (S15-12: leave); "45k" / "lac" in

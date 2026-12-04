@@ -3,8 +3,10 @@
 // random. Each seed drives the real salesman's page (served by the real doGet) in Chromium against the
 // real server code on fake sheets, with save replies the test holds and lands with a random fate (saved;
 // no signal; saved but the reply lost; Busy; "Something went wrong"; refused), signal coming and going,
-// ✓ Met / No answer / Snooze / Update taps, his own retries, and the app closed and opened again (his
-// list kept on the phone, shown greyed while Google's data is on its way).
+// ✓ Met / No answer / Snooze / Update taps, his own retries, the app closed and opened again (his
+// list kept on the phone, shown greyed while Google's data is on its way), and (fix round 1) a second
+// tab of his saving and closed, time passing (the waits after "Something went wrong" over) and his
+// waiting saves growing 6 hours old with Google's 6-hour memory gone.
 // After every step:
 //   1. no script error;
 //   2. no save is written twice in the sheet;
@@ -13,8 +15,9 @@
 //   5. ✓ Met / No answer never show on a card with a save of its own waiting or failed;
 //   6. until Google's data has come, the list is greyed and nothing he taps is sent;
 //   7. the phone's storage never holds his link code;
+//   8. no save is ever "Not sure it was saved" (Google can always look these up);
 // and at the end, with signal for good: every save not refused has landed, once, and is gone from the
-// page; only refused ones stay (orange).
+// page; only refused ones stay (orange), none of them "Not sure".
 // A failure prints the seed: SEED=<n> node tests/browser/resend-random.check.js runs just that one;
 // SEEDS=<n> runs more (default 120).
 
@@ -75,12 +78,13 @@ function buildWorld() {
     Links: [['role', 'rep', 'token', 'active', 'issued_at'], ['rep', 'RIA', RIA, true, old]],
   }, { name: 'Sales Diary' });
   const metaData = makeSpreadsheet(metaDataTabs(), { readOnly: true, timeZone: META_TIME_ZONE, name: 'Meta-Data' });
+  const cache = makeCacheService();
   const src = loadSrc({
     PropertiesService: makePropertiesService(),
     SpreadsheetApp: makeSpreadsheetApp({ byId: { [SALES_DIARY_ID]: diary, [META_DATA_ID]: metaData } }),
-    Utilities: makeUtilities(), LockService: makeLockService(), HtmlService: makeHtmlService(), CacheService: makeCacheService(),
+    Utilities: makeUtilities(), LockService: makeLockService(), HtmlService: makeHtmlService(), CacheService: cache,
   });
-  return { s: src.sandbox, diary };
+  return { s: src.sandbox, diary, cache };
 }
 
 // google.script.run → the real server. Saves are held until the test lands them with a fate; everything
@@ -125,7 +129,7 @@ function look() {
   return {
     fresh: !!window.fresh, stale: document.body.className === 'stale', screen,
     banner: document.getElementById('unsent').hidden ? '' : document.getElementById('unsent').textContent,
-    queue: queue.map((e) => ({ id: e.id, status: e.status, refused: e.refused, failed: e.failed, site: e.card.id, name: e.card.name })),
+    queue: queue.map((e) => ({ id: e.id, status: e.status, refused: e.refused, failed: e.failed, site: e.card.id, name: e.card.name, message: e.message })),
     cards, held: window.__held.map((h) => h.saveId),
     storage: Object.keys(localStorage).map((k) => k + '=' + localStorage.getItem(k)).join('\n'),
   };
@@ -147,16 +151,27 @@ function look() {
     const steps = [];
     const refused = new Set(); // save IDs Google refused (orange)
     const retried = new Set(); // ... he opened and saved again himself
+    const newTab = async (hold) => {
+      const p = await context.newPage();
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.exposeFunction('__server', (fn, argsJson) => JSON.stringify(world.s[fn](...JSON.parse(argsJson))));
+      await p.addInitScript(stub);
+      await p.addInitScript(() => { window.__timing = { giveUp: 600000 }; });
+      if (hold) await p.addInitScript(() => { window.__offline = true; });
+      await p.goto(`file://${file}`);
+      await p.waitForFunction(() => window.fresh || !document.getElementById('loadRetry').hidden);
+      return p;
+    };
     const open = async ({ hold } = {}) => {
       if (page) await page.close();
-      page = await context.newPage();
-      page.on('pageerror', (e) => errors.push(e.message));
-      await page.exposeFunction('__server', (fn, argsJson) => JSON.stringify(world.s[fn](...JSON.parse(argsJson))));
-      await page.addInitScript(stub);
-      await page.addInitScript(() => { window.__timing = { giveUp: 600000 }; });
-      if (hold) await page.addInitScript(() => { window.__offline = true; });
-      await page.goto(`file://${file}`);
-      await page.waitForFunction(() => window.fresh || !document.getElementById('loadRetry').hidden);
+      page = await newTab(hold);
+    };
+    // Rules 3 and 6 for what a page sent.
+    const sentRules = (sent, s) => {
+      for (const c of sent) {
+        if (SAVES.includes(c.fn) && refused.has(c.saveId) && !retried.has(c.saveId)) assert.fail(why(`3. refused ${c.saveId} sent again by itself`, s));
+        if (SAVES.includes(c.fn) && c.stale) assert.fail(why('6. a save sent before Google\'s data came', s));
+      }
     };
     const why = (what, s) => `seed ${seed}: ${what}\n  steps: ${steps.join(' · ')}\n  page: ${JSON.stringify(s ? { ...s, storage: undefined } : null)}`;
     const check = async (where) => {
@@ -169,11 +184,8 @@ function look() {
         assert.ok(counts[id] === 1, why(`2. ${id} written twice: ${JSON.stringify(world.diary.getSheetByName('Activity').getDataRange().getValues().filter((r) => String(r[12]) === id))}`, s));
       }
       for (const e of s.queue) if (e.refused && e.status === 'failed') refused.add(e.id);
-      const sent = await page.evaluate(() => window.__calls.splice(0));
-      for (const c of sent) {
-        if (SAVES.includes(c.fn) && refused.has(c.saveId) && !retried.has(c.saveId)) assert.fail(why(`3. refused ${c.saveId} sent again by itself`, s));
-        if (SAVES.includes(c.fn) && c.stale) assert.fail(why('6. a save sent before Google\'s data came', s));
-      }
+      sentRules(await page.evaluate(() => window.__calls.splice(0)), s);
+      for (const e of s.queue) if (/^Not sure/.test(e.message || '')) assert.fail(why(`8. ${e.id} "Not sure" though Google can look it up`, s));
       const no = s.queue.filter((e) => e.failed && e.refused && e.status === 'failed').length;
       const yet = s.queue.filter((e) => e.failed && !(e.refused && e.status === 'failed')).length;
       const banner = no ? `${no} not saved${yet ? ` · ${yet} not sent yet` : ''}. Tap to see.` : yet ? `${yet} not sent yet. They'll go when you have signal.` : '';
@@ -193,7 +205,8 @@ function look() {
       const total = 8 + rnd.int(10);
       for (let i = 0; i < total; i++) {
         const s = await page.evaluate(look);
-        const what = rnd.pick(['met', 'met', 'noans', 'snooze', 'update', 'edit', 'land', 'land', 'land', 'signal', 'retry', 'reopen', 'online']);
+        const what = rnd.pick(['met', 'met', 'noans', 'snooze', 'update', 'edit', 'land', 'land', 'land', 'signal', 'retry', 'reopen', 'online',
+          'tab2', 'time', 'age']);
         steps.push(what);
         if (what === 'met' || what === 'noans' || what === 'snooze') {
           const quick = await page.$$('#sites .card .quick');
@@ -251,6 +264,29 @@ function look() {
             else if (!document.getElementById('snoozeSheet').hidden) document.querySelector('#snoozeChoices .big').click();
           });
           if (await page.evaluate(() => screen !== 'list')) await page.evaluate(() => document.getElementById('cancel').click());
+        } else if (what === 'tab2') {
+          // A second tab of his: it saves (✓ Met or No answer), some of its replies land, it is closed
+          // (what it had on its way: no reply). Its saves are in the stored queue: this tab sends them.
+          const B = await newTab(rnd.chance(0.3));
+          await B.click('#tab-chase');
+          await B.evaluate((met) => { const b = document.querySelector(met ? '#sites .card .met' : '#sites .card .noans'); if (b) b.click(); }, rnd.chance(0.5));
+          for (let n = rnd.int(2); n > 0 && await B.evaluate(() => window.__held.length); n--) {
+            const fate = rnd.pick(['ok', 'nosignal', 'lost', 'busy']);
+            steps.push(`B:${fate}`);
+            await B.evaluate((f) => window.__held.shift().land(f), fate);
+            await B.waitForTimeout(5);
+          }
+          await B.waitForTimeout(20);
+          sentRules(await B.evaluate(() => window.__calls.splice(0)), null);
+          await B.close({ runBeforeUnload: true });
+          await page.waitForTimeout(20);
+        } else if (what === 'time') {
+          // Minutes pass: the waits after "Something went wrong" are over.
+          await page.evaluate(() => { queue.forEach((e) => { e.wait = 0; }); });
+        } else if (what === 'age') {
+          // Hours pass: his waiting saves are 6 hours old and Google's 6-hour memory is gone.
+          await page.evaluate(() => { queue.forEach((e) => { e.at -= 6 * 3600 * 1000; }); saveQueue(); });
+          world.cache._store.clear();
         } else if (what === 'reopen') {
           // The app closed (what was on its way: no reply) and opened again, maybe with no signal at first.
           await open({ hold: rnd.chance(0.5) });
@@ -269,7 +305,7 @@ function look() {
       // Signal for good: everything held lands, saves go again by themselves until nothing moves.
       await page.evaluate(() => { window.__offline = false; });
       for (let round = 0; round < 8; round++) {
-        await page.evaluate(() => { lastAsk = 0; window.dispatchEvent(new Event('online')); });
+        await page.evaluate(() => { queue.forEach((e) => { e.wait = 0; }); lastAsk = 0; window.dispatchEvent(new Event('online')); });
         await page.waitForTimeout(20);
         while (await page.evaluate(() => window.__held.length)) {
           await page.evaluate(() => window.__held.shift().land('ok'));
@@ -279,6 +315,9 @@ function look() {
       }
       const s = await check('end');
       for (const e of s.queue) assert.ok(e.refused && e.status === 'failed', why(`${e.id} left ${e.status} though not refused`, s));
+      // (the stored queue his tabs share holds the same, and nothing that went)
+      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem(QUEUE_KEY)).map((e) => e.id).sort());
+      assert.deepEqual(stored, s.queue.map((e) => e.id).sort(), why('the stored queue disagrees with the page', s));
     } catch (error) {
       failures++;
       console.error(`FAIL: ${error.message}`);

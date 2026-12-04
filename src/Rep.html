@@ -48,7 +48,8 @@
     $('areaBack').onclick = () => { back1(); showOnly('form'); };
     $('clearForm').onclick = () => {
       ask('Clear everything you typed?', [['Yes, clear it', () => {
-        store(DRAFT_KEY, null); form = emptyForm(); phoneCheck = { valid: true }; renderForm(); repDupeButtons();
+        store(DRAFT_KEY, null); form = emptyForm(); phoneCheck = { valid: true }; confirmNoNumber = false;
+        $('phoneNote').hidden = true; renderForm(); repDupeButtons();
       }], ['No', () => {}]]);
     };
     $('o-value').oninput = () => { OF.value = $('o-value').value; orderKeep(); };
@@ -59,31 +60,36 @@
     for (var x in data) if (x !== 'k') d[x] = data[x];
     store(listKey(), { d: d, g: clockGap });
   }
-  // Google's data came: keep it, get his scoreboard; the first time, move what the version before kept
-  // under his salesman code (drafts and waiting saves), once.
+  // Google's data came: keep it, get his scoreboard; the first time, move here, once, what was kept
+  // under his salesman code by the version before, and under an earlier link of his (a link the admin
+  // made again: its kept list is his) — drafts and waiting saves; the rest of theirs is forgotten.
   function repFresh(first) {
     repKeep();
     getScore();
     if (!first) return;
-    var old = 'salesdiary.draft.' + data.rep, q = 'salesdiary.queue.' + data.rep;
-    try {
-      (JSON.parse(localStorage.getItem(q)) || []).forEach(addStored);
-      localStorage.removeItem(q);
-      for (var i = localStorage.length - 1; i >= 0; i--) {
-        var key = localStorage.key(i), to = DRAFT_KEY + key.slice(old.length);
-        if (key !== old && key.indexOf(old + '.')) continue;
-        if (localStorage.getItem(to) === null) localStorage.setItem(to, localStorage.getItem(key));
-        localStorage.removeItem(key);
-      }
-    } catch (e) {}
+    adopt(data.rep);
+    eachKey((x, p) => { if (p[1] === 'list' && p[2] !== KEY && ((fetchStored(x) || {}).d || {}).rep === data.rep) adopt(p[2]); });
     saveQueue();
   }
-  // This code no longer works: forget everything kept for it (never another code's), and say so.
+  function eachKey(f) { try { Object.keys(localStorage).forEach((x) => f(x, x.split('.'))); } catch (e) {} }
+  function adopt(from) {
+    (fetchStored('salesdiary.queue.' + from) || []).forEach(addStored);
+    eachKey((x, p) => {
+      if (p[0] !== 'salesdiary' || p[2] !== from) return;
+      var to = DRAFT_KEY + x.slice(17 + from.length);
+      if (p[1] === 'draft' && localStorage.getItem(to) === null) localStorage.setItem(to, localStorage.getItem(x));
+      localStorage.removeItem(x);
+    });
+  }
+  // This code no longer works: forget everything kept for it (never another code's), and what the
+  // version before kept under its salesman code (any such, if his list wasn't kept), and say so.
   function repGone(message) {
-    try {
-      for (var i = localStorage.length - 1; i >= 0; i--) if (localStorage.key(i).indexOf(KEY) > 0) localStorage.removeItem(localStorage.key(i));
-    } catch (e) {}
-    queue = []; data = { k: k };
+    eachKey((x, p) => {
+      if (p[2] === KEY || (/^(queue|draft)$/.test(p[1]) && (data.rep ? p[2] === data.rep : !/^([0-9a-f]{32}|admin)$/.test(p[2])))) localStorage.removeItem(x);
+    });
+    queue = []; data = { k: k }; fresh = false;
+    // (nothing asks Google again: the link is dead)
+    clearTimeout(load.t); load = () => {};
     [].forEach.call(document.querySelectorAll('main,.top,.actions'), (n) => { n.hidden = true; });
     document.body.put(el('main', message, 'empty')).id = 'gone';
   }
@@ -93,7 +99,7 @@
     if (r.site && (r.site.stage === wonStage() || entry.input.order ||
       (SB && !SB.today && (entry.fn === 'repAddSite' || (entry.fn === 'repUpdateSite' && !r.only))))) getScore();
   }
-  function wonStage() { return rules().closedStages.filter((st) => { return st !== rules().lostStage; })[0]; }
+  function wonStage() { return rules().closedStages.filter((st) => st !== rules().lostStage)[0]; }
 
   // ---- His scoreboard (spec 015, S15-16, S15-21): only his own numbers ----
   var SB = null, sbN = 0;
@@ -128,7 +134,6 @@
   }
   // One tap saves an Update with the exact date shown (Met: 3 days; No answer: tomorrow; never a Sunday).
   function quickSave(s, met) {
-    if (waiting()) return;
     var today = todayKey(), u = emptyUpdate(s), card = clone(s);
     u.followUp = 'date'; u.date = card.followUp = workDay(addDays(today, met ? 3 : 1)); u.note = met ? 'Met' : 'No answer';
     var input = { stage: u.stage, value: u.value, terms: u.terms, lostReason: u.lostReason, followUp: u.date, note: u.note,
@@ -170,7 +175,7 @@
   function drawHist() {
     var box = $('histList'), retry = HS.bad && !/^Not saved/.test(HS.bad);
     box.textContent = '';
-    HS.rows.forEach((x) => { box.put(el('div', x.t)); });
+    HS.rows.forEach((x) => box.put(el('div', x.t)));
     $('histMsg').textContent = HS.busy ? 'Loading history…' : HS.bad || (HS.rows.length ? '' : 'Nothing yet.');
     $('histMore').textContent = retry ? 'Try again' : 'More';
     $('histMore').hidden = HS.busy || !(retry || HS.more);
@@ -226,7 +231,7 @@
   function repDupes(phone) {
     var p = tidyPhone(phone);
     return !p || mode.kind !== 'new' ? [] : data.sites.filter((s) => {
-      return (!retrying || s.id !== retrying.card.id) && (s.phone === p || (s.earlier || []).some((e) => { return e.phone === p; }));
+      return (!retrying || s.id !== retrying.card.id) && (s.phone === p || (s.earlier || []).some((e) => e.phone === p));
     }).slice(0, 3);
   }
   function repDupeButtons() {
@@ -237,7 +242,7 @@
   }
   // Keeps the New Site draft: Back (or Save) on the site returns to it.
   function openDupe(id, same) {
-    fromNew = 1;
+    fromNew = retrying || 1;
     showSite(id, null, same);
   }
   function repAskDupe() {
@@ -249,8 +254,8 @@
   // ---- Area (spec 015, S15-12): his 6 most-used areas, search or add, All areas A–Z ----
   function repAreas() {
     var box = $('f-areas'), key = form.addingArea ? areaKey(form.newArea) : '';
-    var list = key ? data.areas.filter((a) => { return areaKey(a).indexOf(key) >= 0; }).slice(0, 8)
-      : areaGroups().slice(0, 6).map((g) => { return g.name; });
+    var list = key ? data.areas.filter((a) => areaKey(a).indexOf(key) >= 0).slice(0, 8)
+      : areaGroups().slice(0, 6).map((g) => g.name);
     // his pick (or his site's) stays
     if (form.area && !form.addingArea && !has(list, form.area)) list.unshift(form.area);
     box.textContent = '';
@@ -259,7 +264,7 @@
       fwd();
       showOnly('area');
       $('areaAll').textContent = '';
-      data.areas.slice().sort((a, b) => { return a.localeCompare(b); }).forEach((a) => {
+      data.areas.slice().sort((a, b) => a.localeCompare(b)).forEach((a) => {
         $('areaAll').put(pill(a, form.area === a && !form.addingArea, () => { back1(); showOnly('form'); pickArea2(a, 1); }));
       });
     })).id = 'allAreas';

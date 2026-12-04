@@ -668,3 +668,12 @@ test('fix S7: Check setup lists a missing column of Activity (and Sites) even wh
   const problems = plain(w.s.diaryColumnProblems_(w.diary));
   assert.ok(problems.includes("Activity has no 'save_id' column in row 1."), problems.join(' | '));
 });
+
+test('fix S7: the setup Check setup runs names a missing Activity column and a missing Lists column together', () => {
+  const w = world();
+  w.diary.getSheetByName('Activity').getRange(1, ACTIVITY.length).setValues([['old header']]);
+  w.diary.getSheetByName('Lists').getRange(1, 6).setValues([['order']]);
+  const problems = plain(w.s.setUpSalesDiary_(w.diary).problems);
+  assert.ok(problems.includes("Activity has no 'save_id' column in row 1."), problems.join(' | '));
+  assert.ok(problems.some((p) => /^Lists has no 'sort' column in row 1\./.test(p)), problems.join(' | '));
+});
