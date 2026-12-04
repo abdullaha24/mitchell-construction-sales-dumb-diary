@@ -726,10 +726,33 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
     await P.card(A, 'Later Site').locator('.name').click();
     await A.click('#u-follow .pill:has-text("3 days")');
     await A.fill('#u-note', 'into the void');
+    // Fix round 5 (review n11): two more tabs of the old link, one with the Snooze sheet open, one
+    // with a question open ("You already have this number…").
+    const C = await P.tab();
+    await C.waitForFunction(() => window.fresh);
+    await C.click('#tab-chase');
+    await C.locator('#sites .card .snooze').first().click();
+    await C.waitForSelector('#snoozeSheet:not([hidden])');
+    const D = await P.tab();
+    await D.waitForFunction(() => window.fresh);
+    await D.click('#newSite');
+    await D.fill('#f-name', 'Second Of Due');
+    await D.click('#f-buyer .pill:has-text("Dealer")');
+    await D.fill('#f-phone', '0300 1234567');
+    await D.click('#save');
+    await D.waitForSelector('#snoozeSheet:not([hidden])');
     P.world.diary.getSheetByName('Links').getRange(2, 3).setValues([[RIA2]]);
     const B = await P.tab(null, P.file(RIA2, 'app2.html'));
     await B.waitForFunction(() => window.fresh);
     await A.waitForSelector('#gone');
+    for (const [name, t] of [['Snooze', C], ['question', D]]) {
+      await t.waitForSelector('#gone');
+      assert.equal(await t.isVisible('#snoozeSheet'), false, `${name}: the sheet goes`);
+      await t.evaluate(() => { const b = document.querySelector('#snoozeChoices button'); if (b) b.click(); });
+      await t.waitForTimeout(200);
+      assert.deepEqual([await t.isVisible('#toast'), await t.evaluate(() => queue.length), await t.isVisible('#gone')], [false, 0, true],
+        `${name}: a tap on it shows nothing, queues nothing`);
+    }
     const shown = () => A.evaluate(() => ({ gone: !!document.getElementById('gone') && !document.getElementById('gone').hidden,
       cards: [...document.querySelectorAll('#sites .card')].filter((n) => n.offsetParent).length,
       mains: [...document.querySelectorAll('main')].filter((m) => !m.hidden && m.id !== 'gone').length, queue: queue.length }));
@@ -851,7 +874,7 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
 
   await browser.close();
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('PASS: spec 015\'s hard cases (fix rounds 1 to 4) behave as the spec says.');
+  console.log('PASS: spec 015\'s hard cases (fix rounds 1 to 5) behave as the spec says.');
 })().catch((error) => {
   console.error('FAIL:', error.message);
   process.exit(1);

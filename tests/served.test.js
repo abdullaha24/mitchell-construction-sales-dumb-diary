@@ -30,8 +30,8 @@ const SALESMAN_PIN = 100000;
 // (resend, banner, Back, weekdays, notes, Sundays, repeat orders) ~118.9 KB measured; after spec 015's fix
 // round (arrow functions; the shared queue of his tabs) 117,469; after fix round 2 (styles served tighter)
 // 116,343; after fix round 3 (one time base for waits) 116,400; after fix round 4 (a dead tab stays
-// dead) 116,512 measured, pinned at 116,550.
-const ADMIN_PIN = 116550;
+// dead) 116,512; after fix round 5 (its sheet and toast go too) 116,548 measured, pinned at 116,600.
+const ADMIN_PIN = 116600;
 
 const { s } = (() => {
   const src = loadSrc({ HtmlService: makeHtmlService(), Utilities: makeUtilities() });

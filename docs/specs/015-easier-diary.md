@@ -240,7 +240,9 @@ the diary is something a salesman wants to open and the owner's numbers are righ
   (`App.html` 88,195 + `Rep.html` 10,691; 1,114 bytes left); admin's 116,343, pinned at 116,400. **After
   fix round 3:** salesman's page 98,951 (`App.html` 88,252 + `Rep.html` 10,699; 1,049 bytes left);
   admin's 116,400, pinned at 116,450. **After fix round 4:** salesman's page 99,073 (`App.html` 88,364
-  + `Rep.html` 10,709; 927 bytes left); admin's 116,512, pinned at **116,550**.
+  + `Rep.html` 10,709; 927 bytes left); admin's 116,512, pinned at 116,550. **After fix round 5:**
+  salesman's page 99,218 (`App.html` 88,400 + `Rep.html` 10,818; 782 bytes left); admin's 116,548,
+  pinned at **116,600**.
 - Docs in the same change: `data-model.md`, AGENTS.md (allow-list 23, page caps, the ADR-0004 line
   "his own sites' activity"), ADR-0004 gets a pointer to ADR-0015, `handoff.md`.
 
@@ -334,8 +336,8 @@ Choices the build made where the spec left room (2026-12-04; closest to the owne
     numbers as he knows them (0300 1234567).
 11. **Page size**: to fit 100,000, the team-table styles moved to `Admin.html`, some page code was
     shared, and (fix round 1) page functions became arrow functions where nothing else changes. The
-    salesman's page is **99,073 bytes** served (pin 100,000), the admin's **116,512** (pin 116,550;
-    after fix round 4; styles served tighter since fix round 2, Build note 29):
+    salesman's page is **99,218 bytes** served (pin 100,000), the admin's **116,548** (pin 116,600;
+    after fix round 5; styles served tighter since fix round 2, Build note 29):
     the speed pass (spec 013) should find room before anything else is added.
 12. The PDF user guides were not rebuilt (owner: only when asked); `scripts/guide/shots.js` still
     taps *+ New area* and needs updating when the guide is next built.
@@ -428,6 +430,8 @@ Fix round 4 (2026-12-04):
 34. **A dead tab stays dead**: once a tab has found its link no longer works, no screen, question,
     step of the phone's Back, save or late answer brings anything back: only *"This link doesn't
     work…"* shows. What he typed while the link still worked is a draft, taken over by his new link.
+    Fix round 5: an open Snooze sheet or question and a toast close with it; a tap on them does
+    nothing.
 35. **The opening's answer arriving after the mark** is ignored: the mark stays and his list is not
     written back under the dead link.
 36. **"Already saved"** compares the follow-up day only when his form changed it (or the page sent

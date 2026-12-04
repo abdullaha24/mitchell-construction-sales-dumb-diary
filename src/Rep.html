@@ -97,7 +97,10 @@
       if ((p[2] === KEY && p[1] !== 'dead') || (/^(queue|draft)$/.test(p[1]) && p[2] === data.rep)) localStorage.removeItem(x);
     });
     // (his data stays in the page, hidden: whatever was running when the mark was seen ends quietly)
-    queue = []; fresh = false; dead = 1;
+    queue = []; fresh = false; dead = 1; snoozing = null;
+    // (an open Snooze sheet or question, and a toast, go too)
+    $('snoozeBack').hidden = $('snoozeSheet').hidden = true;
+    $('toast').style.display = 'none';
     // (nothing asks Google again: the link is dead)
     clearTimeout(load.t); load = () => {};
     [].forEach.call(document.querySelectorAll('main,.top,.actions'), (n) => { n.hidden = true; });

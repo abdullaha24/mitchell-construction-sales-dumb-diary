@@ -491,6 +491,7 @@
       function rs(n) { return 'Rs. ' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
       function digitsOf(v) { return String(v || '').replace(/^\s*rs\.?/i, '').replace(/[,\s]/g, ''); }
       function toast(text, isError) {
+        if (dead) return;
         var t = $('toast');
         t.textContent = text;
         t.className = isError ? 'error' : '';
@@ -1094,6 +1095,7 @@
       // A save like any other (spec 005): shown at once, sent in the queue with a one-time ID.
       // The site leaves Today's Chase at once; going cold keeps counting (P6-2).
       function pickSnooze(choice) {
+        if (dead) return;
         var s = siteById(snoozing.id);
         var replaces = snoozing.entry;
         closeSnooze();
