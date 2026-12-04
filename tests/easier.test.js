@@ -229,7 +229,7 @@ test('+ New order: only on a Won site; Rs. and Cash / Credit needed; never from 
 
 // ------------------------------------------------------------------ ✓ Met, No answer, Sundays, notes
 
-test('✓ Met: an Update with the note "Met" and the exact date sent; a day already past is refused', () => {
+test('✓ Met: an Update with the note "Met" and the exact date sent; a day more than 14 days past is refused', () => {
   const w = world();
   const date = karachiDay(3);
   const r = plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: date, note: 'Met', saveId: 'met0000001',
@@ -240,8 +240,9 @@ test('✓ Met: an Update with the note "Met" and the exact date sent; a day alre
   assert.equal(row.last_note, 'Met');
   assert.ok(row.worked_at > LONG_AGO, 'work');
   assert.deepEqual([w.activity()[0].action, w.activity()[0].note], ['update', 'Met']);
-  assert.deepEqual(plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: karachiDay(-1), note: 'Met' })),
-    { ok: false, message: 'Pick a follow-up date from today to a year ahead.' }, 'sent again too late: refused');
+  // (fix round 2: up to 14 days late it saves with today, see R3)
+  assert.deepEqual(plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: karachiDay(-15), note: 'Met' })),
+    { ok: false, message: 'Pick a follow-up date from today to a year ahead.' }, 'sent again far too late: refused');
 });
 
 test('No answer: work, worked_at and no_answer_at; the last note stays; cleared by his next work save, not by a snooze or the admin', () => {
@@ -587,6 +588,74 @@ test('fix S3: + New order sent again changed (within 6 hours): never run again, 
   assert.equal(w.siteRow('S000001').orders_rs, 15000);
 });
 
+test('fix round 2 (R2): a quote sent again after 6 hours with another Rs. is told; the same quote is not', () => {
+  const w = world();
+  const seen = { stage: LEAD, value: null, terms: '', lostReason: '', followUp: karachiDay(0), contact: { name: 'Asif', phone: '923001234567' } };
+  const quote = { stage: RQ, value: '300000', terms: 'Credit', lostReason: '', followUp: '3days', note: 'quoted', seen, touched: ['stage', 'money', 'followUp'],
+    saveId: 'quoteChg001' };
+  assert.equal(w.s.repUpdateSite(RIA, 'S000002', quote).ok, true);
+  w.forget();
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', quote)).notice, undefined, 'the same save: nothing to say');
+  for (const changed of [{ value: '350000' }, { terms: 'Cash' }, { stage: 'Sample / Trial', value: '', terms: '' }]) {
+    w.forget();
+    const r = plain(w.s.repUpdateSite(RIA, 'S000002', { ...quote, ...changed }));
+    assert.deepEqual([r.ok, r.notice], [true, ALREADY], JSON.stringify(changed));
+  }
+  assert.equal(w.siteRow('S000002').value_rs, 300000, 'the sheet keeps the first');
+  assert.equal(w.activity().length, 1);
+  // A note-only Update (same stage, money untouched) changed in its follow-up day: told too.
+  const note = { stage: LEAD, value: '', terms: '', lostReason: '', followUp: karachiDay(2), note: 'call later', seen, touched: ['followUp'], saveId: 'dayChg00001' };
+  const w2 = world();
+  assert.equal(w2.s.repUpdateSite(RIA, 'S000002', note).ok, true);
+  w2.forget();
+  assert.equal(plain(w2.s.repUpdateSite(RIA, 'S000002', note)).notice, undefined);
+  w2.forget();
+  assert.equal(plain(w2.s.repUpdateSite(RIA, 'S000002', { ...note, followUp: karachiDay(5) })).notice, ALREADY);
+});
+
+test('fix round 2 (R2): a contact-only Update sent again the same after 6 hours says nothing (its contact row is not compared)', () => {
+  const w = world();
+  const seen = { stage: LEAD, value: null, terms: '', lostReason: '', followUp: karachiDay(0), contact: { name: 'Asif', phone: '923001234567' } };
+  const input = { stage: LEAD, followUp: karachiDay(0), note: '', contact: { name: 'Bilal', phone: '0300 7654321' }, seen, touched: [],
+    saveId: 'contactOnly1' };
+  const first = plain(w.s.repUpdateSite(RIA, 'S000002', input));
+  assert.equal(first.ok, true);
+  assert.deepEqual(w.activity().map((a) => a.action), ['contact']);
+  w.forget();
+  const again = plain(w.s.repUpdateSite(RIA, 'S000002', input));
+  assert.deepEqual([again.ok, again.notice], [true, undefined]);
+  assert.equal(w.activity().length, 1);
+});
+
+test('fix round 2 (R2): Edit details sent again after 6 hours, edited: never run again, and he is told; unedited: nothing to say', () => {
+  const w = world();
+  const edit = { name: 'F-11 Tower B', buyerType: 'Dealer', contactName: 'Asif', phone: '923001234567', products: ['Tile Adhesives'], area: 'DHA',
+    seen: { contact: { name: 'Asif', phone: '923001234567' } }, saveId: 'editChg0001' };
+  assert.equal(w.s.repEditSite(RIA, 'S000002', edit).ok, true);
+  w.forget();
+  assert.equal(plain(w.s.repEditSite(RIA, 'S000002', edit)).notice, undefined);
+  w.forget();
+  const r = plain(w.s.repEditSite(RIA, 'S000002', { ...edit, name: 'F-11 Tower C' }));
+  assert.deepEqual([r.ok, r.notice], [true, ALREADY]);
+  assert.equal(w.siteRow('S000002').site_name, 'F-11 Tower B', 'the sheet keeps the first');
+  assert.equal(w.activity().length, 1);
+});
+
+test('fix round 2 (R3): an Update or New Site arriving after its exact follow-up day saves with today (a Sunday: Monday), not refused', () => {
+  const w = world();
+  const today = karachiDay(0);
+  const expect = weekday(today) ? today : karachiDay(1);
+  const late = karachiDay(-3);
+  const r = plain(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: late, note: 'late resend', saveId: 'lateUpd0001' }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.site.followUp, expect);
+  const a = plain(w.s.repAddSite(RIA, { name: 'Late One', buyerType: 'Dealer', followUp: late, saveId: 'lateAdd0001' }));
+  assert.equal(a.ok, true, a.message);
+  assert.equal(a.site.followUp, expect);
+  assert.equal(w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: karachiDay(-15), note: 'too late', saveId: 'lateUpd0002' }).ok, false,
+    'more than 14 days late: refused as before');
+});
+
 test('fix S4: a repeat of a save the version before remembered (its fingerprint unsorted) is the same save', () => {
   const w = world();
   const input = { stage: LEAD, followUp: '3days', note: 'before the update', saveId: 'legacy00001', touched: ['followUp'], value: '' };
@@ -630,6 +699,31 @@ test('fix (nit): history rows with a blank or odd activity_id never repeat on Mo
   const all = p1.rows.concat(p2.rows).map((x) => x.t);
   assert.equal(new Set(all).size, all.length, 'no line twice');
   assert.equal(p2.more, false);
+});
+
+test('fix round 2 (R1): More follows one row cursor past the 6,000-row cap: every line once, then the end', () => {
+  activityId = 0;
+  const old = Date.now() - 300 * DAY;
+  const activity = [act(new Date(old), 'RIA', 'S000002', 'created', { to_stage: LEAD, note: 'first' })];
+  for (let i = 0; i < 14; i++) activity.push(act(new Date(old + (i + 1) * 60000), 'RIA', 'S000002', 'update', { note: `old ${i}` }));
+  for (let i = 0; i < 6500; i++) activity.push(act(new Date(old + DAY + i * 60000), 'RIA', 'S000001', 'update', { note: `busy ${i}` }));
+  const w = world({ sites: [site('S000001', 'RIA', 'Busy Site'), site('S000002', 'RIA', 'Quiet Site', { created_at: new Date(old) })], activity });
+  const lines = [];
+  let r = plain(w.s.repSiteHistory(RIA, 'S000002'));
+  let calls = 1;
+  lines.push(...r.rows.map((x) => x.t));
+  // as the page does: More sends back the reply's `next`
+  while (r.more && calls < 10) {
+    assert.match(r.next, /^@\d+$/, 'whenever there may be more, a row cursor');
+    r = plain(w.s.repSiteHistory(RIA, 'S000002', r.next));
+    calls++;
+    lines.push(...r.rows.map((x) => x.t));
+  }
+  assert.equal(r.more, false, 'it ends');
+  assert.equal(lines.length, 15, `every line: ${lines.length}`);
+  assert.equal(new Set(lines).size, 15, 'none twice');
+  assert.match(lines[0], /old 13$/);
+  assert.match(lines[14], /New site · first$/);
 });
 
 test('fix P10: Snooze takes the exact day the button showed (a late resend keeps it); the words still work', () => {

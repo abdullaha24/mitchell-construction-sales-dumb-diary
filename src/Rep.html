@@ -165,12 +165,12 @@
     if (HS.bad) drawHist(); else getHist();
   }
   function getHist() {
-    var n = ++HS.n, last = HS.rows[HS.rows.length - 1];
-    function done(r, bad) { if (n === HS.n) { HS.busy = 0; HS.bad = bad; if (r) { HS.rows = HS.rows.concat(r.rows); HS.more = r.more; } drawHist(); } }
+    var n = ++HS.n;
+    function done(r, bad) { if (n === HS.n) { HS.busy = 0; HS.bad = bad; if (r) { HS.rows = HS.rows.concat(r.rows); HS.more = r.more; HS.next = r.next; } drawHist(); } }
     HS.busy = 1; HS.bad = '';
     drawHist();
     gs((r) => { done(r && r.ok && r, r && r.ok ? '' : 'Something went wrong. Try again.'); }, (e) => { e = readable(e); done(0, /no signal/.test(e) ? 'No signal. Try again.' : e); })
-      .repSiteHistory(k, HS.id, last ? last.id : undefined);
+      .repSiteHistory(k, HS.id, HS.next);
   }
   function drawHist() {
     var box = $('histList'), retry = HS.bad && !/^Not saved/.test(HS.bad);

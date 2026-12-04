@@ -136,11 +136,15 @@ function workDay_(key) {
   return weekdayOf_(key) === 0 ? addDays_(key, 1) : key;
 }
 
+/** A follow-up day this many days past still saves, as today (a late resend). */
+const LATE_FOLLOW_UP_DAYS = 14;
+
 /**
  * The follow-up day for a button ('tomorrow', '3days', '1week': a Sunday moves to Monday) or a
  * picked yyyy-MM-dd (any day), which must be a real date from today to a year ahead. Null if not
- * allowed. ✓ Met and No answer send the exact date the page showed (spec 015): a resend a day later
- * keeps it, and a day already past is refused.
+ * allowed. The page sends the exact day it showed (spec 015): a resend a day later keeps it; one
+ * that arrives after that day (up to 14 days late) gets today (a Sunday: Monday) instead of being
+ * refused (fix round 2).
  * @param {any} choice
  * @param {string} todayKey
  * @returns {string | null}
@@ -151,6 +155,7 @@ function followUpKey_(choice, todayKey) {
     return workDay_(addDays_(todayKey, FOLLOW_UP_DAYS[choice]));
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(choice) || addDays_(choice, 0) !== choice) return null;
+  if (choice < todayKey && choice >= addDays_(todayKey, -LATE_FOLLOW_UP_DAYS)) return workDay_(todayKey);
   return choice >= todayKey && choice <= addDays_(todayKey, LIMITS.followUpDays) ? choice : null;
 }
 

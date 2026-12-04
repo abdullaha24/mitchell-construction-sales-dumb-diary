@@ -36,9 +36,11 @@ const HISTORY_SCAN = 6000;
  * only at the columns that find its rows (`activity_id`, `timestamp`, `site_id`); then only those
  * rows are read whole. It stops at HISTORY_PAGE + 1 rows of the site (one more says "there are
  * more"), at a row from more than ACTIVITY_SKEW_MS before the site was added (no row of the site can
- * be above it), or after HISTORY_SCAN rows (then `more` and `next`: '@<sheet row>', where More goes on). Rows
- * with no date or no proper `activity_id` are skipped. Older than `before` means a smaller
- * `activity_id` (IDs only grow down the tab).
+ * be above it), or after HISTORY_SCAN rows. Whenever there may be more, `next` is '@<sheet row>':
+ * More sends it back and the scan goes on above that row (the oldest row shown, or the top of the
+ * rows looked at): one row cursor throughout (fix round 2; rows are only ever added below). Rows
+ * with no date or no proper `activity_id` are skipped. An `activity_id` as `before` (a page from
+ * before) still works: older means a smaller ID.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {Object<string, any>} row the site's `Sites` row (his)
  * @param {string} rep
@@ -86,8 +88,8 @@ function siteHistory_(diary, row, rep, before) {
     const line = sheet.getRange(n, 1, 1, width).getValues()[0];
     return { id: text_(line[c.activity_id]), t: historyLine_(line, c, rep) };
   });
-  if (hits.length > HISTORY_PAGE) return { rows, more: true };
-  // Stopped at the cap: More goes on above the rows looked at.
+  // More goes on above the oldest row shown, or (stopped at the cap) above the rows looked at.
+  if (hits.length > HISTORY_PAGE) return { rows, more: true, next: `@${hits[HISTORY_PAGE - 1]}` };
   return !done && scanned >= HISTORY_SCAN ? { rows, more: true, next: `@${top}` } : { rows, more: false };
 }
 

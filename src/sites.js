@@ -503,8 +503,9 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readTab_(diary, DIARY_TABS.activity);
     const row = 'admin' in saver ? anySiteRow_(sites, siteId) : hisRow_(sites, siteId, saver.rep);
-    const found = redo ? null : savedRow_(activity, key, saveId);
-    if (found) return { ok: true, site: replyCard_(saver, row), warning: noWarning_(), ...alreadyNotice_(found, input) };
+    if (!redo && savedRow_(activity, key, saveId)) {
+      return { ok: true, site: replyCard_(saver, row), warning: noWarning_(), ...alreadyNotice_(activity, key, saveId, input) };
+    }
     const rep = tidyCode_(row.rep);
     const before = currentSiteOf_(row);
     const merge = mergeTouched_(input, before, dayKey_(now));
@@ -640,9 +641,13 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     const activity = readTab_(diary, DIARY_TABS.activity);
     const lists = readTab_(diary, DIARY_TABS.lists);
     const row = hisRow_(sites, siteId, salesman.rep);
-    if (!redo && savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row), warning: noWarning_() };
     const before = currentSiteOf_(row);
     const checked = checkDetails_(input, before, choicesFor_(lists, salesman.region));
+    if (!redo && savedRow_(activity, salesman.rep, saveId)) {
+      // Fix round 2: sent again with fields that differ from the site now (he edited the retry): he is told.
+      const edited = checked.ok && (checked.changes.length > 0 || checked.other.length > 0);
+      return { ok: true, site: cardOf_(row), warning: noWarning_(), ...(edited ? { notice: ALREADY_SAVED_MESSAGE } : {}) };
+    }
     if (!checked.ok) return checked;
     const fields = checked.fields;
     const next = { name: fields.contactName, phone: fields.phone };
@@ -744,8 +749,7 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readTab_(diary, DIARY_TABS.activity);
     const row = hisRow_(sites, siteId, salesman.rep);
-    const found = savedRow_(activity, salesman.rep, saveId);
-    if (found) return { ok: true, site: cardOf_(row), ...alreadyNotice_(found, input) };
+    if (savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row), ...alreadyNotice_(activity, salesman.rep, saveId, input) };
     const checked = checkOrder_(input, currentSiteOf_(row));
     if (!checked.ok) return checked;
     /** @type {Object<string, any>} */
@@ -791,15 +795,37 @@ const ALREADY_SAVED_MESSAGE = 'This was already saved earlier. Open the site to 
 
 /**
  * A save found in `Activity` (savedRow_) sent again (spec 015): it is never run again, so if what he
- * sends now differs from what was saved then (its note, an order's Rs.), he is told.
- * @param {Object<string, any>} found its first `Activity` row
+ * sends now differs from what was saved then, he is told. Fix round 2: compared against the save's
+ * Update / stage change / order row (never its `contact` row: a contact-only save has nothing to
+ * compare) on what that row records: the stage it moved to, the Rs. and Cash / Credit (or, when the
+ * row says they didn't change, what his form saw), the follow-up day (an exact day) and the note.
+ * @param {Tab} activity
+ * @param {string} who
+ * @param {string} saveId
  * @param {any} input what the page sent now
  * @returns {{ notice?: string }}
  */
-function alreadyNotice_(found, input) {
+function alreadyNotice_(activity, who, saveId, input) {
+  const found = activity.rows.find((r) => text_(r.save_id) === saveId && actorOf_(r.rep) === who && text_(r.action) !== 'contact');
+  if (!found || !input || typeof input !== 'object') return {};
+  const seen = input.seen && typeof input.seen === 'object' ? input.seen : {};
+  const rs = (/** @type {any} */ x) => parseRs_(typeof x === 'number' ? x : String(x ?? '').replace(/,/g, '')) || 0;
+  const order = input.order && typeof input.order === 'object' ? input.order : null;
   const note = text_(found.note).replace(ADMIN_NOTE_PREFIX, '').split(' · Phone added')[0];
-  const typed = tidyText_(input && input.note, Infinity) || '';
-  const order = input && input.order && typeof input.order === 'object' ? parseRs_(String(input.order.value || '')) : null;
-  const same = note === typed && (order === null || order === countOf_(found.value_rs));
-  return same ? {} : { notice: ALREADY_SAVED_MESSAGE };
+  const differs = [note !== (tidyText_(input.note, Infinity) || '')];
+  if (order) {
+    differs.push(rs(order.value) !== countOf_(found.value_rs), text_(order.terms) !== text_(found.payment_terms));
+  } else {
+    const stage = text_(found.to_stage) || ('stage' in seen ? text_(seen.stage) : text_(input.stage));
+    differs.push(text_(input.stage) !== stage);
+    if (VALUE_STAGES.includes(text_(input.stage))) {
+      const moneyRow = !isBlank_(found.value_rs) || !isBlank_(found.payment_terms);
+      if (moneyRow || 'value' in seen) differs.push(rs(input.value) !== (moneyRow ? countOf_(found.value_rs) : rs(seen.value)));
+      if (moneyRow || 'terms' in seen) differs.push(text_(input.terms) !== text_(moneyRow ? found.payment_terms : seen.terms));
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text_(input.followUp)) && isDate_(found.next_followup)) {
+      differs.push(text_(input.followUp) !== dayKey_(found.next_followup));
+    }
+  }
+  return differs.includes(true) ? { notice: ALREADY_SAVED_MESSAGE } : {};
 }

@@ -90,7 +90,11 @@ test('follow-up: Tomorrow / 3 days / 1 week from today in Pakistan', () => {
 test('follow-up: a picked date must be real, from today to a year ahead', () => {
   assert.equal(s.followUpKey_('2026-11-04', TODAY), '2026-11-04');
   assert.equal(s.followUpKey_('2027-11-04', TODAY), '2027-11-04');
-  for (const bad of ['2026-11-03', '2027-11-05', '2026-02-30', '2026-13-01', '05/11/2026', '', null, 3, 'later', '__proto__', 'toString']) {
+  // Spec 015 fix round 2: a day up to 14 days past (a late resend) becomes today; a Sunday today: Monday.
+  assert.equal(s.followUpKey_('2026-11-03', TODAY), TODAY);
+  assert.equal(s.followUpKey_('2026-10-21', TODAY), TODAY);
+  assert.equal(s.followUpKey_('2026-12-05', '2026-12-06'), '2026-12-07');
+  for (const bad of ['2026-10-20', '2027-11-05', '2026-02-30', '2026-13-01', '05/11/2026', '', null, 3, 'later', '__proto__', 'toString']) {
     assert.equal(s.followUpKey_(bad, TODAY), null, String(bad));
   }
 });
