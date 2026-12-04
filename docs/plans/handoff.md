@@ -42,17 +42,17 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 - Full write-up, per salesman: `docs/reports/2026-11-17-first-week-usage.md`. **The repo is
   public** (checked 2026-11-17): reports carry no customer names, phones or Rs. amounts.
 - Two salesmen overwrote a contact through Edit details in week 1 (owner S11-7: leave them).
-- `Links`: row 2 the admin link (`role` `owner`), rows 3–9 the 7 salesmen, all active.
+- `Links`: row 2 the admin link (`role` `owner`), rows 3–9 the first 7 salesmen; row 3 (RIA)
+  cancelled 2026-12-04, row 10 AR's link (2026-12-04). 7 working salesman links.
 - Speed (agent, Chromium, warm, v14): admin's page opens in ~4.7 s; a summary in 2–3.5 s.
 
 ## Next
-000. **RIA has left; Asif Raza (`AR`) replaces him in North** (owner, 2026-12-04). No code change
-   needed (RIA had 0 sites, 0 `Activity` rows, checked live). **Waiting on the owner:** he is
-   rebalancing targets himself (RIA's can't go straight to AR: he's new). Then: `Rep_Mapping` A2
-   `RIA` → `AR` (North); AR's `Rep-Targets` rows; Links window → Cancel RIA, New link for AR.
-   Meta-Data edits only with his OK (he may do them himself). After: update `open-questions.md`
-   (team list), `data-model.md` (`Rep_Mapping` list) and this file. Open: does AR get Make quote
-   (spec 014 S14-19)? Ask when 014 is built.
+000. **Done 2026-12-04: RIA left, Asif Raza (`AR`) joined North.** No code change (RIA had 0 sites,
+   0 `Activity` rows). The owner made every sheet edit himself: North targets rebalanced from Dec
+   2026 (AR's Dec = 0, i.e. no target; North adds up Dec–Jun), RIA out of `Rep_Mapping`, AR in,
+   RIA's link cancelled, AR's made. Checked by the agent in the sheets (read only); a live browser
+   check was blocked by the session's permissions, so the owner opens his admin link to see AR on
+   Team. Still open: does AR get Make quote (S14-19)? Ask when spec 014 is built.
 00. **ON HOLD (owner, 2026-12-04): don't build spec 014 until he says so.** Spec 014: quotes from
    the diary (Approved 2026-11-16; ADR-0013 Accepted). Two repos:
    this one (form, card, Admin's Quotes waiting, `Quotes` / `Products` tabs, timed job) and the
@@ -83,7 +83,7 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 5. **Phase 8 done when** all 7 have logged at least one site.
 
 Ideas not asked yet: contact roles (site engineer / thekedar / procurement); a home-screen icon
-(needs a hosted image); nudging RIA.
+(needs a hosted image).
 
 **PDF guides** (`docs/guide/`): still the version 13 look. Owner (2026-11-11): "no need to build the
 pdfs". Don't rebuild unless he asks.

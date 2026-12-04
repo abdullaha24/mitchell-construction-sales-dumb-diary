@@ -12,7 +12,7 @@ A region can cover more than one city.
 
 | Region | Salesmen (short code) |
 | --- | --- |
-| North (Islamabad and around) | RIA, AUR, WAK |
+| North (Islamabad and around) | AR, AUR, WAK |
 | Center (Lahore and around) | SH, SJ, SM |
 | South (Karachi and around) | IB |
 

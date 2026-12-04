@@ -34,8 +34,9 @@ time, so read defensively.
 | `Rep` | RIA | Salesman code. |
 | `Region` | North | North / Center / South. A region can cover several cities. |
 
-Lists the 7 current salesmen: RIA, AUR, WAK (North), SH, SJ, SM (Center), IB (South).
-MUB and UAK were removed on 2026-11-04 (owner's OK). A salesman without an active link in Sales
+Lists the 7 current salesmen: AR, AUR, WAK (North), SH, SJ, SM (Center), IB (South).
+MUB and UAK were removed on 2026-11-04 (owner's OK); RIA on 2026-12-04, replaced by AR (the owner's
+own edit). A salesman without an active link in Sales
 Diary `Links` can't open the app, whatever this tab says.
 
 ### Tab `Rep-Targets`

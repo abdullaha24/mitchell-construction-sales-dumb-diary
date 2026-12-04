@@ -45,6 +45,7 @@ Owner, session 2 (2026-11-04):
 | A2 | Starting area list? | **None.** Salesmen add areas themselves as they go. |
 | A3 | SJ / SM targets? | **MUB's targets split 50/50 between SJ and SM from Aug 2026.** MUB keeps Jul 2026 only. The agent made the edit in `Rep-Targets` with the owner's explicit OK. |
 | A3b | UAK? | **UAK has left too.** All UAK target months (Jul 2026–Jun 2027) moved to IB; the agent made the edit with the owner's OK. The team is now **7 salesmen**: RIA, AUR, WAK (North), SH, SJ, SM (Center), IB (South). |
+| A3c | RIA? (2026-12-04) | **RIA has left; Asif Raza (`AR`) replaces him in North.** RIA had 0 sites and 0 `Activity` rows, so nothing to hand over. The owner rebalanced North's targets himself (RIA's could not go straight to AR, who is new): RIA keeps his Jul–Nov 2026 rows, AR has rows from Dec 2026 (Dec = 0, shown as no target). He removed RIA from `Rep_Mapping`, added AR, cancelled RIA's link and made AR's. Team: **AR, AUR, WAK (North), SH, SJ, SM (Center), IB (South)**. |
 | A4 | IB's target? | **IB takes UAK's targets** (see A3b). |
 | A5 | Remove MUB from `Rep_Mapping`? | **Yes, MUB and UAK both removed.** The agent deleted the two rows with the owner's OK. |
 | A6 | "UNASSIGNED" region in `Targets`? | **House / office sales** (not tied to a salesman). Shown on the **owner screen only**, never to salesmen. |
@@ -193,6 +194,6 @@ Amounts and limits for the checks are kept in the private quotations repo, not h
 | S14-16 | Rollout? | **Everyone at once** (agent had recommended one pilot salesman for a week). |
 | S14-17 | Product list? | **The QuickBooks items actually sold since July 2025**, duplicates removed: **53 products**. Left out: lines with no item (discounts, adjustments, one-off jobs), empty bags; `MITCH SEAL (KG)` is the same product as `MITCHSEAL (KG)`, which stays. |
 | S14-18 | (With the QuickBooks data) Units again? | **Pre-filled from how QuickBooks invoices each product; he can change it** (agent's recommendation). |
-| S14-19 | Who gets Make quote? | **AUR, WAK, SH, SJ, SM, IB. RIA does not.** |
+| S14-19 | Who gets Make quote? | **AUR, WAK, SH, SJ, SM, IB. RIA does not.** *(2026-12-04: RIA left; AR, his replacement, not decided yet: ask when spec 014 is built.)* |
 | S14-20 | (With the QuickBooks data) Compare a rate with invoice prices? | **No: past quotes only**, as agreed (agent had recommended the usual invoice price). |
 | S14-21 | Which product name prints? | **What the salesman picks**: the QuickBooks item name, exactly (owner: "the customer sees what the salesman picks"; agent's choice, as the item name always exists and keeps pack sizes). |
