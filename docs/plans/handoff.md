@@ -56,8 +56,8 @@ on 2026-11-05. `main` = GitHub = what is deployed.
    spec's "Build notes" (36). Live columns added with the owner's OK (2026-12-04): `Sites` U–W
    `orders`, `orders_rs`, `no_answer_at`; `Activity` M `save_id`. Pushed, pulled back (all files
    match git), `update-deployment` @16. Live smoke as `DSS`: opens in ~3 s, list in ~6 s, ✓ Met /
-   No answer shown, scoreboard *"December: Rs. … won"* (no target), no errors. **Owner to confirm:** §5 changed in build (a follow-up day 1–14 days past saves as
-   today instead of being refused). **After deploy:** live check of Back in Google's frame, Android
+   No answer shown, scoreboard *"December: Rs. … won"* (no target), no errors. §5 changed in build (a follow-up day 1–14 days past saves as today instead of being
+   refused): **owner confirmed 2026-12-04 (S15-22)**. **After deploy:** live check of Back in Google's frame, Android
    Chrome and WhatsApp's browser (esp. the double step back after "Is this a new person?" and
    Save from two screens deep), then re-test live as `DSS`. Left as is (Build notes): one dead
    Back on the list after a reload; a resend counts as work on the day it lands.

@@ -83,7 +83,7 @@ the diary is something a salesman wants to open and the owner's numbers are righ
 - **✓ Met**: an Update with note *"Met"*, next follow-up **3 days** from today.
   **No answer**: next follow-up **tomorrow**.
 - The page sends the **exact date** shown at the tap (so a resend a day later keeps it). *(Changed in
-  build, owner to confirm:)* a resend that arrives after that day, 1 to 14 days late, saves with
+  build; owner confirmed 2026-12-04, S15-22:)* a resend that arrives after that day, 1 to 14 days late, saves with
   **today** as the follow-up (a Sunday: Monday); 15 or more days late it is refused. The same holds
   for an Update's and a New Site's exact day; Snooze is unchanged (Build note 23).
 - **No answer keeps the real last note** (S15-20): the card still shows the last conversation, with
