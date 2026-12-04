@@ -28,8 +28,9 @@ const D = new Date('2026-11-04T05:00:00Z');
 const SALESMAN_PIN = 100000;
 // The admin's page (App.html + Admin.html): spec 011 ~107.7 KB; spec 012's Daily message ~111.7 KB; spec 015's shared parts
 // (resend, banner, Back, weekdays, notes, Sundays, repeat orders) ~118.9 KB measured; after spec 015's fix
-// round (arrow functions; the shared queue of his tabs) 117,469 measured, pinned at 117,500.
-const ADMIN_PIN = 117500;
+// round (arrow functions; the shared queue of his tabs) 117,469; after fix round 2 (styles served tighter)
+// 116,343 measured, pinned at 116,400.
+const ADMIN_PIN = 116400;
 
 const { s } = (() => {
   const src = loadSrc({ HtmlService: makeHtmlService(), Utilities: makeUtilities() });
@@ -121,7 +122,16 @@ test('an HTML comment inside a quoted attribute value is not a comment, and stay
 
 test('styles: /* */ comments and indentation go; a // line in CSS is not a comment, so it stays', () => {
   assert.equal(served('<style>\n  /* note */\n  .a { color: red; }\n  /* two\n     lines */\n  // odd\n</style>'),
-    '<style>\n.a { color: red; }\n// odd\n</style>');
+    '<style>.a{color:red}// odd</style>');
+});
+
+test('styles (spec 015 fix round 2): spaces around { } ; , and after a declaration\'s : go; selectors and strings keep theirs', () => {
+  assert.equal(served('<style>\n  .a .b, .c > :not(.d) { margin: 0 auto; color: red; }\n  @media (max-width: 700px) {\n    .a:hover { grid-column: 1 / -1; }\n  }\n</style>'),
+    '<style>.a .b,.c > :not(.d){margin:0 auto;color:red}@media (max-width:700px){.a:hover{grid-column:1 / -1}}</style>');
+  assert.equal(served('<style>\n  body { font-family: system-ui, "Segoe UI", Arial; }\n</style>'), '<style>body{font-family:system-ui,"Segoe UI",Arial}</style>');
+  const quoted = '<style>\n.a::after { content: "a; b"; }\n</style>';
+  assert.equal(served(quoted), quoted, 'a quoted string with one of those marks: left as it is');
+  assert.equal(served('<style>\n.a { color: <?= c ?>; }\n</style>'), '<style>\n.a { color: <?= c ?>; }\n</style>', 'a scriptlet: left as it is');
 });
 
 test('<pre> and <textarea> content is kept exactly', () => {

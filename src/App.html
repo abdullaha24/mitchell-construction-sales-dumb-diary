@@ -364,6 +364,9 @@
       var KEY = ADMIN ? 'admin' : data.kh;
       var DRAFT_KEY = 'salesdiary.draft.' + KEY;
       var QUEUE_KEY = 'salesdiary.queue.' + KEY;
+      // Written when Google says this link no longer works (fix round 2): every open tab of it forgets
+      // what it kept and writes nothing more.
+      var DEAD_KEY = 'salesdiary.dead.' + KEY;
       // Google's data has come: until then a list kept on the phone may show, greyed, and nothing saves.
       var fresh = false;
       var FOLLOW = [['tomorrow', 'Tomorrow'], ['3days', '3 days'], ['1week', '1 week'], ['date', 'Pick date']];
@@ -536,7 +539,9 @@
       }
 
       // ---- Drafts kept on the phone until saved (specs 003-005, no signal) ----
+      function isDead() { var d = !ADMIN && fetchStored(DEAD_KEY); if (d) repGone(d.m); return d; }
       function store(key, value) {
+        if (key !== DEAD_KEY && isDead()) return;
         // (storage blocked: nothing kept)
         try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
       }
@@ -599,7 +604,7 @@
       // Another tab of his saved or sent: its saves join this one's (any tab may send them); what its
       // write missed of this one's (both wrote at once) is written back.
       addEventListener('storage', (e) => {
-        if (!fresh || (e.key !== QUEUE_KEY && e.key !== GONE_KEY)) return;
+        if (isDead() || !fresh || (e.key !== QUEUE_KEY && e.key !== GONE_KEY)) return;
         var m = syncQueue();
         if (m & 2) keep();
         if (m & 1) refreshAll();
@@ -648,8 +653,9 @@
         e.failed = 1;
         e.refused = /no signal|app was closed|Not sure|Busy|^Something went wrong/.test(m) ? 0 : 1;
       }
-      // Waiting to go again by itself (once its wait after "Something went wrong" is over).
-      function due(e) { return e.status === 'checking' || (e.status === 'failed' && !e.refused && !(e.wait > Date.now())); }
+      // Waiting to go again by itself (once its wait is over: after "Something went wrong", or while
+      // another tab may still be sending it).
+      function due(e) { return !(e.wait > Date.now()) && (e.status === 'checking' || (e.status === 'failed' && !e.refused)); }
       // ---- END queue rules ----
       function savedToast(r) {
         var w = r.warning || {};
@@ -751,6 +757,7 @@
           // (before his data came, any reply with it counts: one late, after Try again, too)
           if (n !== loads && (fresh || !r || !r.ok)) return;
           if (!r || !r.ok) { if (onFail) onFail(); return; }
+          store(DEAD_KEY, null);
           var keepK = k, first = !fresh;
           data = r; data.k = keepK; setClock();
           fresh = true;
@@ -786,6 +793,7 @@
         m.textContent = !err ? 'Updating…' : !/no signal/.test(err) ? err
           : kept ? 'No signal. Showing your list from ' + shortDay(data.today) + '.' : "Couldn't open your diary: no signal.";
         $('loadRetry').hidden = fresh || !err;
+        unsentBanner();
         document.body.className = !kept ? 'nodata' : fresh ? '' : 'stale';
       }
       // Saves made on a kept list wait in the queue until Google's data has come (spec 015).
@@ -888,7 +896,16 @@
         if (Array.isArray(stored)) stored.forEach(addStored);
       }
       function addStored(e) {
-        if (!e || !e.card || !e.state || queue.some((q) => q.id === e.id)) return;
+        var q = e && queue.find((x) => x.id === e.id);
+        // (the same save, as another tab has it: its refusal and tries count here too, and its "not
+        // sent" once this tab only knew it as on its way there)
+        if (q && q.at === e.at && q !== retrying && e.status === 'failed' && (e.refused || q.status === 'checking')) {
+          Object.assign(q, { status: 'failed', refused: e.refused, failed: 1, message: e.message, wait: e.wait });
+        }
+        if (q && q.at === e.at) q.tries = Math.max(q.tries || 0, e.tries || 0);
+        if (q || !e || !e.card || !e.state) return;
+        // (one on its way in another tab is left to it until it would have given up)
+        if (e.status === 'saving') e.wait = e.at - clockGap + GIVE_UP_MS;
         oldEntry(e, Date.now() + clockGap);
         if (e.status !== 'failed') e.status = 'checking';
         queue.push(e);
@@ -912,7 +929,7 @@
         // (asked from 10 minutes before the oldest: the server says from when it looked)
         list.forEach((e) => { if (at - e.at > LONG_MS && (!since || e.at - 6e5 < since)) since = e.at - 6e5; });
         function settle(r) {
-          if (!asking && mine) return;
+          if (mine && asking !== tag) return;
           clearTimeout(t);
           asking = 0;
           list.forEach((e) => {
@@ -934,7 +951,7 @@
           sendNext();
         }
         if (!mine) return settle();
-        asking = 1; lastAsk = Date.now();
+        var tag = asking = lastAsk = Date.now();
         t = setTimeout(settle, GIVE_UP_MS);
         gs((r) => { settle(r && r.ok ? r : null); }, () => { settle(); })
           [ADMIN ? 'adminPageSaveStatus' : 'repSaveStatus'](k, list.map((e) => e.id), since || undefined);
@@ -943,7 +960,8 @@
       var banList = 0;
       function unsentBanner() {
         var no = 0, yet = 0, b = $('unsent');
-        queue.forEach((e) => { if (e.failed) e.refused && e.status === 'failed' ? no++ : yet++; });
+        // (saves made on the kept list count too once the opening has failed)
+        queue.forEach((e) => { if (e.failed || !$('loadRetry').hidden) e.refused && e.status === 'failed' ? no++ : yet++; });
         b.textContent = no ? no + ' not saved' + (yet ? ' · ' + yet + ' not sent yet' : '') + '. Tap to see.'
           : yet + " not sent yet. They'll go when you have signal.";
         b.hidden = !no && !yet;

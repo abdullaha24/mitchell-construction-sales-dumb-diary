@@ -234,7 +234,8 @@ the diary is something a salesman wants to open and the owner's numbers are righ
   (`App.html` 88,908 + `Rep.html` 10,769; 323 bytes left under 100,000); admin's page 118,964
   (`App.html` + `Admin.html`), pinned at 119,500 (was 111,800). **After fix round 1:** salesman's
   page 99,499 (`App.html` 88,986 + `Rep.html` 10,513; 501 bytes left); admin's 117,469, pinned at
-  **117,500**.
+  117,500. **After fix round 2** (styles served tighter, Build note 29): salesman's page 98,886
+  (`App.html` 88,195 + `Rep.html` 10,691; 1,114 bytes left); admin's 116,343, pinned at **116,400**.
 - Docs in the same change: `data-model.md`, AGENTS.md (allow-list 23, page caps, the ADR-0004 line
   "his own sites' activity"), ADR-0004 gets a pointer to ADR-0015, `handoff.md`.
 
@@ -328,7 +329,8 @@ Choices the build made where the spec left room (2026-12-04; closest to the owne
     numbers as he knows them (0300 1234567).
 11. **Page size**: to fit 100,000, the team-table styles moved to `Admin.html`, some page code was
     shared, and (fix round 1) page functions became arrow functions where nothing else changes. The
-    salesman's page is **99,499 bytes** served (pin 100,000), the admin's **117,469** (pin 117,500):
+    salesman's page is **98,886 bytes** served (pin 100,000), the admin's **116,343** (pin 116,400;
+    after fix round 2, Build note 29):
     the speed pass (spec 013) should find room before anything else is added.
 12. The PDF user guides were not rebuilt (owner: only when asked); `scripts/guide/shots.js` still
     taps *+ New area* and needs updating when the guide is next built.
@@ -346,9 +348,8 @@ Fix round 1 (two cold reviews, 2026-12-04):
     before) and, for Snooze, a date from tomorrow up to 8 days ahead.
 16. **A link made again**: on the new link's first good open, the saves waiting and the drafts kept
     for any other link of the same salesman (its kept list says whose it is) move over, and that
-    link's keys are forgotten. A dead link with no kept list also forgets the version before's keys
-    kept under a salesman code (it can't tell whose; another link's scrambled keys and the admin's
-    are never touched).
+    link's keys are forgotten. (Fix round 1 also had a dead link with no kept list forget the version
+    before's keys under any salesman code; fix round 2 undid that: see Build note 24.)
 17. **History** reads only `activity_id`, `timestamp` and `site_id` in blocks from the bottom, then
     only the rows of the site; it looks at most 6,000 rows per tap (*More* goes on from there).
     Rows with no date or no proper `activity_id` are skipped.
@@ -360,6 +361,44 @@ Fix round 1 (two cold reviews, 2026-12-04):
     Cancel / Save; a tab tapped from it takes its step away.
 20. **Check setup** also names any data-model column missing from `Sites`, `Activity` (e.g.
     `save_id`) and `Links`; `Lists` is checked as before.
+
+Fix round 2 (two more cold reviews, 2026-12-04):
+21. **History's More** uses one cursor: the server answers `next` = *"@<sheet row>"* whenever there
+    may be more (above the oldest line shown, or above the 6,000 rows looked at) and the page sends
+    it back, so More gets past the cap, never repeats a line and ends. A page from before (an
+    `activity_id`) still works.
+22. **"This was already saved earlier"** compares what is sent again with the save's Update / stage
+    change / order row (never its `contact` row: a contact-only save sent again the same says
+    nothing): the stage it moved to, the Rs. and Cash / Credit (or what his form saw, when the row
+    says they didn't change), an exact follow-up day and the note. Edit details sent again says it
+    when its fields differ from the site now.
+23. **A late resend's follow-up day**: an exact day up to 14 days past saves as today (a Sunday:
+    Monday) instead of being refused (New Site, Update, ✓ Met / No answer). Snooze is unchanged.
+24. **A mistyped link never wipes anything** but its own (nothing): what the version before kept
+    under a salesman code is forgotten with a dead link only when his kept list says whose it is;
+    otherwise it waits for his first good open.
+25. **A dead link with other tabs open**: the refusal first writes a mark for that link
+    (`salesdiary.dead.<scramble>`); every tab of it checks the mark before it writes anything (and
+    on any other tab's write), forgets what it kept and shows the message; nothing is written back.
+    The next good open of that link clears the mark. Taking over a link made again marks the old
+    one, so its open tabs stop too; its saves refused there with *"This link doesn't work…"* are sent
+    normally on the new link.
+26. **A save on its way in another tab** is left to that tab until it would have given up (2
+    minutes from when it was made), so it is never sent twice at once. The same wait applies to a
+    save that was on its way when the app closed and is opened again within those 2 minutes.
+27. A refusal (and the count of *"Something went wrong"*) in one tab counts in the others, and so
+    does *"not sent"* for a save this tab only knew as on its way there. Each *"which landed"* ask is
+    tagged: a late answer to one given up on never ends a newer one. Saves made on the kept list
+    count in the red banner as *"not sent yet"* once the opening has failed.
+28. **Left as they are** (owner's reviewers agreed): the list of sent saves is kept a day; phone
+    storage shared by tabs is not written atomically (the merges above make up for it); one Back on
+    the list may do nothing after the page is opened again with screens open; a save kept by the
+    version before as *"no signal"* that in fact landed more than 6 hours earlier may write a
+    second Update row (no Rs.); a resend counts as work on the day it lands.
+29. **Page size**: style blocks are served tighter (`servedCss_`: no spaces around `{ } ; ,` and
+    after a declaration's `:`; a block with a quoted string holding one of those, or a scriptlet,
+    is left alone). A browser check compares every element's computed style on each page served
+    both ways: identical.
 
 ## Out of scope
 Note phrases (S15-6: no); area clean-up and a house-number hint (S15-12: leave); "45k" / "lac" in

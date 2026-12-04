@@ -323,8 +323,8 @@ const { SITES, ACTIVITY, RIA, ADMIN, dayCell, weekday, addDays, workDay, short, 
   await page.waitForSelector('#gone');
   assert.equal(await page.textContent('#gone'), "This link doesn't work. Ask the admin for a new one.");
   const keys = await page.evaluate(() => Object.keys(localStorage));
-  assert.deepEqual(keys.filter((x) => x.indexOf('salesdiary.') === 0 && x !== 'salesdiary.list.someoneelse' && !/^salesdiary\.(test|daily)$/.test(x)), [],
-    'his list, drafts and waiting saves for this code are gone');
+  assert.deepEqual(keys.filter((x) => x.indexOf('salesdiary.') === 0 && x !== 'salesdiary.list.someoneelse' && !/^salesdiary\.(test|daily)$/.test(x)),
+    [await page.evaluate(() => DEAD_KEY)], 'his list, drafts and waiting saves for this code are gone (only the mark for his other tabs)');
   assert.ok(keys.includes('salesdiary.list.someoneelse'), 'another code\'s are not');
   await shot('gone');
   links.getRange(2, 4).setValues([[true]]);

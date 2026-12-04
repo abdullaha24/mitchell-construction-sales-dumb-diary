@@ -7,6 +7,9 @@
 // at all to the opening or to "which already landed"; exact follow-up dates in what is sent; the
 // Sunday question; Clear form; the red banner's list emptied; a site gone from his list; storage
 // blocked; the version before's keys forgotten with a dead link.
+// Fix round 2: History's More past 6,000 rows; a dead link with a second tab open; a link made again
+// after the old one's save was refused; a slow save never sent twice by another tab; a late answer to
+// an old "which landed"; saves on the kept list counted once the opening fails; the tighter styles.
 // Real doGet and server code on fake sheets; Chromium at 360 x 740.
 // Run: npm run check:browser. ONLY=<case> runs one case (e.g. ONLY=tabs).
 
@@ -27,7 +30,7 @@ const { SITES, ACTIVITY, RIA, ADMIN, TODAY, addDays, weekday, buildWorld, stub }
 
 const RIA2 = 'b'.repeat(64);
 const HOUR = 3600 * 1000;
-const want = (name) => !process.env.ONLY || process.env.ONLY === name;
+const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes(name);
 
 (async () => {
   const browser = await chromium.launch();
@@ -180,7 +183,7 @@ const want = (name) => !process.env.ONLY || process.env.ONLY === name;
     await P.until('the old link\'s save sent', () => P.site('Later Site').last_note === 'on the old link');
     await page.waitForFunction(() => !queue.length);
     const keys = await page.evaluate(() => Object.keys(localStorage));
-    assert.deepEqual(keys.filter((x) => x.includes(oldHash)), [], 'the old link\'s keys are gone');
+    assert.deepEqual(keys.filter((x) => x.includes(oldHash)), [`salesdiary.dead.${oldHash}`], 'the old link\'s keys are gone (its open tabs told)');
     await page.click('#newSite');
     assert.equal(await page.inputValue('#f-name'), 'Half Typed', 'his draft moved over');
     await P.done();
@@ -199,7 +202,8 @@ const want = (name) => !process.env.ONLY || process.env.ONLY === name;
     await page.fill('#f-phone', '0345 9998888');
     await page.click('#f-follow .pill:has-text("Tomorrow")').catch(() => {});
     await page.click('#save');
-    await page.waitForFunction(() => queue.length === 1);
+    // (not sent: one still on its way when the app closes waits up to 2 minutes, Build note 26)
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
     await page.evaluate(() => { localStorage.removeItem(listKey()); });
     await page.close();
     page = await P.tab();
@@ -314,9 +318,19 @@ const want = (name) => !process.env.ONLY || process.env.ONLY === name;
     await page.evaluate(() => { window.__offline = true; });
     await update(page, P, 'Later Site', 'asked again');
     await page.waitForFunction(() => queue.length && queue[0].status === 'failed');
-    await page.evaluate(() => { window.__offline = false; window.__hold.repSaveStatus = 60000; lastAsk = 0; window.dispatchEvent(new Event('online')); });
-    await page.waitForFunction(() => asking === 1);
-    await page.waitForFunction(() => asking === 0, null, { timeout: 2000 });
+    // (the first ask's answer comes 1.2 s late: after it was given up on at 0.8 s)
+    const first = await page.evaluate(() => { window.__offline = false; window.__hold.repSaveStatus = 1200; lastAsk = 0; window.dispatchEvent(new Event('online')); return Date.now(); });
+    await page.waitForFunction(() => asking);
+    await page.waitForFunction(() => !asking, null, { timeout: 2000 });
+    // Fix round 2 (R8): asked again while the first answer is still on its way; the first, late,
+    // never ends the second ask (nor sends anything).
+    await page.evaluate(() => { window.__hold.repSaveStatus = 5000; lastAsk = 0; window.__calls.length = 0; window.dispatchEvent(new Event('online')); });
+    await page.waitForFunction(() => asking);
+    const second = await page.evaluate(() => asking);
+    await page.waitForFunction((t) => Date.now() > t + 1350, first);
+    assert.equal(await page.evaluate(() => asking), second, 'the late first answer is ignored');
+    assert.deepEqual(await page.evaluate(() => window.__calls.filter((c) => c === 'repUpdateSite')), [], 'nothing sent on it');
+    await page.waitForFunction(() => !asking);
     await page.evaluate(() => { window.__hold.repSaveStatus = 0; lastAsk = 0; window.dispatchEvent(new Event('online')); });
     await P.until('asked again and sent', () => P.site('Later Site').last_note === 'asked again');
     await P.done();
@@ -423,30 +437,240 @@ const want = (name) => !process.env.ONLY || process.env.ONLY === name;
     await P.done();
   }
 
+  if (want('css')) {
+    // Fix round 2: the tighter served styles (servedCss_) style every element exactly as before: each
+    // served page, all its screens shown, against the same page with its styles only stripped of comments.
+    console.error('case css');
+    const world = buildWorld();
+    const src = (name) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', `${name}.html`), 'utf8');
+    const loose = (html) => {
+      let out = html;
+      for (const name of ['App', 'Rep', 'Admin', 'Links', 'Page']) {
+        for (const m of src(name).matchAll(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi)) {
+          out = out.split(world.s.servedCss_(world.s.servedCode_(m[0], false))).join(world.s.servedCode_(m[0], false));
+        }
+      }
+      return out;
+    };
+    const still = (html) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace('</head>', '<style>[hidden]{display:block!important}</style></head>');
+    const pages = [['salesman', world.s.doGet({ parameter: { k: RIA } }).getContent()], ['admin', world.s.doGet({ parameter: { k: ADMIN } }).getContent()],
+      ['links', world.s.servedHtml_(src('Links'))], ['page', world.s.servedHtml_(src('Page'))]];
+    const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
+    const page = await context.newPage();
+    const computed = () => [...document.querySelectorAll('*')].map((n) => { const c = getComputedStyle(n); return [...c].map((p) => c.getPropertyValue(p)).join('|'); });
+    for (const [name, html] of pages) {
+      const tight = still(html);
+      const plain = still(loose(html));
+      assert.notEqual(tight, plain, `${name}: its styles were made tighter`);
+      assert.ok(plain.length > tight.length);
+      await page.setContent(tight);
+      const a = await page.evaluate(computed);
+      await page.setContent(plain);
+      const b = await page.evaluate(computed);
+      assert.equal(a.length, b.length);
+      assert.ok(a.length > 5, `${name}: ${a.length} elements`);
+      for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i], `${name}: element ${i} styled differently`);
+    }
+    await context.close();
+  }
+
   if (want('gone')) {
-    // A dead link on a phone with no kept list: what the version before kept under a salesman code is
-    // forgotten too; another link's (hashed) keys and the admin's are not.
+    // Fix round 2 (R4, review n6): a mistyped or dead link with no kept list never wipes anything but
+    // its own: what the version before kept under a salesman code stays for his first good open. With
+    // his kept list (it says whose), those keys of his go too; another link's and the admin's never.
     console.error('case gone');
     const P = await phone();
-    P.world.diary.getSheetByName('Links').getRange(2, 4).setValues([[false]]);
-    const page = await P.tab(() => {
+    const seed = () => {
       if (location.protocol === 'file:' && !localStorage.getItem('seeded')) {
         localStorage.setItem('seeded', '1');
         localStorage.setItem('salesdiary.queue.RIA', '[]');
         localStorage.setItem('salesdiary.draft.RIA.update.S000001', '{}');
+        localStorage.setItem('salesdiary.queue.AUR', '[]');
         localStorage.setItem('salesdiary.list.' + 'd'.repeat(32), '{}');
         localStorage.setItem('salesdiary.draft.admin', '{}');
       }
+    };
+    const typo = await P.tab(seed, P.file('e'.repeat(64), 'typo.html'));
+    await typo.waitForSelector('#gone');
+    const mine = async (p) => (await p.evaluate(() => Object.keys(localStorage))).filter((x) => x.startsWith('salesdiary.') && !x.startsWith('salesdiary.dead.')).sort();
+    assert.deepEqual(await mine(typo), ['salesdiary.draft.RIA.update.S000001', 'salesdiary.draft.admin', `salesdiary.list.${'d'.repeat(32)}`,
+      'salesdiary.queue.AUR', 'salesdiary.queue.RIA'], 'a mistyped link wipes nothing');
+    await typo.close();
+    // His own link, opened once (his kept list), then cancelled.
+    const page = await P.tab();
+    await page.waitForFunction(() => window.fresh);
+    await page.evaluate(() => {
+      localStorage.setItem('salesdiary.queue.RIA', '[]');
+      localStorage.setItem('salesdiary.draft.RIA.update.S000001', '{}');
+      localStorage.setItem('salesdiary.queue.AUR', '[]');
+      localStorage.setItem('salesdiary.list.' + 'd'.repeat(32), '{}');
+      localStorage.setItem('salesdiary.draft.admin', '{}');
     });
+    P.world.diary.getSheetByName('Links').getRange(2, 4).setValues([[false]]);
+    await page.reload();
     await page.waitForSelector('#gone');
-    const keys = (await page.evaluate(() => Object.keys(localStorage))).filter((x) => x.startsWith('salesdiary.')).sort();
-    assert.deepEqual(keys, ['salesdiary.draft.admin', `salesdiary.list.${'d'.repeat(32)}`]);
+    assert.deepEqual(await mine(page), ['salesdiary.draft.admin', `salesdiary.list.${'d'.repeat(32)}`, 'salesdiary.queue.AUR']);
+    await P.done();
+  }
+
+  if (want('deadtabs')) {
+    // Fix round 2 (R5, review n5): a dead link with a second tab of it open (a save waiting in it): the
+    // wipe sticks; the other tab forgets too and writes nothing back.
+    console.error('case deadtabs');
+    const P = await phone();
+    const B = await P.tab(() => { window.__timing = { resend: 400 }; });
+    await B.waitForFunction(() => window.fresh);
+    await B.evaluate(() => { window.__offline = true; });
+    await update(B, P, 'Later Site', 'private note');
+    await B.waitForSelector('#unsent:not([hidden])');
+    const hash = await B.evaluate(() => KEY);
+    P.world.diary.getSheetByName('Links').getRange(2, 4).setValues([[false]]);
+    const A = await P.tab(() => { window.__timing = { resend: 400 }; });
+    await A.waitForSelector('#gone');
+    await B.waitForSelector('#gone');
+    await A.waitForTimeout(1500);
+    const left = await A.evaluate(() => Object.keys(localStorage).map((x) => [x, localStorage.getItem(x)]));
+    assert.deepEqual(left.filter(([x]) => x.includes(hash)).map(([x]) => x), [`salesdiary.dead.${hash}`], 'only the mark is left');
+    assert.ok(!left.some(([, v]) => v.includes('private note')), 'his note is gone from the phone');
+    await B.close({ runBeforeUnload: true });
+    const after = await A.evaluate(() => Object.keys(localStorage).filter((x) => x.startsWith('salesdiary.')));
+    assert.deepEqual(after.filter((x) => x.includes(hash)), [`salesdiary.dead.${hash}`], 'closing the other tab writes nothing back');
+    // The admin turns it on again: the next open works and the mark goes.
+    P.world.diary.getSheetByName('Links').getRange(2, 4).setValues([[true]]);
+    const C = await P.tab();
+    await C.waitForFunction(() => window.fresh);
+    assert.equal(await C.evaluate(() => localStorage.getItem(DEAD_KEY)), null);
+    await P.done();
+  }
+
+  if (want('relink2')) {
+    // Fix round 2 (R6, review n3): the old link was cancelled while its tab was open; its waiting save
+    // was refused ("This link doesn't work"). The new link takes it over and sends it normally; the
+    // old tab stops and never writes the old keys back.
+    console.error('case relink2');
+    const P = await phone();
+    const A = await P.tab(() => { window.__timing = { resend: 400 }; });
+    await A.waitForFunction(() => window.fresh);
+    const oldHash = await A.evaluate(() => KEY);
+    P.world.diary.getSheetByName('Links').getRange(2, 3).setValues([[RIA2]]);
+    await update(A, P, 'Later Site', 'old link save');
+    await A.waitForFunction(() => queue.length && queue[0].refused && /doesn't work/.test(queue[0].message));
+    const B = await P.tab(null, P.file(RIA2, 'app2.html'));
+    await B.waitForFunction(() => window.fresh);
+    await P.until('the old link\'s save sent', () => P.site('Later Site').last_note === 'old link save');
+    await B.waitForFunction(() => !queue.length);
+    assert.equal(await B.isHidden('#unsent'), true, 'not shown as refused');
+    await A.waitForSelector('#gone');
+    await A.waitForTimeout(1200);
+    const keys = await B.evaluate(() => Object.keys(localStorage));
+    assert.deepEqual(keys.filter((x) => x.includes(oldHash)), [`salesdiary.dead.${oldHash}`], 'the old tab wrote nothing back');
+    await P.done();
+  }
+
+  if (want('slow')) {
+    // Fix round 2 (R7, review n4): two tabs with signal; B's save is slow. A (the sender) hears of it
+    // and leaves it to B: sent once, written once.
+    console.error('case slow');
+    const P = await phone();
+    const A = await P.tab(FAST);
+    await A.waitForFunction(() => window.fresh);
+    const B = await P.tab(FAST);
+    await B.waitForFunction(() => window.fresh);
+    await A.evaluate(() => { lastAsk = 0; sender(); window.__calls.length = 0; });
+    await B.evaluate(() => { window.__hold.repUpdateSite = 4000; window.__calls.length = 0; });
+    await update(B, P, 'Later Site', 'slow save');
+    await P.until('written', () => P.site('Later Site').last_note === 'slow save', 10000);
+    await A.waitForTimeout(1500);
+    const calls = async (p) => (await p.evaluate(() => window.__calls)).filter((c) => c === 'repUpdateSite').length;
+    assert.deepEqual([await calls(A), await calls(B)], [0, 1], 'sent once, by B');
+    assert.equal(P.sheet('Activity', ACTIVITY).filter((a) => a.note === 'slow save').length, 1);
+    await P.until('both queues empty', async () => !(await A.evaluate(() => queue.length)) && !(await B.evaluate(() => queue.length)));
+    await P.done();
+  }
+
+  if (want('refusedtabs')) {
+    // Fix round 2 (R8): a refusal in one tab counts in the other: A's save, not sent (no signal), is
+    // sent by B (the sender then) and refused; B is closed; A, the sender now, never sends it by itself.
+    console.error('case refusedtabs');
+    const P = await phone();
+    const A = await P.tab(FAST);
+    await A.waitForFunction(() => window.fresh);
+    const B = await P.tab(FAST);
+    await B.waitForFunction(() => window.fresh);
+    await A.evaluate(() => { window.__offline = true; });
+    await B.evaluate(() => { window.__offline = true; });
+    await update(A, P, 'Later Site', 'refused in B');
+    await A.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
+    const id = await A.evaluate(() => queue[0].id);
+    await B.waitForFunction((x) => queue.some((e) => e.id === x), id);
+    await B.evaluate(() => { localStorage.setItem(TAB_KEY, JSON.stringify({ t: TAB, at: Date.now() })); window.__refuse = true;
+      window.__offline = false; lastAsk = 0; window.dispatchEvent(new Event('online')); });
+    await B.waitForFunction((x) => queue.some((e) => e.id === x && e.refused), id);
+    await A.waitForFunction((x) => queue.some((e) => e.id === x && e.refused), id, { timeout: 5000 });
+    await B.close({ runBeforeUnload: true });
+    await A.evaluate(() => { window.__calls.length = 0; window.__offline = false; queue.forEach((e) => { e.wait = 0; }); lastAsk = 0;
+      window.dispatchEvent(new Event('online')); });
+    await A.waitForTimeout(1500);
+    assert.deepEqual(await A.evaluate(() => window.__calls.filter((c) => c === 'repUpdateSite')), [], 'never sent again by itself');
+    assert.equal(await A.textContent('#unsent'), '1 not saved. Tap to see.');
+    await P.done();
+  }
+
+  if (want('kept')) {
+    // Fix round 2 (R8): saves made on the kept list while the opening keeps failing count in the red
+    // banner as not sent yet; they go once it opens.
+    console.error('case kept');
+    const P = await phone();
+    let page = await P.tab();
+    await page.waitForFunction(() => window.fresh);
+    await page.close();
+    page = await P.tab(OFF);
+    await page.waitForSelector('#loadRetry:not([hidden])');
+    await page.click('#tab-chase');
+    await P.card(page, 'Due Today').locator('button.met').click();
+    assert.equal(await page.textContent('#unsent'), "1 not sent yet. They'll go when you have signal.");
+    await page.evaluate(() => { window.__offline = false; });
+    await page.click('#loadRetry');
+    await P.until('sent', () => P.site('Due Today').last_note === 'Met');
+    await page.waitForFunction(() => !queue.length);
+    assert.equal(await page.isHidden('#unsent'), true);
+    await P.done();
+  }
+
+  if (want('history')) {
+    // Fix round 2 (R1): his site's rows above 6,500 newer rows of another site: More reaches all of
+    // them, each once, and ends.
+    console.error('case history');
+    const P = await phone();
+    const tab = P.world.diary.getSheetByName('Activity');
+    const at = (d, n) => new Date(Date.UTC(2026, 9, d, 5, n));
+    const rows = [];
+    for (let i = 0; i < 15; i++) rows.push(ACTIVITY.map((h) => ({ activity_id: `A${1000000 + i}`, timestamp: at(2, i), rep: 'RIA', site_id: 'S000005',
+      action: 'update', note: `old visit ${i}` })[h] ?? ''));
+    for (let i = 0; i < 6500; i++) rows.push(ACTIVITY.map((h) => ({ activity_id: `A${1000015 + i}`, timestamp: at(3, i), rep: 'RIA', site_id: 'S000001',
+      action: 'update', note: `busy ${i}` })[h] ?? ''));
+    tab.insertRowsAfter(tab.getMaxRows(), Math.max(0, tab.getLastRow() + rows.length - tab.getMaxRows()));
+    tab.getRange(tab.getLastRow() + 1, 1, rows.length, ACTIVITY.length).setValues(rows);
+    const page = await P.tab();
+    await page.waitForFunction(() => window.fresh);
+    await page.click('#tab-all');
+    await P.card(page, 'Later Site').locator('.name').click();
+    await page.click('#history');
+    for (let n = 0; n < 10; n++) {
+      await page.waitForFunction(() => !HS.busy);
+      if (await page.isHidden('#histMore')) break;
+      await page.click('#histMore');
+    }
+    const lines = await page.$$eval('#histList div', (els) => els.map((e) => e.textContent));
+    assert.equal(lines.length, 15, lines.join(' | '));
+    assert.equal(new Set(lines).size, 15, 'none twice');
+    assert.equal(await page.isHidden('#histMore'), true, 'it ends');
     await P.done();
   }
 
   await browser.close();
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('PASS: spec 015\'s hard cases (fix round 1) behave as the spec says.');
+  console.log('PASS: spec 015\'s hard cases (fix rounds 1 and 2) behave as the spec says.');
 })().catch((error) => {
   console.error('FAIL:', error.message);
   process.exit(1);

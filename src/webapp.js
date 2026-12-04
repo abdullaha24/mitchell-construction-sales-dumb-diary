@@ -98,7 +98,8 @@ function servedTemplate_(file) {
  * touched: the text of a code line (quotes, regex literals, `//` inside a string), `<pre>` /
  * `<textarea>` content, a comment holding a template scriptlet, and the page data (filled in after
  * this). A script block with a template literal (a backtick) or a line ending in a backslash (a
- * string that goes on to the next line) is left exactly as it is.
+ * string that goes on to the next line) is left exactly as it is. Spec 015 (fix round 2): inside
+ * `<style>`, also the spaces around `{`, `}`, `;` and `,` and after a declaration's `:` (see servedCss_).
  * @param {string} html
  */
 function servedHtml_(html) {
@@ -110,11 +111,24 @@ function servedHtml_(html) {
     const index = /** @type {number} */ (m.index);
     out.push(servedMarkup_(html.slice(at, index), at === 0));
     const tag = m[1].toLowerCase();
-    out.push(tag === 'script' || tag === 'style' ? servedCode_(m[0], tag === 'script') : m[0]);
+    out.push(tag === 'script' ? servedCode_(m[0], true) : tag === 'style' ? servedCss_(servedCode_(m[0], false)) : m[0]);
     at = index + m[0].length;
   }
   out.push(servedMarkup_(html.slice(at), at === 0));
   return out.join('');
+}
+
+/**
+ * A style block with its comments gone (servedCode_), made tighter the same way for the browser: no
+ * spaces or line breaks around `{`, `}`, `;` and `,`, none after a `:` that follows a name (`color: red`
+ * → `color:red`; a selector's ` :not` keeps its space), and no `;` before `}`. Left as it is if it holds
+ * a template scriptlet or a quoted string with one of those marks in it (a string's text is never touched).
+ * @param {string} element
+ */
+function servedCss_(element) {
+  if (/<\?|"[^"]*[{};,:][^"]*"|'[^']*[{};,:][^']*'/.test(element)) return element;
+  return element.replace(/\s*([{};,])\s*/g, '$1').replace(/([\w-]):\s+/g, '$1:').replace(/;}/g, '}')
+    .replace(/^(<style[^>]*>)\s*/, '$1').replace(/\s*(<\/style)/, '$1');
 }
 
 /**
