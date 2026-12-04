@@ -56,7 +56,8 @@ function menuCheckSetup() {
     try {
       siteLines = noNumberLines_(readTab_(diary, DIARY_TABS.sites), metaData.salesmen);
     } catch (error) {
-      problems.push(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      if (!problems.includes(message)) problems.push(message);
     }
   }
   const message = metaData.ok

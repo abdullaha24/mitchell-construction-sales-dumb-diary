@@ -22,11 +22,30 @@ function setUpSalesDiary_(diary) {
   }
 
   const lists = diary.getSheetByName(DIARY_TABS.lists);
-  const problems = lists ? fillStartingLists_(lists) : [];
+  const problems = (lists ? fillStartingLists_(lists) : []).concat(diaryColumnProblems_(diary));
 
   // Last: the other tabs exist by now, so this is never the spreadsheet's only tab.
   deleteEmptyFirstTab_(diary);
   return { problems };
+}
+
+/**
+ * The data-model columns missing from the Sales Diary's `Sites`, `Activity` and `Links` tabs (spec 015:
+ * Check setup names each one, e.g. a new column not added yet). Only row 1 is read.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @returns {string[]}
+ */
+function diaryColumnProblems_(diary) {
+  /** @type {string[]} */
+  const problems = [];
+  for (const tabName of [DIARY_TABS.sites, DIARY_TABS.activity, DIARY_TABS.links]) {
+    const sheet = diary.getSheetByName(tabName);
+    if (!sheet) continue;
+    const width = Math.max(sheet.getLastColumn(), 1);
+    const found = findColumns_(sheet.getRange(1, 1, 1, width).getValues(), DIARY_HEADERS[tabName], tabName);
+    if (!found.ok) problems.push(found.message);
+  }
+  return problems;
 }
 
 /**

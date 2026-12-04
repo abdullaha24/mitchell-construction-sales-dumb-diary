@@ -13,7 +13,7 @@ const HISTORY_PAGE = 10;
 
 /**
  * His site's history (spec 015): the 10 newest `Activity` rows of the site, older than `before`
- * (an `activity_id` of the oldest line shown) if given, and whether there are more. Nothing for a
+ * (an `activity_id` of the oldest line shown, or the reply's `next`) if given, and whether there are more. Nothing for a
  * site that is not his now.
  * @param {any} k his link code
  * @param {any} siteId
@@ -28,17 +28,22 @@ function repSiteHistory(k, siteId, before) {
   });
 }
 
+/** At most this many `Activity` rows are looked at per History tap (spec 015): More goes on from there. */
+const HISTORY_SCAN = 6000;
+
 /**
- * A site's history lines, read from `Activity` **from the bottom up in blocks** (never whole, as
- * activitySince_), until it has HISTORY_PAGE + 1 rows of the site (one more says "there are more")
- * or has passed a row from more than ACTIVITY_SKEW_MS before the site was added (no row of the site
- * can be above it). Rows with no date are skipped. Older than `before` means a smaller
+ * A site's history lines, read from `Activity` **from the bottom up in blocks** (never whole), looking
+ * only at the columns that find its rows (`activity_id`, `timestamp`, `site_id`); then only those
+ * rows are read whole. It stops at HISTORY_PAGE + 1 rows of the site (one more says "there are
+ * more"), at a row from more than ACTIVITY_SKEW_MS before the site was added (no row of the site can
+ * be above it), or after HISTORY_SCAN rows (then `more` and `next`: '@<sheet row>', where More goes on). Rows
+ * with no date or no proper `activity_id` are skipped. Older than `before` means a smaller
  * `activity_id` (IDs only grow down the tab).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {Object<string, any>} row the site's `Sites` row (his)
  * @param {string} rep
  * @param {any} before
- * @returns {{ rows: Array<{ id: string, t: string }>, more: boolean }}
+ * @returns {{ rows: Array<{ id: string, t: string }>, more: boolean, next?: string }}
  */
 function siteHistory_(diary, row, rep, before) {
   const tabName = DIARY_TABS.activity;
@@ -48,28 +53,42 @@ function siteHistory_(diary, row, rep, before) {
   const found = findColumns_(sheet.getRange(1, 1, 1, width).getValues(), DIARY_HEADERS[tabName], tabName);
   if (!found.ok) throw new Error(found.message);
   const c = found.columns;
+  const from = Math.min(c.activity_id, c.timestamp, c.site_id);
+  const span = Math.max(c.activity_id, c.timestamp, c.site_id) - from + 1;
   const id = text_(row.site_id);
   const stop = isDate_(row.created_at) && !isNaN(row.created_at.getTime()) ? row.created_at.getTime() - ACTIVITY_SKEW_MS : -Infinity;
   const below = typeof before === 'string' && /^A\d+$/.test(before) ? Number(before.slice(1)) : Infinity;
-  /** @type {Array<{ id: string, t: string }>} */
-  const rows = [];
-  for (let bottom = sheet.getLastRow(); bottom >= 2 && rows.length <= HISTORY_PAGE;) {
-    const top = Math.max(2, bottom - ACTIVITY_BLOCK + 1);
-    const lines = sheet.getRange(top, 1, bottom - top + 1, width).getValues();
+  // More after the cap: '@<sheet row>' goes on above the rows already looked at (rows are only ever added below).
+  const above = typeof before === 'string' && /^@\d+$/.test(before) ? Number(before.slice(1)) : Infinity;
+  /** @type {number[]} sheet rows of the site, newest first */
+  const hits = [];
+  let scanned = 0;
+  let top = 2;
+  let done = false;
+  for (let bottom = Math.min(sheet.getLastRow(), above - 1); bottom >= 2 && hits.length <= HISTORY_PAGE && scanned < HISTORY_SCAN;) {
+    top = Math.max(2, bottom - ACTIVITY_BLOCK + 1);
+    const lines = sheet.getRange(top, from + 1, bottom - top + 1, span).getValues();
+    scanned += lines.length;
     let past = false;
-    for (let i = lines.length - 1; i >= 0 && rows.length <= HISTORY_PAGE; i--) {
-      const line = lines[i];
-      const when = line[c.timestamp];
-      if (!isDate_(when) || isNaN(when.getTime())) continue;
+    for (let i = lines.length - 1; i >= 0 && hits.length <= HISTORY_PAGE; i--) {
+      const when = lines[i][c.timestamp - from];
+      const activityId = text_(lines[i][c.activity_id - from]);
+      if (!isDate_(when) || isNaN(when.getTime()) || !/^A\d+$/.test(activityId)) continue;
       if (when.getTime() < stop) past = true;
-      const activityId = text_(line[c.activity_id]);
-      if (text_(line[c.site_id]) !== id || !((Number(activityId.slice(1)) || 0) < below)) continue;
-      rows.push({ id: activityId, t: historyLine_(line, c, rep) });
+      if (Number(activityId.slice(1)) >= below) continue;
+      if (text_(lines[i][c.site_id - from]) === id) hits.push(top + i);
     }
-    if (past) break;
+    if (past) { done = true; break; }
     bottom = top - 1;
+    if (bottom < 2) done = true;
   }
-  return { rows: rows.slice(0, HISTORY_PAGE), more: rows.length > HISTORY_PAGE };
+  const rows = hits.slice(0, HISTORY_PAGE).map((n) => {
+    const line = sheet.getRange(n, 1, 1, width).getValues()[0];
+    return { id: text_(line[c.activity_id]), t: historyLine_(line, c, rep) };
+  });
+  if (hits.length > HISTORY_PAGE) return { rows, more: true };
+  // Stopped at the cap: More goes on above the rows looked at.
+  return !done && scanned >= HISTORY_SCAN ? { rows, more: true, next: `@${top}` } : { rows, more: false };
 }
 
 /**

@@ -222,7 +222,8 @@ test('+ New order: only on a Won site; Rs. and Cash / Credit needed; never from 
     { ok: false, message: "A new order is added from the salesman's own page." });
   const first = plain(w.s.repUpdateSite(RIA, 'S000001', order('15000', 'Cash', '', 'orderOnce01')));
   const again = plain(w.s.repUpdateSite(RIA, 'S000001', order('99000', 'Credit', 'changed', 'orderOnce01')));
-  assert.deepEqual(again, first, 'sent again with changes: never run again (report)');
+  assert.deepEqual(again, { ...first, notice: 'This was already saved earlier. Open the site to change it.' },
+    'sent again with changes: never run again (report), and he is told');
   assert.equal(w.activity().filter((a) => a.action === 'order').length, 1);
 });
 
@@ -360,7 +361,7 @@ test('speed: repSiteHistory reads Links and Sites once, Activity from the bottom
   assert.deepEqual(c.result.rows.length, 3);
   assert.deepEqual(c.opens, ['diary']);
   assert.deepEqual(c.reads, { Links: 1, Sites: 1 }, 'Activity is never read whole');
-  assert.ok(c.activityRows <= 501, `one block from the bottom: ${c.activityRows} rows`);
+  assert.ok(c.activityRows <= 501 + 3, `one block from the bottom (and its 3 rows): ${c.activityRows} rows`);
   assert.equal(w.diary._writes().length, writes);
 });
 
@@ -555,4 +556,115 @@ test('the light page: the code, and a one-way scramble of it (SHA-256, 32 hex); 
   const c = w.cost(() => w.s.doGet({ parameter: { k: RIA } }));
   assert.deepEqual(c.reads, { Links: 1 });
   assert.equal(c.activityRows, 0);
+});
+
+// ------------------------------------------------------------------ Fix round 1 (cold reviews)
+
+const ALREADY = 'This was already saved earlier. Open the site to change it.';
+
+test('fix S3: sent again changed after the 6-hour memory is gone: not run again, and he is told (the sheet keeps the first)', () => {
+  const w = world();
+  const upd = { stage: LEAD, followUp: '3days', note: 'first text', saveId: 'changed0001' };
+  w.s.repUpdateSite(RIA, 'S000002', upd);
+  w.forget();
+  const same = plain(w.s.repUpdateSite(RIA, 'S000002', upd));
+  assert.equal(same.notice, undefined, 'the same save again: nothing to say');
+  w.forget();
+  const changed = plain(w.s.repUpdateSite(RIA, 'S000002', { ...upd, note: 'second text' }));
+  assert.equal(changed.ok, true);
+  assert.equal(changed.notice, ALREADY);
+  assert.equal(w.siteRow('S000002').last_note, 'first text');
+  assert.equal(w.activity().length, 1);
+});
+
+test('fix S3: + New order sent again changed (within 6 hours): never run again, and he is told', () => {
+  const w = world();
+  w.s.repUpdateSite(RIA, 'S000001', order('15000', 'Cash', '', 'orderChg001'));
+  const again = plain(w.s.repUpdateSite(RIA, 'S000001', order('15000', 'Cash', '', 'orderChg001')));
+  assert.equal(again.notice, undefined);
+  const changed = plain(w.s.repUpdateSite(RIA, 'S000001', order('25000', 'Cash', '', 'orderChg001')));
+  assert.equal(changed.notice, ALREADY);
+  assert.equal(w.siteRow('S000001').orders_rs, 15000);
+});
+
+test('fix S4: a repeat of a save the version before remembered (its fingerprint unsorted) is the same save', () => {
+  const w = world();
+  const input = { stage: LEAD, followUp: '3days', note: 'before the update', saveId: 'legacy00001', touched: ['followUp'], value: '' };
+  const { saveId, seen, ...rest } = input;
+  w.cache.getScriptCache().put(`save:RIA:${saveId}`, JSON.stringify({ fingerprint: JSON.stringify(['S000002', rest]),
+    result: { ok: true, site: { id: 'S000002' } } }), 21600);
+  const r = plain(w.s.repUpdateSite(RIA, 'S000002', input));
+  assert.equal(r.ok, true);
+  assert.equal(w.activity().length, 0, 'not written again');
+});
+
+test('fix S6: the history of an old quiet site (or one with no date) reads only the columns it needs, and stops at a cap', () => {
+  activityId = 0;
+  const old = Date.now() - 400 * DAY;
+  const activity = [act(new Date(old), 'RIA', 'S000002', 'created', { to_stage: LEAD, note: 'long ago' })];
+  for (let i = 0; i < 12000; i++) activity.push(act(new Date(old + (i + 1) * 60000), 'RIA', 'S000001', 'update', { note: `busy ${i}` }));
+  const w = world({ sites: [site('S000001', 'RIA', 'Busy Site'), site('S000002', 'RIA', 'Quiet Site', { created_at: '' })], activity });
+  w.s.repLoad(RIA);
+  const sheet = w.diary.getSheetByName('Activity');
+  const cells = sheet._cellsRead;
+  const r = plain(w.s.repSiteHistory(RIA, 'S000002'));
+  const read = sheet._cellsRead - cells;
+  assert.ok(read < 10000 * 5, `only the columns it needs, and a cap: ${read} cells`);
+  assert.deepEqual([r.rows.length, r.more, typeof r.next], [0, true, 'string'], 'capped: More goes on from where it stopped');
+  let next = r.next;
+  let page;
+  for (let n = 0; n < 3 && next; n++) { page = plain(w.s.repSiteHistory(RIA, 'S000002', next)); next = page.next; }
+  assert.deepEqual(page.rows.map((x) => x.t.replace(/^\w{3} \d+ \w{3} · /, '')), ['New site · long ago'], 'More goes on until it finds it');
+  assert.equal(page.more, false);
+});
+
+test('fix (nit): history rows with a blank or odd activity_id never repeat on More', () => {
+  activityId = 0;
+  const base = Date.now() - 2 * DAY;
+  const activity = [act(new Date(base), 'RIA', 'S000002', 'created', { to_stage: LEAD })];
+  for (let i = 0; i < 12; i++) activity.push(act(new Date(base + (i + 1) * 60000), 'RIA', 'S000002', 'update', { note: `n${i}` }));
+  activity.push(ACTIVITY.map((h) => ({ timestamp: new Date(base + 20 * 60000), rep: 'RIA', site_id: 'S000002', action: 'update', note: 'typed by hand' })[h] ?? ''));
+  const w = world({ sites: [site('S000001', 'RIA', 'A'), site('S000002', 'RIA', 'B', { created_at: new Date(base) })], activity });
+  const p1 = plain(w.s.repSiteHistory(RIA, 'S000002'));
+  const p2 = plain(w.s.repSiteHistory(RIA, 'S000002', p1.rows[p1.rows.length - 1].id));
+  const all = p1.rows.concat(p2.rows).map((x) => x.t);
+  assert.equal(new Set(all).size, all.length, 'no line twice');
+  assert.equal(p2.more, false);
+});
+
+test('fix P10: Snooze takes the exact day the button showed (a late resend keeps it); the words still work', () => {
+  const s = world().s;
+  const cur = { stage: LEAD, followUp: '' };
+  assert.equal(plain(s.checkSnooze_({ followUp: '2026-12-07' }, cur, '2026-12-03')).followUp, '2026-12-07');
+  assert.equal(plain(s.checkSnooze_({ followUp: 'tomorrow' }, cur, '2026-12-03')).followUp, '2026-12-04');
+  for (const bad of ['2026-12-02', '2026-12-03', '2026-12-30', '2026-13-01']) {
+    assert.equal(plain(s.checkSnooze_({ followUp: bad }, cur, '2026-12-03')).ok, false, bad);
+  }
+});
+
+test('fix (nit): No answer only on an open site; a reopened site\'s card shows no repeat orders', () => {
+  const w = world({ sites: [site('S000001', 'RIA', 'Won', { stage: WON, value_rs: 100000, payment_terms: 'Cash', next_followup: '', orders: 2, orders_rs: 30000 }),
+    site('S000002', 'RIA', 'Reopened', { stage: RQ, value_rs: 100000, payment_terms: 'Cash', orders: 1, orders_rs: 15000 })] });
+  assert.deepEqual(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '100000', terms: 'Cash', note: 'No answer', noAnswer: true })),
+    { ok: false, message: 'Won and Lost sites have no follow-up.' });
+  const cards = plain(w.s.repLoad(RIA)).sites;
+  assert.deepEqual([cards.find((c) => c.id === 'S000001').orders, cards.find((c) => c.id === 'S000002').orders], [2, undefined]);
+});
+
+test('fix (nit): the streak: "+" only for more than 30; holidays and Sundays never cut a 30-day run short', () => {
+  // 30 working days exactly, ending Wed 30 Dec 2026, with five team holidays in it.
+  const days = [];
+  const idle = new Set(['2026-12-25', '2026-12-16', '2026-12-08', '2026-12-01', '2026-11-27']);
+  for (let d = '2026-12-30'; days.length < 30; d = daysBefore(d, 1)[0]) if (weekday(d) && !idle.has(d)) days.push(d);
+  const exactly = streakOn('2026-12-31', { RIA: days });
+  assert.deepEqual([exactly.streak, exactly.plus], [30, false], '30 exactly, no "+"');
+  const more = streakOn('2026-12-31', { RIA: days.concat(daysBefore(days[29], 3).filter((d) => weekday(d))) });
+  assert.deepEqual([more.streak, more.plus], [30, true], 'more than 30: "30+"');
+});
+
+test('fix S7: Check setup lists a missing column of Activity (and Sites) even when Meta-Data is fine', () => {
+  const w = world();
+  w.diary.getSheetByName('Activity').getRange(1, ACTIVITY.length).setValues([['old header']]);
+  const problems = plain(w.s.diaryColumnProblems_(w.diary));
+  assert.ok(problems.includes("Activity has no 'save_id' column in row 1."), problems.join(' | '));
 });

@@ -148,8 +148,11 @@ function saveIdOf_(input) {
 function repUpdateSite(k, siteId, input) {
   return forSalesman_(() => {
     const { salesman, diary } = requireRep_(k);
-    const save = input && typeof input === 'object' && input.order ? saveOrder_ : saveUpdate_;
-    return save(diary, salesman, siteId, input, new Date(), saveIdOf_(input)).result;
+    const order = input && typeof input === 'object' && input.order;
+    const outcome = (order ? saveOrder_ : saveUpdate_)(diary, salesman, siteId, input, new Date(), saveIdOf_(input));
+    // + New order sent again changed: never run again (report), and he is told (spec 015).
+    return order && outcome.repeat && outcome.changed && outcome.result && outcome.result.ok
+      ? { ...outcome.result, notice: ALREADY_SAVED_MESSAGE } : outcome.result;
   });
 }
 

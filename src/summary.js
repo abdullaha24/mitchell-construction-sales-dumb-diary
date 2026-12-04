@@ -927,8 +927,8 @@ function adminPageSummary(k, period, since) {
 
 // ---- His scoreboard (spec 015, owner S15-16, S15-21) ----
 
-/** The streak reads this many days of `Activity` (30 working days, their Sundays, a margin). */
-const STREAK_READ_DAYS = 36;
+/** The streak reads this many days of `Activity` (31 working days, their Sundays, holidays, a margin). */
+const STREAK_READ_DAYS = 50;
 /** The longest streak counted: more shows as "30+". */
 const STREAK_MAX = 30;
 
@@ -963,13 +963,14 @@ function scoreboardFor_(diary, salesman, now) {
   const first = addDays_(today, -STREAK_READ_DAYS);
   const worked = his(today);
   let streak = 0;
-  for (let day = worked ? today : addDays_(today, -1); day >= first && streak < STREAK_MAX; day = addDays_(day, -1)) {
+  for (let day = worked ? today : addDays_(today, -1); day >= first && streak <= STREAK_MAX; day = addDays_(day, -1)) {
     if (weekdayOf_(day) === 0 || !workers.has(day)) continue; // a Sunday or a team holiday: skipped
     if (!his(day)) break;
     streak++;
   }
   const target = salesman.target && salesman.target.month === period.month ? salesman.target.amount : null;
-  return { ok: true, month: period.month, won, target, streak, plus: streak >= STREAK_MAX, today: worked };
+  // "30+" only when there is more than 30.
+  return { ok: true, month: period.month, won, target, streak: Math.min(streak, STREAK_MAX), plus: streak > STREAK_MAX, today: worked };
 }
 
 /**

@@ -61,6 +61,7 @@ function makeSpreadsheet(tabs = {}, options = {}) {
     const images = [];
     let frozenRows = 0;
     let rowsRead = 0; // every row any getValues() returned (spec 008: Activity is read from the bottom)
+    let cellsRead = 0; // every cell any getValues() returned (spec 015: the history reads only the columns it needs)
     let maxRows = Math.max(DEFAULT_MAX_ROWS, cells.length);
     let maxColumns = Math.max(DEFAULT_MAX_COLUMNS, ...cells.map((r) => r.length), 0);
 
@@ -103,6 +104,7 @@ function makeSpreadsheet(tabs = {}, options = {}) {
         getNumColumns: () => numColumns,
         getValues() {
           rowsRead += numRows;
+          cellsRead += numRows * numColumns;
           const out = [];
           for (let r = row; r < row + numRows; r++) {
             const line = [];
@@ -174,6 +176,8 @@ function makeSpreadsheet(tabs = {}, options = {}) {
       _reads: 0,
       /** Test helper: how many rows were read in all, by any range. */
       get _rowsRead() { return rowsRead; },
+      /** Test helper: how many cells were read in all. */
+      get _cellsRead() { return cellsRead; },
       /** Test helper (not a Google method): everything about this tab, as plain data. */
       _snapshot() {
         const sorted = (map) => Object.fromEntries([...map].sort());

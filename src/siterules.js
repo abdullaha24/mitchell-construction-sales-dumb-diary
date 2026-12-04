@@ -526,11 +526,15 @@ function checkOrder_(input, current) {
 function checkSnooze_(input, current, todayKey) {
   if (!input || typeof input !== 'object') return fail_('Something went wrong. Try again.');
   const choice = input.followUp;
-  if (typeof choice !== 'string' || !Object.prototype.hasOwnProperty.call(FOLLOW_UP_DAYS, choice)) {
+  // Spec 015: the exact day the button showed (from tomorrow to 1 week and a Sunday ahead), so a late
+  // resend keeps it; the three words still work (saves kept from before).
+  const day = typeof choice === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(choice) && addDays_(choice, 0) === choice &&
+    choice > todayKey && choice <= addDays_(todayKey, 8) ? choice : '';
+  if (!day && (typeof choice !== 'string' || !Object.prototype.hasOwnProperty.call(FOLLOW_UP_DAYS, choice))) {
     return fail_('Tap Tomorrow, 3 days or 1 week.');
   }
   if (CLOSED_STAGES.includes(current.stage)) return fail_('Won and Lost sites have no follow-up.');
-  const followUp = workDay_(addDays_(todayKey, FOLLOW_UP_DAYS[choice]));
+  const followUp = day || workDay_(addDays_(todayKey, FOLLOW_UP_DAYS[choice]));
   return { ok: true, followUp, already: !!current.followUp && current.followUp >= followUp };
 }
 

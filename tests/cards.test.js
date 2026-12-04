@@ -211,7 +211,7 @@ test('Snooze: a site with no follow-up date gets one', () => {
 
 test('Snooze: only the three buttons, only open sites; refusals write nothing', () => {
   const w = world();
-  for (const input of [{ followUp: karachiDay(3) }, { followUp: 'date' }, { followUp: 'keep' }, { followUp: 'toString' },
+  for (const input of [{ followUp: karachiDay(30) }, { followUp: 'date' }, { followUp: 'keep' }, { followUp: 'toString' },
     { followUp: 7 }, {}, null, 'tomorrow']) {
     assert.deepEqual(plain(w.s.repSnoozeSite(RIA, 'S000001', input)).ok, false, JSON.stringify(input));
   }

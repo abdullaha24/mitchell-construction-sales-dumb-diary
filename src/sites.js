@@ -200,7 +200,8 @@ function phoneText_(value) {
  */
 function cardOf_(r) {
   const earlier = earlierContacts_(r.earlier_contacts).map((e) => ({ name: e.name, phone: e.phone, till: e.till }));
-  const orders = countOf_(r.orders);
+  // Repeat orders show on a Won site only (spec 015: a site reopened later is quoted again).
+  const orders = text_(r.stage) === CLOSED_STAGES.filter((s) => s !== LOST_STAGE)[0] ? countOf_(r.orders) : 0;
   const tried = dayText_(r.no_answer_at);
   return {
     id: text_(r.site_id), ...currentSiteOf_(r), note: text_(r.last_note), created: dayText_(r.created_at),
@@ -401,7 +402,7 @@ function areasAfter_(lists, salesman, added) {
  * ({ ok: false }) is never remembered, so he can fix it and save again.
  * @param {string} rep
  * @param {string | undefined} saveId
- * @param {string} fingerprint what was sent
+ * @param {string[]} fingerprint what was sent (fingerprintOf_: as now, and as the version before wrote it)
  * @param {'redo' | 'report'} ifChanged a repeat with different content: run again (updates
  *   just set the latest state) or only report it (a new site must not be made twice)
  * @param {(redo: boolean) => any} work `redo`: the 6-hour memory has this save, and it runs again
@@ -417,14 +418,15 @@ function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
       /** @type {{ fingerprint?: string, result?: any }} */
       let earlier = {};
       try { earlier = JSON.parse(stored); } catch (e) { /* from an older version: a plain repeat */ }
-      const changed = earlier.fingerprint !== undefined && earlier.fingerprint !== fingerprint;
+      // Spec 015: the fingerprint with its keys in name order, or as the version before wrote it.
+      const changed = earlier.fingerprint !== undefined && !fingerprint.includes(earlier.fingerprint);
       if (!changed || ifChanged === 'report') return { repeat: true, changed, result: earlier.result };
     }
     const result = work(!!stored);
     // Remember the save only once the sheet has really taken it.
     if (cacheKey && !(result && result.ok === false)) SpreadsheetApp.flush();
     if (cacheKey && !(result && result.ok === false)) {
-      cache.put(cacheKey, JSON.stringify({ fingerprint, result }), SAVE_ID_SECONDS);
+      cache.put(cacheKey, JSON.stringify({ fingerprint: fingerprint[0], result }), SAVE_ID_SECONDS);
     }
     return { repeat: false, changed: false, result };
   });
@@ -501,7 +503,8 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readTab_(diary, DIARY_TABS.activity);
     const row = 'admin' in saver ? anySiteRow_(sites, siteId) : hisRow_(sites, siteId, saver.rep);
-    if (!redo && savedRow_(activity, key, saveId)) return { ok: true, site: replyCard_(saver, row), warning: noWarning_() };
+    const found = redo ? null : savedRow_(activity, key, saveId);
+    if (found) return { ok: true, site: replyCard_(saver, row), warning: noWarning_(), ...alreadyNotice_(found, input) };
     const rep = tidyCode_(row.rep);
     const before = currentSiteOf_(row);
     const merge = mergeTouched_(input, before, dayKey_(now));
@@ -533,6 +536,8 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     // No answer (spec 015, S15-20): work, but the card keeps the real last note; `no_answer_at` says
     // when. Any other work save on the site clears it.
     const noAnswer = !admin && input.noAnswer === true && !update.contactOnly;
+    // ✓ Met / No answer are for open sites only (spec 015).
+    if (noAnswer && CLOSED_STAGES.includes(update.stage)) return fail_('Won and Lost sites have no follow-up.');
 
     // Only what changes: a value or reason the owner typed by hand is never overwritten by an
     // unrelated update. A salesman's Update is work on the site: it resets going cold (spec 007,
@@ -739,7 +744,8 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readTab_(diary, DIARY_TABS.activity);
     const row = hisRow_(sites, siteId, salesman.rep);
-    if (savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
+    const found = savedRow_(activity, salesman.rep, saveId);
+    if (found) return { ok: true, site: cardOf_(row), ...alreadyNotice_(found, input) };
     const checked = checkOrder_(input, currentSiteOf_(row));
     if (!checked.ok) return checked;
     /** @type {Object<string, any>} */
@@ -765,15 +771,35 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
  * What a save sent, as text: tells a plain repeat from a resend with different content. Not
  * `seen` (spec 008): it says what Google had when the form opened, not what he is saving (that is
  * the fields and `touched`, which stay part of it); a retry of a save keeps the same form, so it
- * is still recognised as the same save. Keys in name order (spec 015): the same save sent again from
+ * Keys in name order (spec 015): the same save sent again from
  * another screen (a ✓ Met / No answer reopened in the Update form) may list them in another order.
+ * Second: the fingerprint as the version before wrote it (keys as sent), so a save it remembered is
+ * still the same save after the update.
  * @param {any} siteId
  * @param {any} input
+ * @returns {string[]}
  */
 function fingerprintOf_(siteId, input) {
   const { saveId, seen, ...rest } = input && typeof input === 'object' ? input : { saveId: '', seen: null };
   /** @param {any} x @returns {any} */
   const sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === 'object'
     ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, sorted(x[key])])) : x);
-  return JSON.stringify([siteId, sorted(rest)]);
+  return [JSON.stringify([siteId, sorted(rest)]), JSON.stringify([siteId, rest])];
+}
+
+const ALREADY_SAVED_MESSAGE = 'This was already saved earlier. Open the site to change it.';
+
+/**
+ * A save found in `Activity` (savedRow_) sent again (spec 015): it is never run again, so if what he
+ * sends now differs from what was saved then (its note, an order's Rs.), he is told.
+ * @param {Object<string, any>} found its first `Activity` row
+ * @param {any} input what the page sent now
+ * @returns {{ notice?: string }}
+ */
+function alreadyNotice_(found, input) {
+  const note = text_(found.note).replace(ADMIN_NOTE_PREFIX, '').split(' · Phone added')[0];
+  const typed = tidyText_(input && input.note, Infinity) || '';
+  const order = input && input.order && typeof input.order === 'object' ? parseRs_(String(input.order.value || '')) : null;
+  const same = note === typed && (order === null || order === countOf_(found.value_rs));
+  return same ? {} : { notice: ALREADY_SAVED_MESSAGE };
 }
