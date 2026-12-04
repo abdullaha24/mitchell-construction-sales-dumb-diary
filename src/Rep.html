@@ -137,16 +137,16 @@
       phone: '', saveId: u.saveId, seen: clone(u.seen), touched: touchedOf(u, today) };
     card.worked = today;
     if (met) { card.note = 'Met'; card.noteDay = today; delete card.tried; } else { card.tried = today; u.noAnswer = input.noAnswer = true; }
-    enqueue({ id: u.saveId, fn: 'repUpdateSite', siteId: s.id, input: input, card: card, state: u, fromStage: s.stage, carries: [] });
+    enqueue({ id: u.saveId, fn: 'repUpdateSite', siteId: s.id, input: input, card: card, state: u, fromStage: s.stage, carries: [], quick: 1 });
     toast(u.note + ' · next ' + shortDay(u.date));
     redraw();
   }
 
   // The phone's Back on his own screens (spec 015). The site screen: + New order on a Won site.
   function repBack() {
-    var b = $(screen === 'hist' ? 'histBack' : 'areaBack');
-    if (screen === 'hist' || screen === 'area') b.click();
-    return !!/hist|area/.exec(screen);
+    var mine = /^(hist|area)$/.test(screen);
+    if (mine) $(screen + 'Back').click();
+    return mine;
   }
   function repHead(s) { $('newOrder').hidden = $('orderHint').hidden = s.stage !== wonStage(); }
 

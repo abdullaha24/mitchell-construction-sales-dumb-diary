@@ -697,8 +697,8 @@
         }
         if (r.areas) data.areas = r.areas;
         saveQueue();
-        // A snooze already said "Snoozed to …" when he tapped it; only a notice is worth a word.
-        if (entry.fn !== 'repSnoozeSite' || r.notice) savedToast(r);
+        // A snooze (or Met / No answer) already said so when he tapped it; only a notice is worth a word.
+        if ((entry.fn !== 'repSnoozeSite' && !entry.quick) || r.notice) savedToast(r);
         if (ADMIN) adminSaved(entry, r); else repSaved(entry, r);
         redraw();
         // a save went through: there is signal, so the others waiting can go too
