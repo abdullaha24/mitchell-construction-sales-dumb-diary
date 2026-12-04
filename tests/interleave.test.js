@@ -77,10 +77,11 @@ function random(seed) {
 // ---- One sandbox for every seed; each seed gets a fresh Sales Diary ----
 const byId = {};
 const metaData = makeSpreadsheet(metaDataTabs(), { readOnly: true, timeZone: META_TIME_ZONE, name: 'Meta-Data' });
+const cacheService = makeCacheService();
 byId[META_DATA_ID] = metaData;
 const src = loadSrc({
   PropertiesService: makePropertiesService(), SpreadsheetApp: makeSpreadsheetApp({ byId }),
-  Utilities: makeUtilities(), LockService: makeLockService(), CacheService: makeCacheService(), HtmlService: makeHtmlService(),
+  Utilities: makeUtilities(), LockService: makeLockService(), CacheService: cacheService, HtmlService: makeHtmlService(),
 });
 const s = src.sandbox;
 const RULES = plain(s.pageRules_());
@@ -585,6 +586,169 @@ test('spec 011: a form opened over a queued contact change carries it, so a late
   assert.deepEqual(state.actions, ['update', 'contact']);
   assert.deepEqual(state.earlier.map((x) => x.name), ['Start', 'Old']);
 });
+
+// ---- Spec 015 (ADR-0014): saves that go again by themselves ----
+// The page's queue rules (refusedError, failSave, oldEntry, due) and when ✓ Met / No answer show
+// (canSnooze), loaded from App.html as they are; the server is the real code.
+const queueBlock = APP.slice(APP.indexOf('// ---- BEGIN queue rules'), APP.indexOf('// ---- END queue rules'));
+const qr = new Function('queue', 'rules', [has, isOpenSite, inChase, entryFor, canSnooze].map((f) => pageFunction(f.name)).join('\n') +
+  `\n${queueBlock}\nreturn { refusedError: refusedError, failSave: failSave, oldEntry: oldEntry, due: due, canSnooze: canSnooze, ` +
+  'setQueue: function (q) { queue = q; } };')([], () => RULES);
+function isOpenSite() {} function inChase() {} function entryFor() {} function canSnooze() {}
+
+test('spec 015: refused vs not sent is a flag; "Something went wrong" counts to 3; the version before is sorted once', () => {
+  const e = {};
+  qr.failSave(e, 'Not saved: no signal.', qr.refusedError('Not saved: no signal.'));
+  assert.deepEqual(plain(e), { status: 'failed', message: 'Not saved: no signal.', refused: 0, failed: 1 });
+  assert.equal(qr.due(e), true);
+  for (const m of ["This link doesn't work. Ask the admin for a new one.", "That site isn't in your list.", "That site isn't in the diary."]) {
+    assert.equal(qr.refusedError(m), true, m);
+  }
+  for (const m of ['Busy right now. Try again in a moment.', 'We\'re sorry, a server error occurred.', 'Something went wrong. Try again in a minute.']) {
+    assert.equal(qr.refusedError(m), false, m);
+  }
+  const oops = {};
+  for (let i = 1; i <= 3; i++) {
+    qr.failSave(oops, 'Something went wrong. Try again in a minute.', 0);
+    assert.equal(oops.refused, i === 3 ? 1 : 0, `try ${i}`);
+  }
+  assert.equal(qr.due(oops), false, 'the third: treated as refused');
+  const answered = {};
+  qr.failSave(answered, 'Type the total Rs. value.', 1);
+  assert.equal(qr.due(answered), false, 'Google answered why: never sent again by itself');
+  // Kept by the version before (no flag): sorted from what it said, once.
+  const old = (status, message) => { const x = { status, message }; qr.oldEntry(x, 5); return plain(x); };
+  assert.deepEqual(old('saving', ''), { status: 'saving', message: '', v: 2, at: 5 }, 'on its way when the app closed: goes again');
+  for (const m of ['Not saved: no signal.', 'Not sent: the app was closed.', 'Not sure it was saved (no signal).', 'Busy right now. Try again in a moment.',
+    'Something went wrong. Try again in a minute.']) assert.equal(old('failed', m).refused, 0, m);
+  for (const m of ['Type the total Rs. value.', 'This site was changed a moment ago. Check and tap Save again.', "That site isn't in your list."]) {
+    assert.equal(old('failed', m).refused, 1, m);
+  }
+  const flagged = { status: 'failed', message: 'Type the total Rs. value.', v: 2, refused: 0, at: 9 };
+  qr.oldEntry(flagged, 5);
+  assert.deepEqual([flagged.refused, flagged.at], [0, 9], 'a save with its flag is never sorted again from its text');
+});
+
+test(`spec 015: ${Math.min(SEEDS.length, 500)} random runs of saves that fail and go again by themselves: never twice, never a refused one`, () => {
+  const sites = (rows) => {
+    const lists = [['list', 'value', 'region', 'added_by', 'active', 'sort']];
+    ['Price Too High', 'Other'].forEach((v, i) => lists.push(['lost_reason', v, '', 'owner', true, (i + 1) * 10]));
+    ['Dealer'].forEach((v, i) => lists.push(['buyer_type', v, '', 'owner', true, (i + 1) * 10]));
+    byId[SALES_DIARY_ID] = makeSpreadsheet({
+      Sites: [SITES, ...rows], Activity: [ACTIVITY], Lists: lists,
+      Links: [['role', 'rep', 'token', 'active', 'issued_at'], ['rep', 'RIA', RIA, true, D], ['owner', '', ADMIN, true, D]],
+    }, { name: 'Sales Diary' });
+    return byId[SALES_DIARY_ID];
+  };
+  const row = (id, stage, extra = {}) => SITES.map((h) => ({
+    site_id: id, rep: 'RIA', region: 'North', site_name: id, buyer_type: 'Dealer', contact_phone: '923001234567', stage,
+    value_rs: stage === 'Won (Order)' ? 100000 : '', payment_terms: stage === 'Won (Order)' ? 'Cash' : '',
+    next_followup: stage === 'Won (Order)' ? '' : s.dayStart_(TODAY), created_at: D, updated_at: D, worked_at: D, ...extra,
+  })[h] ?? '');
+  const OOPS = 'Something went wrong. Try again in a minute.';
+  for (const seed of SEEDS.slice(0, 500)) {
+    const rnd = random(seed);
+    const diary = sites([row('S000001', 'Visited / Lead'), row('S000002', 'Rate Quoted', { value_rs: 300000, payment_terms: 'Credit' }),
+      row('S000003', 'Won (Order)')]);
+    const cache = cacheService;
+    const queue = [];
+    qr.setQueue(queue);
+    const sends = {}; // save ID → times sent after it was refused
+    const log = [];
+    const fail = (what) => { throw new Error(`seed ${seed}: ${what}\n  ${log.join('\n  ')}`); };
+    const cards = () => plain(s.repLoad(RIA)).sites;
+    let n = 0;
+    const tap = () => {
+      const kind = rnd.pick(['update', 'met', 'noanswer', 'order', 'site']);
+      const id = `rs${seed}x${String(++n).padStart(4, '0')}`;
+      const card = rnd.pick(cards().filter((c) => c.id.startsWith('S')));
+      if (kind === 'met' || kind === 'noanswer') {
+        const shown = { ...card, followUp: card.followUp || TODAY };
+        // ✓ Met / No answer only where the page shows them: an open site due, with no save of its own on its way.
+        if (!qr.canSnooze(shown, TODAY)) {
+          if (entryFor2(queue, card.id) || card.stage === 'Won (Order)' || card.followUp > TODAY) return;
+          fail(`Met hidden on ${card.id} with nothing waiting`);
+        }
+        if (entryFor2(queue, card.id)) fail('Met shown on a card with a save on its way');
+        const date = page.addDays(TODAY, kind === 'met' ? 3 : 1);
+        queue.push({ id, fn: 'repUpdateSite', siteId: card.id, card: { id: card.id }, status: 'saving', kind,
+          input: { stage: card.stage, value: card.value ? String(card.value) : '', terms: card.terms, lostReason: card.lostReason,
+            followUp: date, note: kind === 'met' ? 'Met' : 'No answer', saveId: id, ...(kind === 'noanswer' ? { noAnswer: true } : {}) } });
+      } else if (kind === 'order') {
+        queue.push({ id, fn: 'repUpdateSite', siteId: 'S000003', card: { id: 'S000003' }, status: 'saving', kind,
+          input: { order: { value: String(1000 * (1 + rnd.int(50))), terms: 'Cash' }, note: '', saveId: id } });
+      } else if (kind === 'site') {
+        queue.push({ id, fn: 'repAddSite', card: { id: `new-${id}` }, status: 'saving', kind,
+          input: { name: `Site ${id}`, buyerType: 'Dealer', followUp: 'tomorrow', saveId: id } });
+      } else {
+        if (card.stage === 'Won (Order)') return;
+        queue.push({ id, fn: 'repUpdateSite', siteId: card.id, card: { id: card.id }, status: 'saving', kind,
+          input: { stage: card.stage, value: card.value ? String(card.value) : '', terms: card.terms, followUp: '3days', note: `note ${id}`, saveId: id } });
+      }
+      queue[queue.length - 1].v = 2;
+    };
+    const call = (e, input) => (e.fn === 'repAddSite' ? s.repAddSite(RIA, input) : s.repUpdateSite(RIA, e.siteId, input));
+    // Sends one save with a random fate, as sendNext does.
+    const deliver = (e, fate) => {
+      if (e.refused && e.status === 'failed') sends[e.id] = (sends[e.id] || 0) + 1;
+      log.push(`${e.id} ${e.kind} ${fate}`);
+      if (fate === 'nosignal') return qr.failSave(e, 'Not saved: no signal.', 0);
+      if (fate === 'busy') return qr.failSave(e, 'Busy right now. Try again in a moment.', 0);
+      if (fate === 'oops') return qr.failSave(e, OOPS, 0);
+      if (fate === 'refuse') {
+        const r = plain(call(e, { ...e.input, stage: 'Nope', order: e.input.order && { ...e.input.order, terms: 'Nope' }, name: '' }));
+        // (one that landed before is answered as it was then: saved)
+        if (r.ok) return queue.splice(queue.indexOf(e), 1);
+        return qr.failSave(e, r.message, 1);
+      }
+      let r;
+      try { r = plain(call(e, e.input)); } catch (err) { return qr.failSave(e, err.message, qr.refusedError(err.message)); }
+      if (fate === 'lost' || fate === 'landed-oops') return qr.failSave(e, fate === 'lost' ? 'Not saved: no signal.' : OOPS, 0);
+      if (!r.ok) return qr.failSave(e, r.message, 1);
+      queue.splice(queue.indexOf(e), 1);
+    };
+    const fates = ['land', 'land', 'nosignal', 'busy', 'oops', 'lost', 'landed-oops', 'refuse'];
+    const sendAll = (only) => { for (const e of queue.filter((q) => q.status === 'saving')) deliver(e, only || rnd.pick(fates)); };
+    // A resend round (resend + settle): ask which landed, the rest go again, oldest first. Never a refused one.
+    const resend = (signal) => {
+      const list = queue.filter(qr.due);
+      if (!list.length) return;
+      if (!signal) { list.forEach((e) => { if (e.status === 'checking') qr.failSave(e, 'Not saved: no signal.', 0); }); return; }
+      const landed = plain(s.repSaveStatus(RIA, list.map((e) => e.id))).landed;
+      for (const e of list) {
+        if (landed.includes(e.id)) queue.splice(queue.indexOf(e), 1);
+        else e.status = 'saving';
+      }
+    };
+    const steps = 3 + rnd.int(6);
+    for (let i = 0; i < steps; i++) {
+      for (let t = rnd.int(3); t >= 0; t--) tap();
+      sendAll();
+      if (rnd.chance(0.3)) cache._store.clear(); // the 6-hour memory gone (a long wait)
+      if (rnd.chance(0.3)) { queue.forEach((e) => { if (e.status === 'saving') e.status = 'checking'; }); } // the app closed and opened
+      resend(rnd.chance(0.7));
+      sendAll();
+    }
+    // Signal for good: every round lands.
+    for (let round = 0; round < 6; round++) { resend(true); sendAll('land'); }
+    // 1. A save Google refused is never sent again by itself.
+    for (const [id, times] of Object.entries(sends)) if (times) fail(`refused ${id} sent again ${times} times`);
+    // 2. What is left is only what was refused (orange, with its reason).
+    for (const e of queue) if (!(e.refused && e.status === 'failed')) fail(`${e.id} left ${e.status} but not refused`);
+    // 3. Never twice: one row per landed save (a new site, an update, a repeat order).
+    const counts = {};
+    for (const a of diary.getSheetByName('Activity').getDataRange().getValues().slice(1)) {
+      const id = String(a[ACTIVITY.indexOf('save_id')]);
+      counts[id] = (counts[id] || 0) + 1;
+    }
+    for (const [id, c] of Object.entries(counts)) if (c > 1) fail(`${id} written ${c} times`);
+    const orders = diary.getSheetByName('Activity').getDataRange().getValues().slice(1).filter((a) => a[ACTIVITY.indexOf('action')] === 'order');
+    const total = orders.reduce((x, a) => x + Number(a[ACTIVITY.indexOf('value_rs')]), 0);
+    const site3 = diary.getSheetByName('Sites').getDataRange().getValues().find((r) => r[0] === 'S000003');
+    if (Number(site3[SITES.indexOf('orders_rs')] || 0) !== total) fail('the repeat orders total disagrees with the order rows');
+  }
+});
+function entryFor2(queue, id) { return queue.some((q) => q.card.id === id); }
 
 test('the lost-reply retry case (third review): an untouched value is never written back', () => {
   freshDiary();
