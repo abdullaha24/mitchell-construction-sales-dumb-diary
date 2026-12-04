@@ -26,3 +26,6 @@ and don't re-argue it every session.
 | [0011](0011-earlier-contacts-in-a-sites-column.md) | Earlier contacts live in one `Sites` column | Accepted |
 | [0012](0012-daily-message-shared-with-the-region.md) | The daily region message shows a salesman's site names and wins to his region | Accepted |
 | [0013](0013-quotes-made-outside-apps-script.md) | Quotes are made by a Claude routine outside Apps Script | Accepted |
+| [0014](0014-saves-resend-and-last-list-on-phone.md) | Saves resend themselves; his last list is kept on his phone | Proposed |
+| [0015](0015-site-history-for-its-salesman.md) | A salesman sees the full history of the sites that are his now | Proposed |
+| [0016](0016-repeat-orders.md) | Repeat orders are `order` rows in `Activity`, totalled on the site | Proposed |

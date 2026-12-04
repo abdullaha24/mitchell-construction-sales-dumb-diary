@@ -47,13 +47,16 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 - Speed (agent, Chromium, warm, v14): admin's page opens in ~4.7 s; a summary in 2–3.5 s.
 
 ## Next
-0000. **IN PROGRESS 2026-12-04: test salesman `DSS` (Center) for an adversarial usability test**
-   (owner's ask). The agent added `DSS, Center` to Meta-Data `Rep_Mapping` row 9 and a `Links` row
-   (row 11) with the owner's OK; the owner taps Refresh salesmen & targets. A tester agent uses the
-   live app as DSS: sites and areas named `TEST …`, fake phones `030000000xx`, amounts ≤ Rs. 50,000,
-   ≤ 25 sites. **Until cleanup DSS shows in Center's daily message and team numbers.** Cleanup (needs
-   the owner's OK): delete DSS's `TEST` rows in `Sites`, `Activity` and `Lists`, remove `DSS` from
-   `Rep_Mapping`, cancel his link. Then turn the report into specs (interview the owner first).
+0000. **Spec 015 (Draft, 2026-12-04): an easier diary**, from the DSS usability test. The owner
+   approved each item one by one (S15-1 … S15-17, `open-questions.md`) and wants them all in one
+   release; ADRs 0014–0016 Proposed. **Next:** cold review of the spec → fold fixes → owner
+   approves the whole spec → build (builder subagents + cold reviewer, as usual) → re-test live as
+   `DSS` → cleanup. The full tester report was not saved (its agent couldn't write files); its
+   findings are in spec 015. **Test salesman `DSS` (Center) is still live on purpose** (owner: don't
+   clean up yet): `Rep_Mapping` row 9, `Links` row 11; 12 TEST sites S000218–S000229, 2 TEST areas
+   in `Lists`, fake phones `030000001xx`. **Until cleanup DSS shows in Center's daily message and
+   team numbers.** Cleanup (needs the owner's OK): delete DSS's rows in `Sites`, `Activity`,
+   `Lists`, remove `DSS` from `Rep_Mapping`, cancel his link.
 000. **Done 2026-12-04: RIA left, Asif Raza (`AR`) joined North.** No code change (RIA had 0 sites,
    0 `Activity` rows). The owner made every sheet edit himself: North targets rebalanced from Dec
    2026 (AR's Dec = 0, i.e. no target; North adds up Dec–Jun), RIA out of `Rep_Mapping`, AR in,

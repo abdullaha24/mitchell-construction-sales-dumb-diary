@@ -197,3 +197,26 @@ Amounts and limits for the checks are kept in the private quotations repo, not h
 | S14-19 | Who gets Make quote? | **AUR, WAK, SH, SJ, SM, IB. RIA does not.** *(2026-12-04: RIA left; owner: **AR, his replacement, gets it too**, so all 7: AR, AUR, WAK, SH, SJ, SM, IB.)* |
 | S14-20 | (With the QuickBooks data) Compare a rate with invoice prices? | **No: past quotes only**, as agreed (agent had recommended the usual invoice price). |
 | S14-21 | Which product name prints? | **What the salesman picks**: the QuickBooks item name, exactly (owner: "the customer sees what the salesman picks"; agent's choice, as the item name always exists and keeps pack sizes). |
+
+Owner interview after the DSS usability test, 2026-12-04 (spec 015; owner: "fix everything this
+release, but interview me about each fix"):
+| # | Question | Answer |
+| --- | --- | --- |
+| S15-1 | Saves made without signal never resend (P3-3: no automatic sending)? | **Resend by themselves** (signal back, app opened) **plus a red "N not sent yet" banner** (agent's recommendation; replaces P3-3; ADR-0014). |
+| S15-2 | The phone's Back button closes the app? | **Back = one screen back**; only the main list leaves the app (agent's recommendation). |
+| S15-3 | Blank white screen while opening on weak signal? | **Logo + "Opening your diary…" at once, then his last list from the phone, greyed "Updating…"**, plus the speed pass (agent's recommendation; ADR-0014). |
+| S15-4 | A visit on a site due today keeps "Keep today" and stays on Today's Chase? | **No pre-pick when due today: he must pick the next date** (agent's recommendation). |
+| S15-5 | One-tap logging? | **"✓ Met" (+3 days) and "No answer" (tomorrow) on Today's Chase cards; both count as work** (agent's recommendation). |
+| S15-6 | Tap-in note phrases (Roman Urdu)? | **No** (agent had recommended an editable list). |
+| S15-7 | Notes cut at 200 letters in a one-line box? | **Growing box, counter near the end, 500 letters** (agent's recommendation). |
+| S15-8 | Site history? | **A History button, last 10 rows, fetched on tap** (agent's recommendation; ADR-0015). |
+| S15-9 | History of a handed-over site? | **The site's full history, with who did it** (agent's recommendation; ADR-0015 narrows ADR-0004). |
+| S15-10 | Repeat orders overwrite the first? | **"+ New order" on won sites, each counted on its own day** (agent's recommendation; ADR-0016). |
+| S15-11 | A second site with his own number saves on the first tap? | **"Open <site>" button + one "Add a second site anyway?" question** (agent's recommendation). |
+| S15-12 | Long New Site form, wall of area buttons? | **His 6 most-used areas + a search box, full list A–Z on tap; Stage and Follow-up moved up** (agent's recommendation). Area clean-up and a house-number hint: **leave it** (agent had recommended a clean-up list). |
+| S15-13 | A revised quote shows two amounts (S9-13)? | **Still one quote, at the latest price** (agent's recommendation). |
+| S15-14 | Small fixes? | **Yes:** weekday on dates + Sunday hint on Pick date; Clear form on New Site. **No:** "45k" / "lac" in the Rs. box; the two-phone clash message. |
+| S15-15 | Lists? | **Yes:** All My Parties open first by last worked, Closed at the bottom; lost reason on Lost cards. **No:** renaming Hot Pipeline; area buttons on Today's Chase. |
+| S15-16 | Bigger ideas? | **Only his scoreboard: won vs target bar + "Logged N days in a row" on his main page** (reverses Q12c / S9-6 and S9-9 for his own numbers). **No:** Share my day, WhatsApp ready message, payment reminders. |
+| S15-17 | The salesman's page size cap (84,000 bytes, ~1.5 KB left)? | **Raise to 100,000, then the speed pass** (agent's recommendation). |
+
