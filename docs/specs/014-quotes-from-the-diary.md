@@ -37,7 +37,7 @@ Salesman's card ──Send──▶ Sales Diary `Quotes` tab (row: new) ──wa
 
 ### Make quote (owner S14-9, S14-8, S14-13, S14-17, S14-18)
 - On his site card's **Update** screen, a new button **Make quote** (only for salesmen in the
-  `quote_rep` list, owner S14-19: RIA does not get it).
+  `quote_rep` list, owner S14-19: all 7 salesmen; RIA, who never had it, left on 2026-12-04).
 - It opens the **Make quote** screen:
   - **Customer**: pre-filled with the site name; **Attn**: the contact person; **Phone**: the
     contact number. All three editable **for this quote only**; the site card does not change.
@@ -150,7 +150,7 @@ July 2025; the starting list is kept in the private quotations repo,
 | `claimed_by`, `session_url` | Which routine run is working on it (for "stuck" and for the owner). |
 | `applied_at` | When the diary moved the site (blank = not yet). |
 
-`Lists` gains two lists: `quote_rep` (the salesmen who can make quotes: AUR, WAK, SH, SJ, SM, IB)
+`Lists` gains two lists: `quote_rep` (the salesmen who can make quotes: AR, AUR, WAK, SH, SJ, SM, IB)
 and `unit` (BAG, KG, KIT, BKT, ROLL, PKT, SAUSAGE, SFT).
 
 **Script properties** (never in git): the routine's address and its key (owner pastes it once).
@@ -190,7 +190,7 @@ and `unit` (BAG, KG, KIT, BKT, ROLL, PKT, SAUSAGE, SFT).
 ## Out of scope
 - Rate lists without quantities; discounts (list rate struck through); NTN / STRN; bank box.
 - Emailing or WhatsApp-sending to the customer; public PDF links.
-- The admin making quotes from his link; RIA.
+- The admin making quotes from his link.
 - Prices from QuickBooks (pre-filled rates or minimums): the owner chose past quotes only (S14-2, S14-20).
 - Cancelling a request from the card (v1: the Admin sends it back).
 - Urdu labels.

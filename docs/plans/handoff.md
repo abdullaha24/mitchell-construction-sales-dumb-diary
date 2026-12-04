@@ -52,7 +52,8 @@ on 2026-11-05. `main` = GitHub = what is deployed.
    2026 (AR's Dec = 0, i.e. no target; North adds up Dec–Jun), RIA out of `Rep_Mapping`, AR in,
    RIA's link cancelled, AR's made. Checked by the agent in the sheets (read only); a live browser
    check was blocked by the session's permissions, so the owner opens his admin link to see AR on
-   Team. Still open: does AR get Make quote (S14-19)? Ask when spec 014 is built.
+   Team. **AR gets Make quote** (owner, S14-19, 2026-12-04): spec 014 updated; at build, check the
+   roster in `mcc-quotations` (`docs/specs/diary-requests.md`) lists AR and not RIA.
 00. **ON HOLD (owner, 2026-12-04): don't build spec 014 until he says so.** Spec 014: quotes from
    the diary (Approved 2026-11-16; ADR-0013 Accepted). Two repos:
    this one (form, card, Admin's Quotes waiting, `Quotes` / `Products` tabs, timed job) and the
@@ -63,7 +64,7 @@ on 2026-11-05. `main` = GitHub = what is deployed.
    (2) quotation side: `mcc from-request`, `mcc check-request`, skill, roster, tests;
    (3) diary side with tests and browser checks; (4) owner sets up the routine + API trigger and
    pastes its key into Script Properties; (5) live test on a **TEST** site (owner's OK), then all
-   six quote salesmen at once (S14-16). Creating the live `Quotes` / `Products` tabs and `Lists`
+   seven quote salesmen at once (S14-16). Creating the live `Quotes` / `Products` tabs and `Lists`
    rows is a live data change: confirm with the owner when you get there.
 0. **Owner's check of spec 012**: he pastes a Daily message into a region group from his phone
    (Share on WhatsApp opens the app; Copy works). Then spec 012 Done, roadmap 7e. Live v15 checked by

@@ -194,6 +194,6 @@ Amounts and limits for the checks are kept in the private quotations repo, not h
 | S14-16 | Rollout? | **Everyone at once** (agent had recommended one pilot salesman for a week). |
 | S14-17 | Product list? | **The QuickBooks items actually sold since July 2025**, duplicates removed: **53 products**. Left out: lines with no item (discounts, adjustments, one-off jobs), empty bags; `MITCH SEAL (KG)` is the same product as `MITCHSEAL (KG)`, which stays. |
 | S14-18 | (With the QuickBooks data) Units again? | **Pre-filled from how QuickBooks invoices each product; he can change it** (agent's recommendation). |
-| S14-19 | Who gets Make quote? | **AUR, WAK, SH, SJ, SM, IB. RIA does not.** *(2026-12-04: RIA left; AR, his replacement, not decided yet: ask when spec 014 is built.)* |
+| S14-19 | Who gets Make quote? | **AUR, WAK, SH, SJ, SM, IB. RIA does not.** *(2026-12-04: RIA left; owner: **AR, his replacement, gets it too**, so all 7: AR, AUR, WAK, SH, SJ, SM, IB.)* |
 | S14-20 | (With the QuickBooks data) Compare a rate with invoice prices? | **No: past quotes only**, as agreed (agent had recommended the usual invoice price). |
 | S14-21 | Which product name prints? | **What the salesman picks**: the QuickBooks item name, exactly (owner: "the customer sees what the salesman picks"; agent's choice, as the item name always exists and keeps pack sizes). |
