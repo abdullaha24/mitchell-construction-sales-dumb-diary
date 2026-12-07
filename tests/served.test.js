@@ -25,13 +25,15 @@ const D = new Date('2026-11-04T05:00:00Z');
 // Spec 011's budget: the logo (once in App.html), tappable summaries, the wide screen and the new
 // contact person on both pages; the admin's page also the Plan tab and region summaries.
 // Spec 015 (owner S15-17): the salesman's page (App.html + Rep.html) at most 100,000 bytes.
-const SALESMAN_PIN = 100000;
+// Spec 016 (the DESIGN.md look; owner 2026-12-07: "3 KB above the limit is OK"): 100,134 measured, pinned at 100,300.
+const SALESMAN_PIN = 100300;
 // The admin's page (App.html + Admin.html): spec 011 ~107.7 KB; spec 012's Daily message ~111.7 KB; spec 015's shared parts
 // (resend, banner, Back, weekdays, notes, Sundays, repeat orders) ~118.9 KB measured; after spec 015's fix
 // round (arrow functions; the shared queue of his tabs) 117,469; after fix round 2 (styles served tighter)
 // 116,343; after fix round 3 (one time base for waits) 116,400; after fix round 4 (a dead tab stays
 // dead) 116,512; after fix round 5 (its sheet and toast go too) 116,548 measured, pinned at 116,600.
-const ADMIN_PIN = 116600;
+// Spec 016 (the DESIGN.md look; owner 2026-12-07): ~117,600 measured, pinned at 117,800.
+const ADMIN_PIN = 117800;
 
 const { s } = (() => {
   const src = loadSrc({ HtmlService: makeHtmlService(), Utilities: makeUtilities() });

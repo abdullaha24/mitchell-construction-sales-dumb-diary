@@ -29,3 +29,4 @@ Status values: `Draft` → `Approved` → `In progress` → `Done` (or `Dropped`
 | [012](012-daily-region-message.md) | Daily region message: yesterday's activity per region, for the WhatsApp group | In progress (live, v15) |
 | [014](014-quotes-from-the-diary.md) | Quotes from the diary: a salesman asks for a PDF quotation from a site card | Approved (on hold, owner 2026-12-04) |
 | [015](015-easier-diary.md) | An easier diary: fixes from the DSS test (resend, Back, opening, Met / No answer, history, repeat orders, scoreboard…) | In progress (built, not live) |
+| [016](016-design-md-look.md) | The DESIGN.md look: ink, one green accent, hairlines, small corners (look only) | Draft (built locally, awaiting owner) |

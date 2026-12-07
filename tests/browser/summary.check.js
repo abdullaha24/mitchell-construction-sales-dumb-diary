@@ -307,8 +307,8 @@ let browser;
     assert.equal(await lateRow.locator('td').first().textContent(), 'Late Plaza');
     assert.equal(await lateRow.locator('td.num').textContent(), '3 days late · no update for 10 days');
     assert.equal(await lateRow.locator('td.num').evaluate((c) => getComputedStyle(c).color), 'rgb(180, 35, 24)', 'the reason in red');
-    assert.equal(await lateRow.locator('td').first().evaluate((c) => getComputedStyle(c).color), 'rgb(0, 115, 142)',
-      'the name in Mitchell teal: it can be tapped (spec 011)');
+    assert.deepEqual(await lateRow.locator('td').first().evaluate((c) => [getComputedStyle(c).color, getComputedStyle(c).textDecorationLine]),
+      ['rgb(30, 33, 36)', 'underline'], 'the name in ink, underlined: it can be tapped (spec 011; spec 016\'s look)');
     assert.equal(await page.locator('#sumBody .sumt tr.late:not(.w) td').first().evaluate((c) => getComputedStyle(c).color),
       'rgb(180, 35, 24)', 'the NOW Late row: label and number red, as in the mockup');
     assert.ok(mine.text.includes('\n*Late & going cold*\n- Late Plaza · 3 days late · no update for 10 days'), 'and in the WhatsApp text');
@@ -332,7 +332,7 @@ let browser;
     // ---- Spec 011: the logo strip at 360 px scrolls away; the tabs and header stay as they were. ----
     const logo = await page.$eval('.logo img', (img) => ({ alt: img.alt, h: img.getBoundingClientRect().height, src: img.src.slice(0, 22),
       line: getComputedStyle(img.parentNode).borderBottom, text: img.parentNode.textContent }));
-    assert.deepEqual(logo, { alt: 'Mitchell Construction Chemicals', h: 30, src: 'data:image/png;base64,', line: '2px solid rgb(243, 144, 41)',
+    assert.deepEqual(logo, { alt: 'Mitchell Construction Chemicals', h: 30, src: 'data:image/png;base64,', line: '1px solid rgb(224, 224, 224)',
       text: 'Sales Diary' });
     assert.equal(await page.$eval('#sumWa', (a) => getComputedStyle(a).backgroundColor), 'rgb(31, 168, 85)', 'WhatsApp stays green');
     assert.deepEqual(await page.$$eval('#sumBody .tiles .tile', (ts) => [...new Set(ts.map((t) => Math.round(t.getBoundingClientRect().top)))].length), 2,
