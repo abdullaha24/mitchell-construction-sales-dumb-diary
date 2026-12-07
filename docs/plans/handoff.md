@@ -54,7 +54,10 @@ on 2026-11-05. `main` = GitHub = what is deployed.
    with his OK: salesman 100,300 (100,134 served), admin 117,800. `#sumView` turns off Chrome's
    scroll anchoring (the summary list kept its place after a save). The PDF guides still show the old
    look (rebuild only if he asks; `scripts/guide/shots.js` fails at the New Site area step since spec 015).
-   Left: the owner looks at it on his phone; then spec 016 Done.
+   Deployed 2026-12-07: pushed, pulled back (22 files match git), `update-deployment` @17. The live
+   address serves the new styles (checked with no link code: the restyled error page). The agent's
+   live browser check with the admin link was blocked by the session's permissions again.
+   Left: the owner opens his admin link and a salesman's page on his phone; then spec 016 Done.
 0000. **Spec 015 (Approved 2026-12-04): an easier diary**, from the DSS usability test (owner answers
    S15-1 … S15-21 in `open-questions.md`; ADRs 0014–0016 Accepted). **Built, reviewed and LIVE as version 16**
    (2026-12-04): one builder subagent, then two cold reviewers (server / pages) over

@@ -58,7 +58,8 @@ None. No server code, sheet or column changes.
 - [x] Every screen of the salesman and the admin restyled; words, buttons and order unchanged.
 - [x] `npm run check` (503) and `npm run check:browser` (14 checks) pass.
 - [x] Owner approves the screenshots (2026-12-07); pushed, `clasp push --force`, `update-deployment` @17.
-- [ ] Live check on the admin link; the owner sees it on his phone.
+- [x] Live: version 17 serves the new styles (checked without a link code); 22 files pulled back match git.
+- [ ] The owner sees it on his phone (the agent's admin-link browser check was blocked by session permissions).
 
 ## Out of scope
 New screens or features, a web font, the PDF guides (rebuild only if the owner asks).
