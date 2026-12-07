@@ -10,7 +10,7 @@ He logs visits, quotes, wins and losses in a couple of taps. Everything lands in
 and the owner gets his own screen: pipeline by salesman and region, who worked today, what's
 overdue or going cold, and why deals were lost.
 
-**Status:** phases 1–4b are live. Each salesman opens his private link, sees his own sites, adds a site (with its stage, quote or loss) and updates it in a few taps; saves feel instant. The owner manages links and checks setup from the sheet's Sales Diary menu. Next: phase 5, the focus tabs (Today's Chase, Hot Pipeline, All My Parties) and his monthly target.
+**Status:** live with all 7 salesmen since 2026-11-05 (deployment version 17, 2026-12-07). Current state and next steps: [docs/plans/handoff.md](docs/plans/handoff.md). The look follows [DESIGN.md](DESIGN.md).
 
 ## Read more
 

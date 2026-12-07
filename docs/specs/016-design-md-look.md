@@ -1,6 +1,6 @@
 # 016: The DESIGN.md look
 
-- **Status:** In progress (approved; live as version 17, 2026-12-07)
+- **Status:** In progress (live as version 17, 2026-12-07; only the owner's phone look left)
 - **Owner approval:** 2026-12-07, from the before / after screenshots ("push and put it live now")
 - **Related:** [`DESIGN.md`](../../DESIGN.md) (repo root); replaces spec 011 §A's colours (the logo stays)
 
