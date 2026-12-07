@@ -10,5 +10,5 @@ every page whatever the design reference says.
   screens, 48 colours, ~4 KB). Rebuild it from the original if the logo changes; keep it small (it is
   part of every page download).
 
-Colours taken from the logo (spec 011): teal `#00738e` (main colour of the app), orange `#f39029`
+Colours taken from the logo (spec 011): teal `#00738e` (the main colour until spec 016; now ink, see `DESIGN.md`), orange `#f39029`
 (the line under the logo strip), navy `#1f5ba8` and green `#1a9a48` (logo only).

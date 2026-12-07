@@ -33,11 +33,11 @@ Read before any product or UI work:
 
 ## Status
 
-**Live as deployment version 16** (2026-12-04): phases 0–7 (specs 001–008), summaries (009–010),
+**Live as deployment version 17** (2026-12-07): phases 0–7 (specs 001–008), summaries (009–010),
 spec 011 (Mitchell look, tappable summaries for the review meeting, Plan tab, new contact person),
 spec 012 (the Admin's daily region message for the WhatsApp groups) and spec 015 (an easier diary:
 saves resend by themselves, Back, last list on the phone, ✓ Met / No answer, history, repeat orders,
-his scoreboard).
+his scoreboard), and spec 016 (the `DESIGN.md` look, version 17, 2026-12-07).
 Launched to the 7 salesmen on 2026-11-05; bugs are fixed as they come in. Spec 014 (quotes from the
 diary, Approved 2026-11-16) is **on hold** (owner, 2026-12-04). Next: the live checks of spec 015 (Back in
 Google's frame, re-test as DSS, then DSS cleanup), the owner's checks (specs 009–012) and the speed
@@ -76,8 +76,8 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
   (`tests/speed.test.js`); replies carry only the changed card. `Activity` is never read whole
   (bottom-up blocks, `activitySince_`). Pages are served through `servedHtml_` (comments and
   indentation removed, no build step); the served salesman's page (`App.html` + `Rep.html`, his own
-  part the admin's page never gets) stays ≤ 100,000 bytes (spec 015, S15-17) and the admin's
-  (`App.html` + `Admin.html`) ≤ 116,600 (`tests/served.test.js`). Every link first gets a light
+  part the admin's page never gets) stays ≤ 100,300 bytes (spec 015, S15-17; spec 016) and the admin's
+  (`App.html` + `Admin.html`) ≤ 117,800 (`tests/served.test.js`). Every link first gets a light
   page with no data; the page asks for it (`repLoad` / `adminPageLoad`, ADR-0014).
 - Every row a save writes carries its `save_id`; a save found there is never run again (ADR-0014).
   Changes to the page's save queue get a case in `tests/interleave.test.js` and the seeded

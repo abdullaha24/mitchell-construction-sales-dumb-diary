@@ -1,7 +1,7 @@
 # 016: The DESIGN.md look
 
-- **Status:** Draft (built locally, shown to the owner as screenshots; not pushed, not live)
-- **Owner approval:** _pending_ (owner asked for it 2026-12-07: "a visual redesign based on the design.md")
+- **Status:** In progress (approved; live as version 17, 2026-12-07)
+- **Owner approval:** 2026-12-07, from the before / after screenshots ("push and put it live now")
 - **Related:** [`DESIGN.md`](../../DESIGN.md) (repo root); replaces spec 011 §A's colours (the logo stays)
 
 ## Why
@@ -57,7 +57,8 @@ None. No server code, sheet or column changes.
 ## Acceptance criteria
 - [x] Every screen of the salesman and the admin restyled; words, buttons and order unchanged.
 - [x] `npm run check` (503) and `npm run check:browser` (14 checks) pass.
-- [ ] Owner approves the screenshots; then push, `clasp push --force`, `update-deployment`, live check.
+- [x] Owner approves the screenshots (2026-12-07); pushed, `clasp push --force`, `update-deployment` @17.
+- [ ] Live check on the admin link; the owner sees it on his phone.
 
 ## Out of scope
 New screens or features, a web font, the PDF guides (rebuild only if the owner asks).

@@ -4,7 +4,7 @@
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
 ## Where we are
-**Live: deployment version 16** (2026-12-04, spec 015), same address since phase 1. Launched to the 7 salesmen
+**Live: deployment version 17** (2026-12-07, spec 016's look on spec 015), same address since phase 1. Launched to the 7 salesmen
 on 2026-11-05. `main` = GitHub = what is deployed.
 
 - **Salesman** (his private link): Today's Chase / Hot Pipeline / All My Parties (search, area
@@ -23,7 +23,7 @@ on 2026-11-05. `main` = GitHub = what is deployed.
   Never quote Rs., notes or contacts. Server: `adminPageDaily` (`src/daily.js`).
 - **Contacts** (spec 011): + New contact person in Update; old ones kept under Earlier contacts
   (`Sites.earlier_contacts`, ADR-0011); `Activity.action` `contact` is a save, never work.
-- **Look**: Mitchell logo strip, teal `#00738e` main colour (`docs/brand/`).
+- **Look** (spec 016, `DESIGN.md`): Mitchell logo strip, ink `#1e2124` main colour, one green accent `#2b5945`, hairlines, small corners.
 - Specs 001–008 Done; 009, 010, 011, 012 In progress (only the owner's own checks left). ADRs
   0001–0012 Accepted. Tests: 454 unit + 11 browser checks (`daily-random.check.js`: 300 seeded
   random sequences on the Daily screen; the full browser run takes ~4 min). Served pages: salesman
@@ -47,9 +47,14 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 - Speed (agent, Chromium, warm, v14): admin's page opens in ~4.7 s; a summary in 2–3.5 s.
 
 ## Next
-00000. **Visual redesign to `DESIGN.md`** (owner, 2026-12-07): `DESIGN.md` added at the repo root as the
-   design reference. A restyle of the pages to it is being built and shown to the owner as screenshots;
-   **nothing of it is pushed or live until he approves** (see spec 016 once written).
+00000. **Spec 016, the `DESIGN.md` look: LIVE as version 17** (2026-12-07). `DESIGN.md` (repo root) is the
+   design reference. Look only (styles; no script or server change): ink main colour, one green
+   accent, hairlines, small corners, small-capital tags with a dot, numbered form fields; status
+   colours and WhatsApp green kept. Owner approved it from before / after screenshots. Size pins raised
+   with his OK: salesman 100,300 (100,134 served), admin 117,800. `#sumView` turns off Chrome's
+   scroll anchoring (the summary list kept its place after a save). The PDF guides still show the old
+   look (rebuild only if he asks; `scripts/guide/shots.js` fails at the New Site area step since spec 015).
+   Left: the owner looks at it on his phone; then spec 016 Done.
 0000. **Spec 015 (Approved 2026-12-04): an easier diary**, from the DSS usability test (owner answers
    S15-1 … S15-21 in `open-questions.md`; ADRs 0014–0016 Accepted). **Built, reviewed and LIVE as version 16**
    (2026-12-04): one builder subagent, then two cold reviewers (server / pages) over
