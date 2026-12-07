@@ -27,6 +27,9 @@ Read before any product or UI work:
 - `docs/product/vision.md`: what we're building and why
 - `docs/product/glossary.md`: domain words (thekedar, ugrahi, the sales stages, buyer types)
 - `docs/product/open-questions.md`: owner decisions (Answered) and what's still open
+- `DESIGN.md` (repo root): the visual design reference (colours, type, spacing, components) for
+  any look-and-feel work. A third-party analysis: keep its `analyzedBy` and `license` lines. The
+  Mitchell logo stays; plain words, phone-first and the size caps below still win over it.
 
 ## Status
 
@@ -100,6 +103,7 @@ and anything that touches Meta-Data still need his OK.
 
 | Path | What goes there |
 | --- | --- |
+| `DESIGN.md` | The visual design reference (tokens + components) the pages' look follows. |
 | `docs/product/` | Vision, glossary, open questions. The owner's intent. |
 | `docs/specs/` | One spec per feature, written **before** the code. Copy `_template.md`. |
 | `docs/architecture/` | How the system fits together, and the Google Sheet data model. |

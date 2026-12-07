@@ -47,6 +47,9 @@ on 2026-11-05. `main` = GitHub = what is deployed.
 - Speed (agent, Chromium, warm, v14): admin's page opens in ~4.7 s; a summary in 2–3.5 s.
 
 ## Next
+00000. **Visual redesign to `DESIGN.md`** (owner, 2026-12-07): `DESIGN.md` added at the repo root as the
+   design reference. A restyle of the pages to it is being built and shown to the owner as screenshots;
+   **nothing of it is pushed or live until he approves** (see spec 016 once written).
 0000. **Spec 015 (Approved 2026-12-04): an easier diary**, from the DSS usability test (owner answers
    S15-1 … S15-21 in `open-questions.md`; ADRs 0014–0016 Accepted). **Built, reviewed and LIVE as version 16**
    (2026-12-04): one builder subagent, then two cold reviewers (server / pages) over

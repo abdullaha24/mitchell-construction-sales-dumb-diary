@@ -14,6 +14,7 @@ relevant to your task.
 | Understand how the system fits together | [architecture/overview.md](architecture/overview.md) |
 | Know the Sheet tabs and columns | [architecture/data-model.md](architecture/data-model.md) |
 | Know why something was decided | [decisions/](decisions/README.md) |
+| Change how a page looks (colours, type, spacing, components) | [../DESIGN.md](../DESIGN.md), then [brand/](brand/README.md) |
 
 ## Source of truth
 - **Owner's intent:** `product/`. If code and vision disagree, ask; don't guess.
