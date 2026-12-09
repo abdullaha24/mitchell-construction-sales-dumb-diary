@@ -307,12 +307,15 @@ function drawHist() {
 // The temporary customer ("p-<save id>") an entry's card or input still points to, or '' (an Edit customer keeps its ID in `siteId`)
 function tempPartyOf(q) {
   var c = q.card || {}, id = c.x ? (c.party || {}).id : c.party;
-  return /^p-/.test(id || '') ? id : /^p-/.test((q.input || {}).partyId || '') ? q.input.partyId : /^p-/.test(q.siteId || '') ? q.siteId : '';
+  id = /^p-/.test(id || '') ? id : /^p-/.test((q.input || {}).partyId || '') ? q.input.partyId : /^p-/.test(q.siteId || '') ? q.siteId : '';
+  // (the save that makes the customer does not wait for itself)
+  return id === 'p-' + originOf(q) ? '' : id;
 }
-// The temporary site ("new-<save id>") a save names (an order on a site just added), or ''; a new site's own save names itself, not this
+// The temporary site ("new-<origin>") a save names (an order on a site just added), or ''; a new site's own save names itself, not this
 function tempSiteOf(q) {
   var id = (q.input || {}).siteId || '';
-  return /^new-/.test(id) && id !== 'new-' + q.id ? id : /^new-/.test(q.siteId || '') && q.siteId !== 'new-' + q.id ? q.siteId : '';
+  id = /^new-/.test(id) ? id : /^new-/.test(q.siteId || '') ? q.siteId : '';
+  return id === 'new-' + originOf(q) ? '' : id;
 }
 // ---- A saved item that was tapped in the red banner (queue.js `retry`) ----
 function retryEntry(entry, wasDead) {
@@ -340,10 +343,12 @@ function retryEntry(entry, wasDead) {
     if (fn === 'repAddSite') {
       data.sites = data.sites.filter((x) => x.id !== entry.card.id);
       repKeep();
-      // he saves it again under a NEW save ID: what waits for its customer / site now waits for the new save (and is renamed again to the real one)
-      var oldTemp = 'p-' + entry.id, newId = newSaveId();
-      queue.forEach((q) => { retargetParty(q, oldTemp, 'p-' + newId); retargetSite(q, 'new-' + entry.id, 'new-' + newId); });
-      awaiting[newId] = Date.now();
+      // he saves it again under a NEW save ID: what waits for its customer / site keeps the same temporary names (the origin) and waits
+      // for that save (`waitFor`, kept in the queue), it is renamed only when he picks an existing customer instead (retargetLineage)
+      var origin = originOf(entry), newId = newSaveId();
+      entry.state.origin = origin;
+      queue.forEach((q) => { if (tempPartyOf(q) === 'p-' + origin || tempSiteOf(q) === 'new-' + origin) q.waitFor = { id: origin, at: Date.now() }; });
+      saveQueue();
       entry.state.saveId = newId;
       openSiteForm(0, null, entry.state);
       return fProblem('Not sure it was saved. Check your list, then save again if needed.');

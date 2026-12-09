@@ -124,7 +124,7 @@ function xDone(entry, r) {
 }
 // A save that made (or found) a customer: the real one takes the place of the one he saw ("p-<save id>").
 function realParty(entry, p) {
-  var from = entry.card.x ? (entry.card.party || {}).id : 'p-' + entry.id;
+  var from = entry.card.x ? (entry.card.party || {}).id : entry.card.party;
   if (from && from !== p.id && byId(data.parties, from)) moveParty(from, p.id);
   // saves waiting for this customer (an order, another site, an edit made while it was on its way) now name the real one
   if (from && from !== p.id) {
@@ -146,17 +146,24 @@ function retargetParty(q, from, to) {
   if (c.site && c.site.party === from) c.site.party = to;
   if (c.pedit && c.pedit.id === from) c.pedit.id = to;
 }
-// A save that names a customer ("p-<save id>") or a site ("new-<save id>") still being saved waits for the save that makes it
-// (hooks.wait, sendNext). Its creator may be one he must save again after "Not sure" (`awaiting`, 10 minutes at most).
-var awaiting = {};
+// A save that names a customer ("p-<origin>") or a site ("new-<origin>") still being saved waits for the save that makes it
+// (hooks.wait, sendNext). <origin> is the first save ID of the form that makes it, so the names survive a re-save. If its save is
+// gone ("Not sure", dropped) and he has not saved it again yet, what waited carries `waitFor` (kept in the queue, so a reload and
+// the other tabs see it): it waits 10 minutes at most, then goes on and is refused if nothing was made.
+function originOf(q) { return (q.state && q.state.origin) || q.id; }
 function waitsFor(e, tp, from) {
   var id = tp.slice(from);
-  if (queue.some((q) => q !== e && q.id === id)) { delete awaiting[id]; return true; }
-  return Date.now() - (awaiting[id] || 0) < 6e5;
+  if (queue.some((q) => q !== e && originOf(q) === id)) { delete e.waitFor; return true; }
+  return !!e.waitFor && e.waitFor.id === id && Date.now() - e.waitFor.at < 6e5;
 }
 function waitsForParty(e) {
   var tp = tempPartyOf(e), ts = tempSiteOf(e);
   return (!!tp && waitsFor(e, tp, 2)) || (!!ts && waitsFor(e, ts, 4));
+}
+// He saved the form again with an EXISTING customer chosen instead of the new one: what waited for the temporary one names it
+function retargetLineage(origin, p) {
+  queue.forEach((q) => { retargetParty(q, 'p-' + origin, p.id); if (q.waitFor && q.waitFor.id === origin && !tempSiteOf(q)) delete q.waitFor; });
+  data.parties = data.parties.filter((x) => x.id !== 'p-' + origin);
 }
 // His site added offline got its real ID: the saves waiting for it (an order on it) and what he sees name the real one
 function retargetSite(q, from, to) {

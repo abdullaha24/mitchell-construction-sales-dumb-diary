@@ -361,9 +361,11 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     const temp = await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).map((p) => p.id)[0]);
     await page.evaluate((p) => { openOrder(p); F.st.siteId = 'direct'; F.st.value = '12000'; F.st.terms = 'Cash'; saveOrderForm(); }, temp);
     await page.waitForFunction(() => queue[0].status === 'failed');
+    const first = await page.evaluate(() => queue[0].id);
     await page.evaluate(() => { const e = queue[0]; e.dead = 1; e.refused = 1; e.message = 'Not sure it was saved. Open it to check.'; retry(e); });
     const now = await page.evaluate(() => ({ id: F.st.saveId, dep: queue.map((q) => [q.fn, q.input.partyId || '']).filter((x) => x[0] === 'repAddOrder')[0][1] }));
-    assert.equal(now.dep, `p-${now.id}`, 'the order waits for the NEW save of the customer');
+    assert.equal(now.dep, `p-${first}`, 'the order keeps the customer\'s temporary name (the first save ID) and waits for its next save');
+    assert.notEqual(now.id, first, 'the form has a new save ID');
     await page.evaluate(() => { window.__offline = false; });
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => queue.filter((q) => q.status === 'saving').length), 1, 'it waits while he has not saved again');
@@ -443,6 +445,40 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     assert.deepEqual(await page.evaluate(() => queue[0].input.touched), ['area']);
     await page.waitForFunction(() => queue.length === 0 || queue[0].status === 'failed', null, { timeout: 10000 });
     assert.equal(world.rows('Sites').find((s) => s.site_id === sid).site_name, 'Renamed By Admin', 'a name he never touched is not written over');
+    await context.close();
+  }
+
+  // ---- 18. A new site re-saved after "Not sure" or a refusal, edited first (a new save ID): what waits for it follows it; it never waits for itself ----
+  for (const how of ['not sure', 'refused']) {
+    const { world, page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Resave Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654388' };
+      F.st.name = 'Resave Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm();
+      if (F && F.noNum) saveSiteForm();
+    });
+    const temp = await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).map((p) => p.id)[0]);
+    await page.evaluate((p) => { openOrder(p); F.st.siteId = 'direct'; F.st.value = '12000'; F.st.terms = 'Cash'; saveOrderForm(); }, temp);
+    await page.waitForFunction(() => queue[0].status === 'failed');
+    await page.evaluate((how) => {
+      const e = queue[0];
+      Object.assign(e, how === 'refused' ? { refused: 1, message: 'Check the number.' } : { dead: 1, refused: 1, message: 'Not sure it was saved. Open it to check.' });
+      retry(e);
+    }, how);
+    if (how === 'not sure') {
+      const kept = await page.evaluate(() => JSON.parse(localStorage.getItem(QUEUE_KEY)).filter((q) => q.fn === 'repAddOrder').map((q) => q.waitFor && q.waitFor.id));
+      assert.equal(kept.length, 1);
+      assert.ok(kept[0], 'what waits is marked in the stored queue: a reload and the other tabs see it');
+    }
+    // he corrects the site name (any keystroke makes a new save ID, as fTouched does) and saves again
+    await page.evaluate(() => { F.st.name = 'Resave Tower 2'; F.st.saveId = 'touched' + Date.now(); window.__offline = false; saveSiteForm(); if (F && F.noNum) saveSiteForm(); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 15000 });
+    const party = world.rows('Parties').find((p) => p.party_name === 'Resave Co');
+    assert.ok(party, `${how}: the customer was made`);
+    assert.equal(world.rows('Orders').filter((o) => o.party_id === party.party_id && o.value_rs === 12000).length, 1, `${how}: the order went to it`);
+    assert.equal(world.rows('Sites').filter((s) => s.party_id === party.party_id).length, 1, `${how}: one site`);
     await context.close();
   }
 

@@ -301,7 +301,11 @@ function saveOrderForm() {
   var input = { value: st.value, terms: st.terms, products: st.products, note: st.note, orderDay: day, saveId: st.saveId };
   if (p) input.partyId = p.id; else input.party = { name: st.np.name, buyerType: st.np.buyerType, contactName: st.np.contactName, phone: st.np.phone, area: '' };
   if (site) input.siteId = site.id;
-  var pid = p ? p.id : 'p-' + st.saveId;
+  // A new customer is named "p-<origin>" where origin is the FIRST save ID of this form: a re-save under a new save ID (an edit after a
+  // refusal or "Not sure") keeps the same temporary customer, so what waits for it never loses it
+  if (!p && !st.origin) st.origin = st.saveId;
+  var pid = p ? p.id : 'p-' + st.origin;
+  if (p && st.origin) retargetLineage(st.origin, p);
   var xc = { id: 'x-' + st.saveId, x: 1, order: { id: 'new-' + st.saveId, party: pid, site: site ? site.id : '', day: day, value: Number(digitsOf(st.value)),
     terms: st.terms, products: st.products.join(' | '), note: st.note.trim(), source: site ? 'pipeline' : ordersOfParty(pid).length ? 'repeat' : 'direct', status: 'ok', mine: 1 } };
   if (!p) xc.party = { id: pid, name: st.np.name.trim(), buyerType: st.np.buyerType, contactName: st.np.contactName.trim(), phone: tidyPhone(st.np.phone), area: '', earlier: [] };
@@ -389,8 +393,11 @@ function saveSiteForm() {
   var input = { name: st.name, buyerType: who.buyerType, contactName: who.contactName, phone: who.phone, products: st.products, area: area, followUp: followUp,
     stage: st.stage, value: st.value, terms: st.terms, lostReason: st.lostReason, note: st.note, saveId: st.saveId };
   if (p) input.partyId = p.id; else input.partyName = st.np.name;
-  var pid = p ? p.id : 'p-' + st.saveId, money = has(r.valueStages, st.stage);
-  var card = { id: 'new-' + st.saveId, name: st.name.trim(), party: pid, area: area, buyerType: who.buyerType, stage: st.stage,
+  // (temporary customer and site are named by the form's FIRST save ID, so a re-save keeps them: see saveOrderForm)
+  if (!st.origin) st.origin = st.saveId;
+  var pid = p ? p.id : 'p-' + st.origin, money = has(r.valueStages, st.stage);
+  if (p) retargetLineage(st.origin, p);
+  var card = { id: 'new-' + st.origin, name: st.name.trim(), party: pid, area: area, buyerType: who.buyerType, stage: st.stage,
     value: money ? Number(digitsOf(st.value)) : null, terms: money ? st.terms : '', lostReason: st.stage === r.lostStage ? st.lostReason : '', followUp: followUp,
     phone: phone, contactName: (who.contactName || '').trim(), products: st.products.slice(), note: st.note.trim(), created: today, worked: today, noteDay: st.note.trim() ? today : '' };
   if (!p && !byId(data.parties, pid)) data.parties.push({ id: pid, name: st.np.name.trim(), buyerType: st.np.buyerType, contactName: st.np.contactName.trim(), phone: tidyPhone(st.np.phone),
