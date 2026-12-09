@@ -52,14 +52,15 @@ Node 22 or newer. All checks run locally with no Google account.
 
 | Command | Does |
 | --- | --- |
-| `npm install` | Installs the pinned tools (clasp, TypeScript, Apps Script types). `npm ci` on a clean clone. |
-| `npm test` | All tests: `node --test "tests/**/*.test.js"`. |
+| `npm install` | Installs the pinned tools (clasp, esbuild, TypeScript, Apps Script types). `npm ci` on a clean clone. |
+| `npm run build` | `scripts/build.js` (ADR-0017): `client/` (readable page sources) + `src/` (server code) → `dist/`, the folder clasp pushes: the server `.js` copied as it is, the pages built whole and minified (`RepPage.html`, `AdminPage.html`, `Page.html`, `Links.html`). No Google account. |
+| `npm test` | Build, then all tests: `node --test "tests/**/*.test.js"`. |
 | `npm run typecheck` | `tsc -p .`: type-checks `src/` (plain JS with JSDoc). |
-| `npm run check` | Type check, then tests. **Must pass before every commit.** |
-| `npm run check:browser` | Drives the owner's Links window, the salesman's page, the admin's screen, both summary screens, the Daily message (also in 300 seeded random sequences) and spec 015's screens, with saves going again by themselves and the list kept on the phone in 120 seeded random sequences, in Chromium (the pages run against the real server code and fake sheets). Needs Playwright; skips if it isn't installed. Run it when any `.html` changes. |
+| `npm run check` | Type check, then build and tests. **Must pass before every commit.** |
+| `npm run check:browser` | Builds, then drives the owner's Links window, the salesman's page, the admin's screen, both summary screens, the Daily message (also in 300 seeded random sequences) and spec 015's screens, with saves going again by themselves and the list kept on the phone in 120 seeded random sequences, in Chromium (the pages run against the real server code and fake sheets). Needs Playwright; skips if it isn't installed. Run it when anything in `client/` changes. |
 | `npm run guide` | Rebuilds the PDF user guides (`docs/guide/`: salesmen's and Admin's) from fresh screenshots on fake data. Needs Playwright. **Only when the owner asks** (2026-11-11: not wanted for now). |
-| `npx clasp push --force` | Sends `src/` to Apps Script. Always `--force`: without it, in a non-interactive shell clasp **silently skips** the push. Git is the source of truth. |
-| `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the `.js` files and the `.html` files in `src/`). |
+| `npm run push` | `npm run build`, then `clasp push --force`: sends **`dist/`** to Apps Script. Always use it (never a bare `clasp push`, which would send a stale `dist/`) and always `--force`: without it, in a non-interactive shell clasp **silently skips** the push. Git is the source of truth. |
+| `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the server `.js` files and the four built `.html` pages, all in `dist/`). Build first. |
 | `npx clasp create-deployment -d "<note>"` | Creates the web app. **Once only**: each run makes a new address. |
 | `npx clasp update-deployment <deploymentId> -d "<note>"` | Puts the latest pushed code live **at the same address**. Use this for every update after the first. The deployment ID is in `docs/plans/handoff.md`. |
 
@@ -71,18 +72,26 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
   ADR-0015); every `adminPage…` function
   (the owner's screen, opened by link) with `requireAdminLink_(k)` inside `forAdminPage_`
   (ADR-0010). A test checks each kind. Adding one: update the allow-list and the spec.
-- **No function name in two `src/` files** (tsc doesn't catch it for JS).
+- **No function name in two `src/` files** (tsc doesn't catch it for JS), **nor in two modules of one page's script** (`client/`; `tests/served.test.js`).
 - Only `src/metadata.js` opens Meta-Data (read-only); only `src/diary.js` opens Sales Diary by ID.
 - **Every typed or picked text written to a sheet goes through `asText_` / `textify_`** (no
-  formulas); an existing row gets only its changed cells written.
+  formulas); an existing row gets only its changed cells written (`writeRowPatch_`: one write per row;
+  a formula or an unknown text between two changed cells is never written over).
 - A salesman call opens Sales Diary once and a save reads each tab once, inside the lock
-  (`tests/speed.test.js`); replies carry only the changed card. `Activity` is never read whole
-  (bottom-up blocks, `activitySince_`). Pages are served through `servedHtml_` (comments and
-  indentation removed, no build step); the served salesman's page (`App.html` + `Rep.html`, his own
-  part the admin's page never gets) stays ≤ 100,300 bytes (spec 015, S15-17; spec 016) and the admin's
-  (`App.html` + `Admin.html`) ≤ 117,800 (`tests/served.test.js`). Every link first gets a light
-  page with no data; the page asks for it (`repLoad` / `adminPageLoad`, ADR-0014).
-- Every row a save writes carries its `save_id`; a save found there is never run again (ADR-0014).
+  (`tests/speed.test.js`; `Sites` whole, `Activity` only its bottom rows); replies carry only the
+  changed card; a save makes at most one write to its site row and one append. `Activity` is never
+  read whole (bottom-up blocks: `activitySince_`, `readActivityTail_`). New IDs come from
+  `id_counters` in Script Properties (`allocateIds_`, `src/ids.js`). `repLoad` carries his scoreboard.
+  **Pages are built, not stripped at request time** (ADR-0017): `npm run build` turns `client/` into
+  `dist/RepPage.html` and `dist/AdminPage.html` (one minified page each), and `doGet` only fills in the
+  data; the built salesman's page stays ≤ 78,000 bytes and the admin's ≤ 90,000 (`tests/served.test.js`;
+  spec 017's aim was 65,000 / 85,000). Every link first gets a light page with no data; the page asks
+  for it (`repLoad` / `adminPageLoad`, ADR-0014).
+- **A page's names are shortened by the build.** A browser check that needs a page variable or function
+  from outside lists its name in `client/globals.txt` (or the variant's own `globals.txt`).
+- Every row a save writes carries its `save_id`; a save found there is never run again (ADR-0014):
+  the 6-hour cache first, then the last 6 hours of `Activity` (a save the page kept more than 5 hours
+  marks itself `lateRetry`: then the last 14 days).
   Changes to the page's save queue get a case in `tests/interleave.test.js` and the seeded
   `tests/browser/resend-random.check.js`.
 - Link codes never go into git, logs or errors, and onto no page except the owner's Links
@@ -114,9 +123,11 @@ and anything that touches Meta-Data still need his OK.
 | `docs/guide/` | The PDF user guides, salesmen's and Admin's (built by `npm run guide`; don't edit by hand). |
 | `docs/plans/` | `handoff.md` (start here), roadmap, step-by-step build plans. |
 | `docs/reports/` | Usage analyses of the live data for the owner. **The repo is public:** no customer names, phone numbers or Rs. amounts (use `site_id`s and counts). |
-| `src/` | Apps Script source (server code + HTML); clasp's `rootDir`. What each file holds: `src/README.md`. |
+| `src/` | Apps Script server code (plain JavaScript) and `appsscript.json`. Copied as it is into `dist/`. What each file holds: `src/README.md`. |
+| `client/` | The pages' readable sources (ADR-0017): `page.html` (the skeleton), `rep/` and `admin/` (each page's own markup, styles, script modules), `shared/` (script modules both pages share), `styles.css`, `links/` (the Links window), `error/` (the "doesn't work" page), `globals.txt`. Edit pages here, never in `dist/`. |
+| `dist/` | **Built, not in git** (`npm run build`): what clasp pushes (`.clasp.json` `rootDir`). The server `.js` as it is, and the four built pages. |
 | `tests/` | Automated tests (no Google account needed) and browser checks; see `tests/README.md`. |
-| `scripts/` | Helper scripts; `scripts/README.md` lists them (e.g. the user guide builder). |
+| `scripts/` | `build.js` (the build) and helper scripts; `scripts/README.md` lists them (e.g. the user guide builder). |
 
 ## How to work
 

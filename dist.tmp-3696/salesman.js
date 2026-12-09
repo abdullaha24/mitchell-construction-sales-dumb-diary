@@ -1,0 +1,236 @@
+// @ts-check
+// The functions a salesman's page calls (spec 003). Public, so ANYONE can call them with any
+// arguments: each one first checks the link code and accepts only a working salesman link.
+// Who he is (code, region) always comes from the server, never from the page. Replies hold
+// only his own sites; about other salesmen, only yes/no (ADR-0004). No Dates in replies.
+
+const NO_LINK_MESSAGE = "This link doesn't work. Ask the admin for a new one.";
+const TRY_AGAIN_MESSAGE = 'Something went wrong. Try again in a minute.';
+
+/**
+ * Runs a salesman function so that only our own plain messages reach his page; Google's own
+ * error text (which can name sheets or IDs) becomes "Something went wrong".
+ * @template T
+ * @param {() => T} work
+ * @returns {T}
+ */
+function forSalesman_(work) {
+  try {
+    return work();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    throw new Error([NO_LINK_MESSAGE, BUSY_MESSAGE, NOT_YOURS_MESSAGE].includes(message) ? message : TRY_AGAIN_MESSAGE);
+  }
+}
+
+/**
+ * The salesman behind a link code (with his own target this month, spec 006), and the Sales
+ * Diary opened once for the whole call (spec 005), or an error with the "doesn't work" message.
+ * @param {any} k
+ * @returns {{ salesman: HisSelf, diary: GoogleAppsScript.Spreadsheet.Spreadsheet, same: string[] }} `same`: the
+ *   scrambles of his working links (spec 015 fix round 3)
+ */
+function requireRep_(k) {
+  if (!isWellFormedCode_(k)) throw new Error(NO_LINK_MESSAGE); // no sheet opened for junk
+  const diary = openSalesDiary_();
+  const visitor = whoIsVisiting_(k, diary);
+  if (visitor.kind !== 'rep') throw new Error(NO_LINK_MESSAGE);
+  return { salesman: { rep: visitor.rep, region: visitor.region, target: visitor.target }, diary, same: visitor.same };
+}
+
+/** @typedef {{ rep: string, region: string, target: MonthTarget | null }} HisSelf */
+
+/**
+ * Everything his page needs: his sites, the pick-lists, his own target this month (spec 006)
+ * and Google's clock, so his page knows "today" even if the phone's clock is wrong.
+ * @param {HisSelf} salesman
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ */
+function loadFor_(salesman, diary) {
+  const lists = readTab_(diary, DIARY_TABS.lists);
+  const now = new Date();
+  return {
+    ok: true,
+    rep: salesman.rep,
+    region: salesman.region,
+    today: dayKey_(now),
+    now: now.getTime(),
+    target: salesman.target,
+    sites: sitesOf_(readTab_(diary, DIARY_TABS.sites), salesman.rep),
+    ...choicesFor_(lists, salesman.region),
+    rules: pageRules_(),
+  };
+}
+
+/**
+ * The stage rules, so a page asks for the same things the server checks (spec 004). The same for
+ * the salesman's page and the admin's (spec 008).
+ */
+function pageRules_() {
+  return {
+    stages: STAGES, valueStages: VALUE_STAGES, numberStages: NUMBER_STAGES,
+    closedStages: CLOSED_STAGES, lostStage: LOST_STAGE, paymentTerms: PAYMENT_TERMS, hotStages: HOT_STAGES,
+    coldDays: COLD_DAYS,
+  };
+}
+
+/**
+ * His page's data.
+ * @param {any} k his link code
+ */
+function repLoad(k) {
+  return forSalesman_(() => {
+    const { salesman, diary, same } = requireRep_(k);
+    // Spec 015 fix round 3: the scrambles of his working links, so his page takes over (and stops)
+    // only a link of his that no longer works, never another working one.
+    return { ...loadFor_(salesman, diary), links: same };
+  });
+}
+
+/**
+ * Checks a number as he types it: is it a real number, does someone else in the team have it
+ * (yes/no only), and which of his own sites have it, as a main or an earlier contact (spec 011).
+ * The site he is changing (`siteId`, one of his own) is never matched.
+ * @param {any} k his link code
+ * @param {any} phone
+ * @param {any} [siteId]
+ */
+function repCheckPhone(k, phone, siteId) {
+  return forSalesman_(() => {
+    const tidy = tidyPhone_(phone);
+    const { salesman, diary } = requireRep_(k);
+    if (!tidy.ok) return { ok: true, valid: false, team: false, mine: [] };
+    if (!tidy.phone) return { ok: true, valid: true, team: false, mine: [] };
+    const sites = readTab_(diary, DIARY_TABS.sites);
+    // Only one of his own sites can be skipped: skipping another salesman's would tell him its number.
+    const skip = findHisRow_(sites, siteId, salesman.rep) ? String(siteId) : '';
+    const owners = phoneOwners_(sites, tidy.phone, salesman.rep, skip);
+    return { ok: true, valid: true, team: owners.team, mine: owners.mine };
+  });
+}
+
+/**
+ * Saves a new site for him. The reply carries only the new site's card (and his areas if one was
+ * added), or { ok: false, message } if something he typed needs fixing. `warning` repeats the
+ * duplicate check, in case he tapped Save before the check while typing came back.
+ * @param {any} k his link code
+ * @param {any} input { name, buyerType, contactName, phone, products, area, followUp, saveId }
+ */
+function repAddSite(k, input) {
+  return forSalesman_(() => {
+    const { salesman, diary } = requireRep_(k);
+    const outcome = saveNewSite_(diary, salesman, input, new Date(), saveIdOf_(input));
+    if (!outcome.result || !outcome.result.ok) return outcome.result;
+    // The same form sent again with changes after its first save landed: never make the site
+    // twice; tell him it's already saved.
+    const notice = outcome.repeat && outcome.changed
+      ? 'This site was already saved. Open it from your list to change anything.' : '';
+    return { ...outcome.result, notice };
+  });
+}
+
+/**
+ * A one-time save ID from the page, or '' if it isn't one.
+ * @param {any} input
+ */
+function saveIdOf_(input) {
+  return input && typeof input.saveId === 'string' && /^[A-Za-z0-9]{8,40}$/.test(input.saveId) ? input.saveId : '';
+}
+
+
+/**
+ * Saves an Update to one of his sites (spec 004). The reply carries only that site's card, or
+ * { ok: false, message }. Checks run inside the lock (saveUpdate_). Spec 015: ✓ Met is an Update
+ * with the note "Met"; No answer one with `noAnswer: true` (the card keeps its last note); both
+ * send the exact follow-up date. + New order (`order: { value, terms }`) goes here too (saveOrder_).
+ * @param {any} k his link code
+ * @param {any} siteId
+ * @param {any} input { stage, value, terms, lostReason, followUp, note, phone, saveId, noAnswer } or
+ *   { order: { value, terms }, note, saveId }
+ */
+function repUpdateSite(k, siteId, input) {
+  return forSalesman_(() => {
+    const { salesman, diary } = requireRep_(k);
+    const order = input && typeof input === 'object' && input.order;
+    const outcome = (order ? saveOrder_ : saveUpdate_)(diary, salesman, siteId, input, new Date(), saveIdOf_(input));
+    // + New order sent again changed: never run again (report), and he is told (spec 015).
+    return order && outcome.repeat && outcome.changed && outcome.result && outcome.result.ok
+      ? { ...outcome.result, notice: ALREADY_SAVED_MESSAGE } : outcome.result;
+  });
+}
+
+/**
+ * Saves Edit details for one of his sites (spec 004). The reply carries only that site's card
+ * (and his areas if one was added), or { ok: false, message }. Checks run inside the lock.
+ * @param {any} k his link code
+ * @param {any} siteId
+ * @param {any} input { name, buyerType, contactName, phone, products, area, saveId }
+ */
+function repEditSite(k, siteId, input) {
+  return forSalesman_(() => {
+    const { salesman, diary } = requireRep_(k);
+    return saveDetails_(diary, salesman, siteId, input, new Date(), saveIdOf_(input)).result;
+  });
+}
+
+/**
+ * Saves a Snooze for one of his sites (spec 007): its follow-up moves to Tomorrow, 3 days or
+ * 1 week from today, without the Update screen. The reply carries only that site's card, or
+ * { ok: false, message }. Checks run inside the lock (saveSnooze_).
+ * @param {any} k his link code
+ * @param {any} siteId
+ * @param {any} input { followUp: 'tomorrow' | '3days' | '1week', saveId }
+ */
+function repSnoozeSite(k, siteId, input) {
+  return forSalesman_(() => {
+    const { salesman, diary } = requireRep_(k);
+    return saveSnooze_(diary, salesman, siteId, input, new Date(), saveIdOf_(input)).result;
+  });
+}
+
+/**
+ * Which of his recent saves already reached the sheet (spec 005): asked when his page reopens with
+ * saves it never heard back about, and before each save is sent again by itself (spec 015), so
+ * none is shown as unsaved or run twice. Only his own save IDs can match (keyed by his code).
+ * Sends nothing new. `since` (spec 015, ADR-0014): when a save waited longer than the 6-hour
+ * memory may keep it, the time (ms, Google's clock) from which `Activity` is also searched for its
+ * `save_id`; `from` in the reply says from when it was searched.
+ * @param {any} k his link code
+ * @param {any} saveIds up to 50 one-time save IDs
+ * @param {any} [since]
+ * @returns {{ ok: true, landed: string[], from?: number }}
+ */
+function repSaveStatus(k, saveIds, since) {
+  return forSalesman_(() => {
+    const { salesman, diary } = requireRep_(k);
+    return { ok: true, ...landedSaves_(salesman.rep, saveIds, diary, since, new Date()) };
+  });
+}
+
+/** How far back `Activity` is searched for a save's ID (spec 015): saves older than this are "not sure". */
+const SAVE_LOOKBACK_DAYS = 14;
+
+/**
+ * Which of up to 50 one-time save IDs were saved under `who` (a salesman's code, or the admin's
+ * key): nobody can learn about anyone else's saves. The 6-hour memory first; then, only if `since`
+ * is a time in the last SAVE_LOOKBACK_DAYS (or earlier: searched from that limit) and some ID is
+ * not found, the `save_id` of `Activity` rows from then on, read from the bottom (never whole).
+ * @param {string} who
+ * @param {any} saveIds
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {any} since
+ * @param {Date} now
+ * @returns {{ landed: string[], from?: number }}
+ */
+function landedSaves_(who, saveIds, diary, since, now) {
+  const ids = (Array.isArray(saveIds) ? saveIds.slice(0, 50) : [])
+    .filter((id) => typeof id === 'string' && /^[A-Za-z0-9]{8,40}$/.test(id));
+  const cache = CacheService.getScriptCache();
+  const inCache = new Set(ids.filter((id) => cache.get(`save:${who}:${id}`) !== null));
+  if (inCache.size === ids.length || typeof since !== 'number' || !isFinite(since) || since > now.getTime()) {
+    return { landed: ids.filter((id) => inCache.has(id)) };
+  }
+  const from = Math.max(since, now.getTime() - SAVE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+  const found = new Set(activitySince_(diary, from).filter((m) => m.by === who).map((m) => m.saveId));
+  return { landed: ids.filter((id) => inCache.has(id) || found.has(id)), from };
+}

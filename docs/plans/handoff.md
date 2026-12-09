@@ -24,8 +24,9 @@ on 2026-11-05. `main` = GitHub = what is deployed (plus session 12's audit & app
   rows 3–10 salesmen (row 3 RIA cancelled, row 10 AR), row 11 test salesman `DSS`.
 - Specs 001–008 Done; 009–012, 015, 016 In progress (live, owner checks pending); 014 Approved (on hold);
   **017 Approved (ready to build — supersedes reserved spec 013)**. ADRs 0001–0016 Accepted.
-  Tests: 503 unit + 14 browser checks (full browser run ~5 min). Served pages in v17: salesman ~100,100 B
-  (pin 100,300), admin ~117,600 B (pin 117,800) — **Milestone 1 of spec 017 reclaims 40–50+ KB via `esbuild`**.
+  Tests: 510 unit + 14 browser checks (full browser run ~5 min). Served pages in v17: salesman ~100,100 B,
+  admin ~117,600 B. **M1 of spec 017 is built locally (not pushed or deployed yet):** salesman 75,072 B
+  (pin 78,000; spec aim 65,000 missed), admin 86,803 B (pin 90,000; aim 85,000 missed).
 
 ## Next (Claude: start here — Spec 017, Milestones M1 → M5)
 Read **[`docs/specs/017-sales-diary-v2.md`](../specs/017-sales-diary-v2.md)** in full before writing code.
@@ -33,7 +34,7 @@ Execute sequentially on `main` (standing OK to commit, push, `clasp push --force
 `clasp update-deployment` once checks + cold review pass; **live sheet data migration in M2/M5 needs
 owner OK first**):
 
-1. **M1 — Build & Speed Foundation (deployable standalone, zero live sheet schema change):**
+1. **M1 — Build & Speed Foundation (BUILT and committed locally 2026-12-09, awaiting cold review, `npm run push` and `update-deployment`; zero live sheet schema change; ADR-0017 is Proposed):**
    - Write `ADR-0017` (`esbuild` build pipeline `client/` → `dist/`, `.clasp.json` `rootDir: "dist"`).
    - Split client HTML/CSS/JS into modular `client/` files, add `scripts/build.js` (`npm run build`),
      remove runtime regex stripping (`servedHtml_`) from `src/webapp.js`, tighten pins (`≤ 65 KB` / `≤ 85 KB`).
@@ -114,7 +115,7 @@ can be refused once (he taps Save again; nothing lost).
    targets, link codes or `.clasprc.json`).
 2. A new `Sites` / `Activity` column: add its header on the live sheet **first** (old code ignores
    extra columns), then push.
-3. `npx clasp push --force` → pull back into a scratch folder and compare (copy `.clasp.json` with
+3. `npm run push` (= `npm run build` + `clasp push --force`; pushes `dist/`) → pull back into a scratch folder and compare with `dist/` (copy `.clasp.json` with
    `rootDir` `.`, run the repo's `node_modules/.bin/clasp pull`) → `npx clasp update-deployment
    AKfycbwmWhxLQfpkQRfFIfdv9tZD4CvZfeWEB__YiXnGTSk7-6mlZVZUvLEp2aJDwey0HXaF -d "<note>"`.
    **Never `create-deployment`.**
@@ -134,10 +135,9 @@ can be refused once (he taps Save again; nothing lost).
 - **Hand-edited sheet rows** (blank `site_id`, duplicates, odd cells) must never crash a screen.
 - **WhatsApp:** no tables; monospace lines ≤ 30 chars; `waSafe_` for names; `wa.me/?text=` link.
 - `tsc` misses a function defined twice; `tests/load-src.test.js` (src) and `tests/served.test.js`
-  (App.html + Admin.html) catch it. `clasp pull` can overwrite `src/appsscript.json`: git wins.
-- **Styles:** `servedCss_` leaves a `<style>` block untightened if it holds two quoted strings with
-  `;` between them: no `content: "…"` (use gradients / counters). A value with `var()` is kept as
-  raw text by Chrome, so write it with no spaces after commas (`easier-hard` compares parsed rules).
+  (client modules) catch it. `clasp pull` can overwrite `src/appsscript.json`: git wins.
+- **Styles** are minified by esbuild (`client/*.css`); `easier-hard`'s `css` case compares the computed
+  style of every element, built page against readable page, at 360 and 1280 px.
 - Real target amounts never go in git. `npm audit`'s 8 issues are inside clasp (local tool only).
 
 ## Useful facts
