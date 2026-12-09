@@ -325,6 +325,10 @@ function retryEntry(entry, wasDead) {
   // Google began this save and then failed: it is never run again under its ID; he is shown the thing as the sheet has it
   if (wasDead) {
     removeEntry(entry);
+    // what waits for the customer / site this save was making keeps waiting (`waitFor`, kept in the queue) until he saves it
+    // again or 10 minutes pass: a customer made by an order counts too
+    var origin = originOf(entry);
+    queue.forEach((q) => { if (tempPartyOf(q) === 'p-' + origin || tempSiteOf(q) === 'new-' + origin) { q.waitFor = { id: origin, at: Date.now(), dead: entry.id }; q.wfDone = 0; } });
     // what he saw meanwhile goes: the temporary order and customer (so no list, total or kept copy still counts them); his
     // lists come again from Google. What he TYPED stays as a draft with a new save ID (never the Rs. of an order: it could count twice).
     var xo = entry.card.order && entry.card.order.id;
@@ -345,10 +349,8 @@ function retryEntry(entry, wasDead) {
       repKeep();
       // he saves it again under a NEW save ID: what waits for its customer / site keeps the same temporary names (the origin) and waits
       // for that save (`waitFor`, kept in the queue), it is renamed only when he picks an existing customer instead (retargetLineage)
-      var origin = originOf(entry), newId = newSaveId();
-      entry.state.origin = origin;
-      queue.forEach((q) => { if (tempPartyOf(q) === 'p-' + origin || tempSiteOf(q) === 'new-' + origin) q.waitFor = { id: origin, at: Date.now() }; });
-      saveQueue();
+      var newId = newSaveId();
+      entry.state.origin = originOf(entry);
       entry.state.saveId = newId;
       openSiteForm(0, null, entry.state);
       return fProblem('Not sure it was saved. Check your list, then save again if needed.');

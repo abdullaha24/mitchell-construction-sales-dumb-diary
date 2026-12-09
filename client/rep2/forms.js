@@ -214,17 +214,19 @@ function drawNewParty(st) {
   box.put(el('div', '', 'dupes')).id = 'fx-dup';
   useExisting(st, np.phone);
 }
-function partyWithPhone(phone) {
+function partyWithPhone(phone, own) {
   var p = tidyPhone(phone);
   if (!p) return null;
   for (var i = 0; i < data.parties.length; i++) {
     var x = data.parties[i];
+    // (never the form's own temporary customer: using it would name a customer that this very save makes)
+    if (own && x.id === 'p-' + own) continue;
     if (x.phone === p || (x.earlier || []).some((e) => e.phone === p)) return x;
   }
   return null;
 }
 function useExisting(st, phone) {
-  var box = $('fx-dup'), p = partyWithPhone(phone);
+  var box = $('fx-dup'), p = partyWithPhone(phone, st.origin);
   if (!box) return;
   box.textContent = '';
   if (p) {
@@ -298,7 +300,9 @@ function saveOrderForm() {
   var st = F.st, p = st.partyId && IX.p[st.partyId], trouble = orderProblem(st, p);
   if (trouble) return fProblem(trouble);
   var site = p && st.siteId !== 'direct' ? siteById(st.siteId) : null, today = todayKey(), day = dayOf(st);
+  if (!p && !st.origin) st.origin = st.saveId;
   var input = { value: st.value, terms: st.terms, products: st.products, note: st.note, orderDay: day, saveId: st.saveId };
+  if (st.origin) input.origin = st.origin;
   if (p) input.partyId = p.id; else input.party = { name: st.np.name, buyerType: st.np.buyerType, contactName: st.np.contactName, phone: st.np.phone, area: '' };
   if (site) input.siteId = site.id;
   // A new customer is named "p-<origin>" where origin is the FIRST save ID of this form: a re-save under a new save ID (an edit after a
@@ -390,8 +394,10 @@ function saveSiteForm() {
   var closed = has(r.closedStages, st.stage), area = areaOf(st), followUp = closed ? '' : followKey(st.follow, st.date, '');
   var who = p ? { buyerType: has(data.buyerTypes, p.buyerType) ? p.buyerType : st.buyerType, contactName: p.contactName, phone: showPhone(phone) }
     : { buyerType: st.np.buyerType, contactName: st.np.contactName, phone: st.np.phone };
+  if (!st.origin) st.origin = st.saveId;
   var input = { name: st.name, buyerType: who.buyerType, contactName: who.contactName, phone: who.phone, products: st.products, area: area, followUp: followUp,
     stage: st.stage, value: st.value, terms: st.terms, lostReason: st.lostReason, note: st.note, saveId: st.saveId };
+  input.origin = st.origin;
   if (p) input.partyId = p.id; else input.partyName = st.np.name;
   // (temporary customer and site are named by the form's FIRST save ID, so a re-save keeps them: see saveOrderForm)
   if (!st.origin) st.origin = st.saveId;
@@ -427,6 +433,8 @@ function drawEditParty() {
   fAreas(st);
 }
 // What the form opened with (the server writes only what he changed from this, and refuses when the sheet moved under it)
+// Products as a set: the order he ticked them in does not matter
+function setKey(list) { return (list || []).slice().sort().join('|'); }
 // What an Edit details form opened with
 function detailsSeen(s) { return { name: s.name, buyerType: s.buyerType, area: s.area || '', products: (s.products || []).slice(), contact: { name: s.contactName || '', phone: s.phone || '' } }; }
 function partySeen(p) { return { name: p.name, buyerType: p.buyerType, contactName: p.contactName, phone: p.phone, area: p.area }; }
@@ -484,9 +492,9 @@ function saveEditDetails() {
   if (st.seen) {
     var o = st.seen, touched = [];
     if (st.name.trim() !== o.name) touched.push('name');
-    if (st.buyerType !== o.buyerType) touched.push('buyerType');
-    if (area !== o.area) touched.push('area');
-    if (st.products.join('|') !== o.products.join('|')) touched.push('products');
+    if ((st.buyerType || '').trim() !== o.buyerType) touched.push('buyerType');
+    if (area.trim() !== o.area) touched.push('area');
+    if (setKey(st.products) !== setKey(o.products)) touched.push('products');
     if (st.contactName.trim() !== o.contact.name || (np || '') !== o.contact.phone) touched.push('contact');
     input.seen = o;
     input.touched = touched;

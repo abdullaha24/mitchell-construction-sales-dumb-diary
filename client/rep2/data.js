@@ -153,15 +153,22 @@ function retargetParty(q, from, to) {
 function originOf(q) { return (q.state && q.state.origin) || q.id; }
 function waitsFor(e, tp, from) {
   var id = tp.slice(from);
-  if (queue.some((q) => q !== e && originOf(q) === id)) { delete e.waitFor; return true; }
-  return !!e.waitFor && e.waitFor.id === id && Date.now() - e.waitFor.at < 6e5;
+  if (queue.some((q) => q !== e && originOf(q) === id)) { if (e.waitFor) { delete e.waitFor; e.wfDone = 1; } return true; }
+  return !!e.waitFor && !e.wfDone && e.waitFor.id === id && Date.now() - e.waitFor.at < 6e5;
 }
 function waitsForParty(e) {
   var tp = tempPartyOf(e), ts = tempSiteOf(e);
   return (!!tp && waitsFor(e, tp, 2)) || (!!ts && waitsFor(e, ts, 4));
 }
+// A save left the queue (sent, found landed, sent by another tab, refused and dropped): what waited for the customer / site it was
+// making no longer waits for a re-save. (A "Not sure" save is removed BEFORE its dependents get `waitFor`: see screens.js retryEntry.)
+function creatorGone(e) {
+  var o = originOf(e);
+  queue.forEach((q) => { if (q.waitFor && q.waitFor.id === o && q.waitFor.dead !== e.id) { delete q.waitFor; q.wfDone = 1; } });
+}
 // He saved the form again with an EXISTING customer chosen instead of the new one: what waited for the temporary one names it
 function retargetLineage(origin, p) {
+  if (p.id === 'p-' + origin) return;
   queue.forEach((q) => { retargetParty(q, 'p-' + origin, p.id); if (q.waitFor && q.waitFor.id === origin && !tempSiteOf(q)) delete q.waitFor; });
   data.parties = data.parties.filter((x) => x.id !== 'p-' + origin);
 }
@@ -202,7 +209,7 @@ function changedSite(entry, s) {
   if (st.name.trim() === o.name) st.name = s.name;
   if (st.buyerType === o.buyerType) st.buyerType = s.buyerType;
   if (!st.addingArea && (st.area || '') === o.area) st.area = s.area || '';
-  if (st.products.join('|') === o.products.join('|')) st.products = (s.products || []).slice();
+  if (setKey(st.products) === setKey(o.products)) st.products = (s.products || []).slice();
   if (st.contactName.trim() === o.contact.name && (tidyPhone(st.phone) || '') === o.contact.phone) { st.contactName = s.contactName || ''; st.phone = showPhone(s.phone); }
   st.seen = detailsSeen(s);
   st.newPerson = null;

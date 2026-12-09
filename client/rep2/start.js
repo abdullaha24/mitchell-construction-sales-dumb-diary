@@ -3,6 +3,7 @@ var SAVES = { order: saveOrderForm, site: saveSiteForm, party: saveEditParty, de
 function wire() {
   hooks.x = applyX;
   hooks.wait = waitsForParty;
+  hooks.removed = creatorGone;
   hooks.changedParty = changedParty;
   hooks.changedSite = changedSite;
   hooks.retry = retryEntry;

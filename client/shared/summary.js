@@ -160,7 +160,7 @@ window.addEventListener('pageshow', newDayCheck);
 window.addEventListener('pagehide', () => { if (fresh) saveQueue(); if ((fetchStored(TAB_KEY) || {}).t === TAB) store(TAB_KEY, null); });
 // Every minute (spec 015): a new day; the saves of his tabs merged and written; waiting saves go
 // again; Google's data, if it couldn't come.
-setInterval(() => { newDayCheck(); if (fresh) { saveQueue(); resend(); } else if (!$('loadRetry').hidden) load(); }, RESEND_MS);
+setInterval(() => { newDayCheck(); if (fresh) { saveQueue(); resend(); sendNext(); } else if (!$('loadRetry').hidden) load(); }, RESEND_MS);
 window.addEventListener('online', () => { if (fresh) resend(1); else load(); });
 $('loadRetry').onclick = load;
 $('unsent').onclick = () => { if (!banList) { banList = 1; fwd(); renderList(); scrollTo(0, 0); } };

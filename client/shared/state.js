@@ -17,7 +17,7 @@ var QUEUE_KEY = 'salesdiary.queue' + (typeof APP_VERSION !== 'undefined' && APP_
 var DEAD_KEY = 'salesdiary.dead.' + KEY;
 // Google's data has come: until then a list kept on the phone may show, greyed, and nothing saves.
 var fresh = false;
-// Hooks a page may set (spec 017 M3): reply (every reply from Google), queue (the queue changed), retry (a save was tapped), x (a save with no site card).
+// Hooks a page may set (spec 017 M3; `removed`: a save left the queue): reply (every reply from Google), queue (the queue changed), retry (a save was tapped), x (a save with no site card).
 var hooks = {};
 // Spec 015 fix round 4: this link no longer works (repGone): no screen, question, save or reply
 // brings anything back; only the message shows.

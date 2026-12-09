@@ -594,6 +594,7 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
       note: site.note, next_followup: followUp, save_id: saveId || '', ...(v2 ? v2.activity : {}),
     }))].concat(v2 ? v2.extraRows(extraIds, salesman.rep, siteId) : []);
     // Spec 017 M2 write order: the party row, the site, the order, and the Activity rows LAST (the marker: found = all landed).
+    noteOrigin_(salesman.rep, input && input.origin, { s: siteId, ...(v2 && v2.siteCells.party_id ? { p: String(v2.siteCells.party_id) } : {}) });
     gate.begin({ siteId, ids: [activityId, ...extraIds] });
     writesV2_(v2, siteId, () => appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]));
     appendRows_(activity.sheet, created);
@@ -663,8 +664,44 @@ function pendingText_(plan, nowMs) {
   return utf8Bytes_(text) <= PENDING_MAX_BYTES ? text : JSON.stringify({ at: nowMs });
 }
 
+/** How long a form's origin (its first save ID) is remembered: what it made (customer, site) is found by it for this long. */
+const ORIGIN_KEEP_MS = 30 * 86400000;
+
 /**
- * Deletes pending entries older than PENDING_KEEP_MS (a save that never came back), but only once a day:
+ * Notes, inside the lock and before the first write, what a creating save makes under the ORIGIN its form sent (the form's first
+ * save ID; every re-save of the form carries it): `p` the customer, `s` the site. A later save that names the temporary
+ * `p-<origin>` / `new-<origin>` (an order taken while the site was being saved) is found by it, however many times the form was
+ * saved again under new save IDs and whichever page, tab or reload sent it. A Script Property (durable, like `pending:`): his own
+ * code is in the key, so a salesman only ever resolves his own origins (ADR-0004).
+ * @param {string} rep
+ * @param {any} origin
+ * @param {{ p?: string, s?: string }} made
+ */
+function noteOrigin_(rep, origin, made) {
+  if (typeof origin !== 'string' || !/^[A-Za-z0-9_-]{8,40}$/.test(origin)) return;
+  const props = PropertiesService.getScriptProperties();
+  const key = `origin:${rep}:${origin}`;
+  /** @type {any} */
+  let was = {};
+  try { was = JSON.parse(props.getProperty(key) || '{}'); } catch (e) { was = {}; }
+  props.setProperty(key, JSON.stringify({ ...was, ...made, at: Date.now() }));
+}
+
+/**
+ * What the creating saves of this origin made (see noteOrigin_), or {}.
+ * @param {string} rep
+ * @param {string} origin
+ * @returns {{ p?: string, s?: string }}
+ */
+function madeByOrigin_(rep, origin) {
+  /** @type {any} */
+  let got = {};
+  try { got = JSON.parse(PropertiesService.getScriptProperties().getProperty(`origin:${rep}:${origin}`) || '{}'); } catch (e) { got = {}; }
+  return got && typeof got === 'object' ? got : {};
+}
+
+/**
+ * Deletes pending entries older than PENDING_KEEP_MS (a save that never came back), and origin notes older than ORIGIN_KEEP_MS, but only once a day:
  * the day it last ran is kept in `pending_purged`.
  * @param {GoogleAppsScript.Properties.Properties} props
  * @param {number} nowMs
@@ -673,10 +710,11 @@ function purgePending_(props, nowMs) {
   const day = String(Math.floor(nowMs / 86400000));
   if (props.getProperty('pending_purged') === day) return;
   for (const key of props.getKeys()) {
-    if (!key.startsWith('pending:')) continue;
+    const isOrigin = key.startsWith('origin:');
+    if (!key.startsWith('pending:') && !isOrigin) continue;
     let at = 0;
     try { at = Number(JSON.parse(props.getProperty(key) || '{}').at) || 0; } catch (e) { at = 0; }
-    if (nowMs - at > PENDING_KEEP_MS) props.deleteProperty(key);
+    if (nowMs - at > (isOrigin ? ORIGIN_KEEP_MS : PENDING_KEEP_MS)) props.deleteProperty(key);
   }
   props.setProperty('pending_purged', day);
 }

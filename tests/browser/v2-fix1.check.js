@@ -485,6 +485,86 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
+  // ---- 19-22. A new site + customer re-saved after "Not sure" (a new save ID, the same origin), its creating save confirmed WITHOUT its
+  // reply by every path: found landed, an "unsure" reply carrying the site, sent by another tab, and a reload in between. The order
+  // that waited names p-<origin>; Google resolves it by the origin the creating saves sent ----
+  const makeAndResave = async (page, label, phone) => {
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(([label, phone]) => {
+      openSiteForm();
+      F.st.np = { name: label + ' Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone };
+      F.st.name = label + ' Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm(); if (F && F.noNum) saveSiteForm();
+    }, [label, phone]);
+    const temp = await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).map((p) => p.id)[0]);
+    await page.evaluate((p) => { openOrder(p); F.st.siteId = 'direct'; F.st.value = '33000'; F.st.terms = 'Cash'; saveOrderForm(); }, temp);
+    await page.waitForFunction(() => queue.find((q) => q.fn === 'repAddSite').status === 'failed');
+    await page.evaluate(() => { const a = queue.find((q) => q.fn === 'repAddSite'); a.dead = 1; retry(a); });
+    await page.evaluate(() => { F.st.name = F.st.name + ' 2'; F.st.saveId = 'touched' + Date.now(); saveSiteForm(); if (F && F.noNum) saveSiteForm(); });
+    // (its first send fails offline by itself; signal comes back only after)
+    await page.waitForFunction(() => queue.find((q) => q.fn === 'repAddSite').status === 'failed');
+    return page.evaluate(() => { const a = queue.find((q) => q.fn === 'repAddSite'); return { id: a.id, origin: a.state.origin, input: a.input }; });
+  };
+  for (const path of ['landed', 'unsure', 'other tab', 'reload']) {
+    const { world, page, context, file } = await start();
+    const label = `Path ${path.replace(' ', '')}`;
+    const a2 = await makeAndResave(page, label, `0301 76${String(Math.floor(Math.random() * 90000) + 10000)}`);
+    assert.notEqual(a2.id, a2.origin);
+    if (path === 'landed') {
+      assert.equal(world.s.repAddSite(RIA, a2.input).ok, true, 'it landed on Google, its reply was lost');
+      await page.evaluate(() => { window.__offline = false; resend(1); });
+    } else if (path === 'unsure') {
+      // it began writing and then failed: "Not sure" with the site as the sheet has it, which replaces his card
+      const orig = world.s.appendRows_;
+      let armed = true;
+      world.s.appendRows_ = function (sheet) { if (armed && /Activity/.test(sheet.getName())) { armed = false; throw new Error('Service error'); } return orig.apply(this, arguments); };
+      await page.evaluate(() => { window.__offline = false; resend(1); });
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => { queue.forEach((q) => { q.wait = 0; q.refused = 0; }); resend(1); sendNext(); });
+    } else if (path === 'other tab') {
+      // another tab of his (online) sends the creating save; this tab, still offline, learns it left the queue
+      const t2 = await context.newPage();
+      await t2.exposeFunction('__server', (name, a) => JSON.stringify(world.s[name](...JSON.parse(a))));
+      await t2.addInitScript(stub);
+      await t2.addInitScript(() => { window.__timing = { giveUp: 1500, resend: 300 }; });
+      await t2.goto(`file://${file}`);
+      await t2.waitForFunction(() => window.fresh);
+      await t2.waitForFunction(() => !queue.length, null, { timeout: 25000 });
+      await page.evaluate(() => { window.__offline = false; resend(1); sendNext(); });
+    } else {
+      // (a save kept from before the reload is left alone for a while in case another tab is sending it: shortened here)
+      await page.addInitScript(() => { window.__timing = { giveUp: 1500, resend: 300 }; });
+      await page.reload();
+      await page.waitForFunction(() => window.fresh);
+      assert.equal(world.s.repAddSite(RIA, a2.input).ok, true);
+      await page.waitForTimeout(1800);
+      await page.evaluate(() => { resend(1); });
+    }
+    await page.waitForFunction(() => !queue.some((q) => q.status === 'saving' || q.status === 'checking'), null, { timeout: 25000 }).catch(async (e) => { console.log(path, JSON.stringify(await page.evaluate(() => queue.map((q) => [q.fn, q.id, q.status, q.message, q.waitFor, q.wfDone, q.input.partyId, q.refused])))); throw e; });
+    await page.waitForTimeout(500);
+    const party = world.rows('Parties').find((p) => p.party_name === `${label} Co`);
+    assert.ok(party, `${path}: the customer exists`);
+    assert.equal(world.rows('Orders').filter((o) => o.party_id === party.party_id && o.value_rs === 33000).length, 1, `${path}: the order reached the real customer (once)`);
+    assert.equal(await page.evaluate(() => queue.filter((q) => q.status === 'failed').length), 0, `${path}: nothing refused`);
+    await context.close();
+  }
+
+  // ---- 23. The reopened + Site form never offers its own temporary customer as "Use existing" ----
+  {
+    const { page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Self Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654888' };
+      F.st.name = 'Self Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm(); if (F && F.noNum) saveSiteForm();
+    });
+    await page.waitForFunction(() => queue[0].status === 'failed');
+    await page.evaluate(() => { const a = queue[0]; a.dead = 1; retry(a); });
+    assert.equal(await page.locator('#fx-dup button').count(), 0, 'no "Use existing" for the customer this very form makes');
+    await context.close();
+  }
+
   assert.deepEqual(errors, [], 'no page error');
   await browser.close();
   console.log('v2-fix1.check.js: ok');

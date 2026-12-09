@@ -400,3 +400,29 @@ test('M3 fix round 2 (#4): an order on a site named by its temporary ID ("new-<s
     assert.equal(site(w, real).stage, 'Won (Order)');
   }
 });
+
+test('M3 fix round 4 (#1): a temporary customer / site is found by the form\'s ORIGIN, whatever save ID finally made it (landed, half-written; never another salesman\'s)', () => {
+  for (const half of [false, true]) {
+    const w = world();
+    const origin = `origin00000000${half ? 'h' : 'n'}1`;
+    const input = { name: 'Origin Tower', buyerType: 'Dealer', contactName: 'Z', phone: '0301 7654333', partyName: 'Origin Co', followUp: 'tomorrow', stage: 'Visited / Lead',
+      origin, saveId: `resave0000000000${half ? 'h' : 'n'}2` };
+    if (half) {
+      const orig = w.s.appendRows_;
+      let armed = true;
+      w.s.appendRows_ = function (sheet) { if (armed && /Activity/.test(sheet.getName())) { armed = false; throw new Error('Service error'); } return orig.apply(this, arguments); };
+      assert.throws(() => w.s.repAddSite(W.RIA, input), /Something went wrong/);
+      w.s.appendRows_ = orig;
+    } else assert.equal(plain(w.s.repAddSite(W.RIA, input)).ok, true);
+    const party = w.rows('Parties').find((p) => p.party_name === 'Origin Co').party_id;
+    // the order names the customer by the origin (the save ID it was first saved under), not by the save that landed
+    const r = plain(w.s.repAddOrder(W.RIA, { partyId: `p-${origin}`, value: '8000', terms: 'Cash', saveId: sid() }));
+    assert.equal(r.ok, true, r.message);
+    assert.equal(w.rows('Orders').slice(-1)[0].party_id, party);
+    const site2 = w.rows('Sites').find((s) => s.site_name === 'Origin Tower').site_id;
+    assert.equal(plain(w.s.repAddOrder(W.RIA, { partyId: party, siteId: `new-${origin}`, value: '9000', terms: 'Cash', saveId: sid() })).ok, true);
+    assert.equal(w.rows('Orders').slice(-1)[0].site_id, site2);
+    // not another salesman's
+    assert.equal(plain(w.s.repAddOrder(AUR, { partyId: `p-${origin}`, value: '1', terms: 'Cash', saveId: sid() })).ok, false);
+  }
+});

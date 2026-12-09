@@ -34,17 +34,23 @@ function repFresh(first) {
 // ('queue2.<kh>') and its key is emptied. A v18 tab left open keeps its saves in memory and writes them back under the old key
 // whenever its queue changes, so this runs again whenever that key gets entries (the storage event): a save already adopted (or
 // already gone) is skipped by its ID, and the server never runs a save ID twice anyway.
+var ADOPTED_KEY = 'salesdiary.adopted.' + KEY;
 function adoptOld() {
   var old = 'salesdiary.queue.' + KEY, list = fetchStored(old), g = fetchStored(GONE_KEY) || {}, n = 0;
   if (!Array.isArray(list)) return;
+  // (IDs adopted once are remembered for 30 days: `gone` forgets after one, and a dropped save must not come back from a v18 tab's copy)
+  var done = fetchStored(ADOPTED_KEY) || {}, now = Date.now();
+  Object.keys(done).forEach((i) => { if (now - done[i] > 30 * 864e5) delete done[i]; });
   list.forEach((e) => {
-    if (!e || g[e.id] || gone[e.id] || queue.some((q) => q.id === e.id)) return;
+    if (!e || g[e.id] || gone[e.id] || done[e.id] || queue.some((q) => q.id === e.id)) return;
+    done[e.id] = now;
     if (/doesn't work/.test(e.message)) Object.assign(e, { status: 'checking', refused: 0, failed: 0 });
     addStored(e);
     n++;
   });
   // (emptied only when something NEW was adopted: a v18 tab writes its copy back, and emptying again for what is already here would
   // be answered by another write-back, for ever. The copy that stays is harmless: its IDs are in this queue or in `gone`.)
+  store(ADOPTED_KEY, done);
   if (n) { keep(); store(old, null); }
   return n;
 }

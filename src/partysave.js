@@ -32,6 +32,9 @@ function realPartyId_(ref, activity, rep, others, diary) {
   const saveId = ref.slice(2);
   const made = savedRows_(activity, rep, saveId).rows.find((r) => text_(r.party_id));
   if (made) return text_(made.party_id);
+  // the form's ORIGIN (its first save ID, kept across re-saves) found the customer when its creating save noted it
+  const byOrigin = madeByOrigin_(rep, saveId);
+  if (byOrigin.p) return byOrigin.p;
   // the save began writing and failed before its Activity row (the marker): its durable `pending:` entry names the site it
   // wrote, and that site names the customer
   /** @type {any} */
@@ -63,6 +66,8 @@ function realSiteId_(ref, activity, rep) {
   const saveId = ref.slice(4);
   const made = savedRows_(activity, rep, saveId).rows.find((r) => text_(r.site_id));
   if (made) return text_(made.site_id);
+  const byOrigin = madeByOrigin_(rep, saveId);
+  if (byOrigin.s) return byOrigin.s;
   /** @type {any} */
   let kept = {};
   try { kept = JSON.parse(PropertiesService.getScriptProperties().getProperty(`pending:${rep}:${saveId}`) || '{}'); } catch (e) { kept = {}; }

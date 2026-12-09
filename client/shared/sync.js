@@ -220,6 +220,13 @@ function addStored(e) {
     Object.assign(q, { status: 'failed', refused: e.refused, failed: 1, message: e.message, wait: e.wait, h: 0, dead: e.dead || q.dead });
   }
   if (q && q.at === e.at) q.tries = Math.max(q.tries || 0, e.tries || 0);
+  // (the same save, as another tab has it now: what it waits for and the real IDs it was renamed to come over too)
+  if (q && q.at === e.at && e.input) {
+    ['partyId', 'siteId'].forEach((f) => { if (/^(p|new)-/.test((q.input || {})[f] || '') && e.input[f] && e.input[f] !== q.input[f]) q.input[f] = e.input[f]; });
+    if (/^(p|new)-/.test(q.siteId || '') && e.siteId && e.siteId !== q.siteId) q.siteId = e.siteId;
+    // (`wfDone`: the wait is over; once over it is never brought back by a copy that was written before)
+    if (e.wfDone) { q.wfDone = 1; delete q.waitFor; } else if (e.waitFor && !q.waitFor && !q.wfDone) q.waitFor = e.waitFor;
+  }
   // (the other tab learnt this save is dead: it and its card, the site as the sheet has it, go here too)
   if (q && q.at === e.at && e.dead && e.card && q !== retrying && wasLive) {
     q.dead = 1;

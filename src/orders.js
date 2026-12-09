@@ -765,6 +765,7 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     const products = checked.products ? checked.products.join(PRODUCTS_SEPARATOR) : siteRow ? text_(siteRow.products) : '';
     const [orderId] = nextIds_('O', orders, 'order_id', 1);
     const [ids] = activityIds_(activity, newParty ? 2 : 1);
+    if (wantsNew) noteOrigin_(key, input && input.origin, { p: partyId });
     const order = orderValues_({ id: orderId, party: partyId, site: siteRow ? text_(siteRow.site_id) : '', rep, region, day,
       value: /** @type {number} */ (checked.value), terms: /** @type {string} */ (checked.terms), products, note: checked.note || '',
       source, now, saveId, savedBy: key });

@@ -36,7 +36,7 @@ function syncQueue() {
   for (i in gone) { if (!g[i]) m = 2; g[i] = gone[i]; }
   for (i in g) if (t - g[i] > 864e5) delete g[i];
   gone = g;
-  for (i = queue.length - 1; i >= 0; i--) if (gone[queue[i].id]) queue.splice(i, m |= 1);
+  for (i = queue.length - 1; i >= 0; i--) if (gone[queue[i].id]) { if (hooks.removed) hooks.removed(queue[i]); queue.splice(i, m |= 1); }
   var stored = fetchStored(QUEUE_KEY);
   if (Array.isArray(stored)) stored.forEach((e) => { if (e && !gone[e.id]) addStored(ids[e.id] = e); else m |= 2; });
   queue.forEach((e) => { if (!ids[e.id]) m |= 2; });
@@ -117,6 +117,7 @@ function savedToast(r) {
   else toast(warn ? 'Saved. ' + warn : 'Saved');
 }
 function removeEntry(entry) {
+  if (hooks.removed) hooks.removed(entry);
   var at = queue.indexOf(entry);
   if (at >= 0) queue.splice(at, 1);
   gone[entry.id] = Date.now();
