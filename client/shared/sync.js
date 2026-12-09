@@ -104,8 +104,10 @@ function sendNext() {
           // His changes stay; the rest now shows the site as it is (spec 008).
           if (entry.state && entry.state.seen) entry.state = rebased(entry.state, cur);
           // Edit details: the main contact as it is now (spec 011).
-          if (entry.fn === 'repEditSite') Object.assign(entry.state, { contactName: cur.contactName,
-            phone: showPhone(cur.phone), saw: snap(cur).contact, newPerson: null });
+          if (entry.fn === 'repEditSite') {
+            if (hooks.changedSite) hooks.changedSite(entry, cur);
+            else Object.assign(entry.state, { contactName: cur.contactName, phone: showPhone(cur.phone), saw: snap(cur).contact, newPerson: null });
+          }
         }
         // A customer changed by someone else since the form opened (v2): its page puts the customer as it is now under his typing
         if (r && r.changed && r.party && hooks.changedParty) hooks.changedParty(entry, r.party);

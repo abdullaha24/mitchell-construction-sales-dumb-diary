@@ -342,7 +342,8 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await page.evaluate(() => { window.__offline = true; });
     await page.evaluate(() => { const s = data.sites.find((x) => x.name === 'Wait Tower'); openEditDetails(s.id); F.st.name = 'Wait Tower B'; saveEditDetails(); });
     const seen = await page.evaluate(() => queue[0].input.seen);
-    assert.deepEqual(seen, { contact: { name: 'Zed K', phone: '923017654399' } });
+    assert.deepEqual(seen.contact, { name: 'Zed K', phone: '923017654399' });
+    assert.equal(seen.name, 'Wait Tower');
     await context.close();
   }
 
@@ -416,25 +417,32 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
-  // ---- 17. Edit customer: the form sends what it saw; a change under a field he changed is shown, not overwritten ----
+  // ---- 17. Edit customer / Edit details: a change under a field he touched is shown; fields he never touched are NOT written back ----
   {
     const { world, page, context } = await start();
     const pid = world.partyOf('S000003');
-    await page.evaluate((pid) => { openEditParty(pid); F.st.contactName = 'Mine'; saveEditParty(); }, pid);
-    const sent = await page.evaluate(() => ({ keepOld: queue[0] ? queue[0].input.keepOld : null, seen: queue[0] ? queue[0].input.seen : null }));
-    void sent;
-    await page.waitForFunction(() => !queue.length || queue[0].status === 'failed', null, { timeout: 10000 });
-    // (the first one simply went through; now the sheet moves under a field he changes)
-    world.setCells('Parties', 'party_id', pid, { contact_name: 'Someone Else' });
-    await page.evaluate(() => { refreshAll(); });
-    await page.waitForTimeout(300);
-    await page.evaluate((pid) => { openEditParty(pid); F.st.seen = Object.assign({}, F.st.seen, { contactName: 'Old Seen' }); F.st.contactName = 'Mine Again'; saveEditParty(); }, pid);
+    await page.evaluate((pid) => { openEditParty(pid); F.st.contactName = 'Mine'; }, pid);
+    // someone renames the customer AND changes its contact while his form is open
+    world.setCells('Parties', 'party_id', pid, { party_name: 'Admin Renamed', contact_name: 'Admin Contact' });
+    await page.evaluate(() => { saveEditParty(); });
     await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed', null, { timeout: 10000 });
-    const failed = await page.evaluate(() => ({ m: queue[0].message, seen: queue[0].state.seen.contactName, typed: queue[0].state.contactName }));
+    const failed = await page.evaluate(() => ({ m: queue[0].message, name: queue[0].state.name, seen: queue[0].state.seen.name, typed: queue[0].state.contactName }));
     assert.match(failed.m, /changed a moment ago/);
-    assert.equal(failed.seen, 'Someone Else', 'the form opens again on what the sheet has now');
-    assert.equal(failed.typed, 'Mine Again', 'his typing stays');
-    assert.equal(world.rows('Parties').find((p) => p.party_id === pid).contact_name, 'Someone Else', 'nothing was written over it');
+    assert.deepEqual([failed.name, failed.seen, failed.typed], ['Admin Renamed', 'Admin Renamed', 'Mine'], 'untouched fields take the sheet\'s value, his own stay');
+    await page.evaluate(() => { retry(queue[0]); });
+    await page.evaluate(() => { saveEditParty(); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 10000 });
+    const p = world.rows('Parties').find((x) => x.party_id === pid);
+    assert.deepEqual([p.party_name, p.contact_name], ['Admin Renamed', 'Mine'], 'the other person\'s rename was not undone');
+    // Edit details: the same, and only touched fields are sent
+    const sid = world.rows('Sites').find((s) => s.site_name === 'Due Today').site_id;
+    await page.evaluate((sid) => { openEditDetails(sid); F.st.area = 'Mine Area'; }, sid);
+    world.setCells('Sites', 'site_id', sid, { site_name: 'Renamed By Admin' });
+    await page.evaluate(() => { window.__hold.repEditSite = 1500; saveEditDetails(); });
+    await page.waitForFunction(() => queue.length === 1, null, { timeout: 10000 });
+    assert.deepEqual(await page.evaluate(() => queue[0].input.touched), ['area']);
+    await page.waitForFunction(() => queue.length === 0 || queue[0].status === 'failed', null, { timeout: 10000 });
+    assert.equal(world.rows('Sites').find((s) => s.site_id === sid).site_name, 'Renamed By Admin', 'a name he never touched is not written over');
     await context.close();
   }
 

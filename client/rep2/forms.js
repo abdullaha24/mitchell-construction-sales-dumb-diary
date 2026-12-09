@@ -420,6 +420,8 @@ function drawEditParty() {
   fAreas(st);
 }
 // What the form opened with (the server writes only what he changed from this, and refuses when the sheet moved under it)
+// What an Edit details form opened with
+function detailsSeen(s) { return { name: s.name, buyerType: s.buyerType, area: s.area || '', products: (s.products || []).slice(), contact: { name: s.contactName || '', phone: s.phone || '' } }; }
 function partySeen(p) { return { name: p.name, buyerType: p.buyerType, contactName: p.contactName, phone: p.phone, area: p.area }; }
 function saveEditParty() {
   var st = F.st, p = IX.p[st.partyId], np = tidyPhone(st.phone);
@@ -445,7 +447,7 @@ function loose(t) { return String(t || '').toLowerCase().replace(/\s+/g, ''); }
 FORMS.party = drawEditParty;
 function openEditDetails(id, entry) {
   var s = siteById(id), st = entry ? clone(entry.state) : { siteId: id, name: s.name, buyerType: s.buyerType, contactName: s.contactName, phone: showPhone(s.phone),
-    products: s.products.slice(), area: s.area, newArea: '', addingArea: false, saw: { name: s.contactName || '', phone: s.phone || '' }, saveId: newSaveId() };
+    products: s.products.slice(), area: s.area, newArea: '', addingArea: false, seen: detailsSeen(s), saveId: newSaveId() };
   openForm('details', st, entry);
 }
 function drawEditDetails() {
@@ -471,7 +473,17 @@ function saveEditDetails() {
   }
   var area = areaOf(st);
   var input = { name: st.name, buyerType: st.buyerType, contactName: st.contactName, phone: st.phone, products: st.products, area: area, saveId: st.saveId };
-  if (st.saw) input.seen = { contact: st.saw };
+  // what he changed (`touched`) and what he saw (`seen`): the server writes only the touched fields, and refuses one that moved meanwhile
+  if (st.seen) {
+    var o = st.seen, touched = [];
+    if (st.name.trim() !== o.name) touched.push('name');
+    if (st.buyerType !== o.buyerType) touched.push('buyerType');
+    if (area !== o.area) touched.push('area');
+    if (st.products.join('|') !== o.products.join('|')) touched.push('products');
+    if (st.contactName.trim() !== o.contact.name || (np || '') !== o.contact.phone) touched.push('contact');
+    input.seen = o;
+    input.touched = touched;
+  }
   if (st.newPerson) input.newPerson = true;
   var card = clone(s);
   Object.assign(card, { name: st.name.trim(), buyerType: st.buyerType, contactName: st.contactName.trim(), phone: np || s.phone, products: st.products.slice(), area: area });

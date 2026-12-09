@@ -173,11 +173,30 @@ function realSite(from, to) {
   if (openId === from) openId = to;
   saveQueue();
 }
-// "This customer was changed a moment ago": the customer as the sheet has it now is shown; what he typed stays, and the form
-// opens again on what the sheet has (its `seen`), so only his own changes are written (the server checks again).
+// "This customer was changed a moment ago": the customer as the sheet has it now is shown. His typing stays only for the fields HE
+// changed: a field he left as it was (equal to what the form had seen) takes the sheet's value now, so saving again never writes the
+// other person's change back; then `seen` is what the sheet has (the server checks again).
 function changedParty(entry, p) {
   putParty(p);
-  if (entry.state && entry.state.seen) entry.state.seen = partySeen(p);
+  var st = entry.state, o = st && st.seen;
+  if (o) {
+    ['name', 'buyerType', 'contactName'].forEach((f) => { if ((st[f] || '').trim() === (o[f] || '')) st[f] = p[f] || ''; });
+    if (!st.addingArea && (st.area || '') === (o.area || '')) st.area = p.area || '';
+    if ((tidyPhone(st.phone) || '') === (o.phone || '')) st.phone = showPhone(p.phone);
+    st.seen = partySeen(p);
+  }
   reindex();
   refreshAll();
+}
+// The same for an Edit details form (a site changed since it opened)
+function changedSite(entry, s) {
+  var st = entry.state, o = st && st.seen;
+  if (!o) return;
+  if (st.name.trim() === o.name) st.name = s.name;
+  if (st.buyerType === o.buyerType) st.buyerType = s.buyerType;
+  if (!st.addingArea && (st.area || '') === o.area) st.area = s.area || '';
+  if (st.products.join('|') === o.products.join('|')) st.products = (s.products || []).slice();
+  if (st.contactName.trim() === o.contact.name && (tidyPhone(st.phone) || '') === o.contact.phone) { st.contactName = s.contactName || ''; st.phone = showPhone(s.phone); }
+  st.seen = detailsSeen(s);
+  st.newPerson = null;
 }

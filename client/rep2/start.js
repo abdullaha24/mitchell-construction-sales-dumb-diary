@@ -4,6 +4,7 @@ function wire() {
   hooks.x = applyX;
   hooks.wait = waitsForParty;
   hooks.changedParty = changedParty;
+  hooks.changedSite = changedSite;
   hooks.retry = retryEntry;
   hooks.redraw = redrawOther;
   $('addOrder').onclick = () => { if (data.sites) openOrder(); };
