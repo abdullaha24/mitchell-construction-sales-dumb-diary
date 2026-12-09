@@ -43,8 +43,9 @@ function adoptOld() {
     addStored(e);
     n++;
   });
-  if (n) keep();
-  store(old, null);
+  // (emptied only when something NEW was adopted: a v18 tab writes its copy back, and emptying again for what is already here would
+  // be answered by another write-back, for ever. The copy that stays is harmless: its IDs are in this queue or in `gone`.)
+  if (n) { keep(); store(old, null); }
   return n;
 }
 addEventListener('storage', (e) => {
