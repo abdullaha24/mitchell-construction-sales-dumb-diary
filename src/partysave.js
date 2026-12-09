@@ -24,9 +24,10 @@ function partyCoreOf_(r) {
  * @param {Tab} activity
  * @param {string} rep
  * @param {Tab[]} [others] `Sites` as the caller read it
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} [diary] to look in the bottom of `Orders` too
  * @returns {any}
  */
-function realPartyId_(ref, activity, rep, others) {
+function realPartyId_(ref, activity, rep, others, diary) {
   if (typeof ref !== 'string' || !/^p-[A-Za-z0-9_-]{8,}$/.test(ref)) return ref;
   const saveId = ref.slice(2);
   const made = savedRows_(activity, rep, saveId).rows.find((r) => text_(r.party_id));
@@ -36,6 +37,11 @@ function realPartyId_(ref, activity, rep, others) {
   /** @type {any} */
   let kept = {};
   try { kept = JSON.parse(PropertiesService.getScriptProperties().getProperty(`pending:${rep}:${saveId}`) || '{}'); } catch (e) { kept = {}; }
+  // (an order that made the customer: its `Orders` row carries the save ID)
+  if (diary) {
+    const row = readOrdersTail_(diary).rows.find((r) => text_(r.save_id) === saveId && tidyCode_(r.rep) === rep && text_(r.party_id));
+    if (row) return text_(row.party_id);
+  }
   for (const tab of others || []) {
     const row = typeof kept.siteId === 'string' && kept.siteId ? tab.rows.find((r) => text_(r.site_id) === kept.siteId && tidyCode_(r.rep) === rep && text_(r.party_id)) : undefined;
     if (row) return text_(row.party_id);
@@ -116,7 +122,7 @@ function saveEditParty_(diary, salesman, partyId, input, now, saveId) {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readActivityTail_(diary, Infinity);
     const lists = readTab_(diary, DIARY_TABS.lists);
-    const row = hisParty_(parties, realPartyId_(partyId, activity, key, [sites]), key);
+    const row = hisParty_(parties, realPartyId_(partyId, activity, key, [sites], diary), key);
     if (!row) return fail_(NOT_YOUR_PARTY_MESSAGE);
     const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, key, saveId);
     if (savedRow_(saved, key, saveId)) return { ok: true, party: partyCoreOf_(row), sites: [] };

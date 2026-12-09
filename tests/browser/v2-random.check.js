@@ -179,11 +179,13 @@ function random(seed) {
         if (!left) break;
         await page.waitForTimeout(250);
       }
-      const left = await page.evaluate(() => queue.map((q) => [q.fn, q.status, q.message]));
-      assert.deepEqual(left.filter((q) => q[1] !== 'failed' || /no signal|Not sent/.test(q[2] || '')), [], 'nothing waiting');
+      // (a save for a customer whose own save is "Not sure" waits for his tap on that one: that is the design, not a stuck queue)
+      const left = await page.evaluate(() => queue.map((q) => [q.fn, q.status, q.message, !!tempPartyOf(q) && queue.some((c) => c.status === 'failed' && c.id === tempPartyOf(q).slice(2))]));
+      if (left.some((q) => q[1] !== 'failed') && process.env.V) console.log(JSON.stringify(await page.evaluate(() => ({ sending, fresh, q: queue.map((q) => [q.fn, q.id, q.status, q.message, q.wait, q.h, q.at, tempPartyOf(q)]), now: Date.now() + clockGap }))));
+      assert.deepEqual(left.filter((q) => !q[3] && (q[1] !== 'failed' || /no signal|Not sent/.test(q[2] || ''))), [], 'nothing waiting');
       // (a customer that was still being saved when it was used is the real one now: no temporary ID is left anywhere)
       // (a save the sheet may have half-written waits as "Not sure" for his tap: its temporary customer stays with it, nothing else does)
-      const temp = await page.evaluate(() => data.parties.filter((x) => /^p-/.test(x.id) && !queue.some((q) => q.status === 'failed' && tempPartyOf(q) === x.id)).length + queue.filter((q) => tempPartyOf(q) && q.status !== 'failed').length);
+      const temp = await page.evaluate(() => data.parties.filter((x) => /^p-/.test(x.id) && !queue.some((q) => q.status === 'failed' && tempPartyOf(q) === x.id)).length + queue.filter((q) => tempPartyOf(q) && q.status !== 'failed' && !queue.some((c) => c.status === 'failed' && c.id === tempPartyOf(q).slice(2))).length);
       if (temp) console.log(JSON.stringify(await page.evaluate(() => ({ p: data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id), q: queue.map((q) => [q.fn, q.status, q.message, q.refused, q.dead && 1, q.id, tempPartyOf(q)]) }))));
       assert.equal(temp, 0, 'no temporary customer is left');
       // 2. no save ID wrote more than its one set of rows

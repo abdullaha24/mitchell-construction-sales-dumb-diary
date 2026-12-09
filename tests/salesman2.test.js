@@ -369,3 +369,17 @@ test('M3 fix round 1 (#10): repLoad sends the orders that were moved back (`reop
   const p = r.parties.find((x) => x.id === w.partyOf('S000003'));
   assert.equal(p.n, 3, 'the customer totals count ok orders only');
 });
+
+test('M3 fix round 1 (#2): a customer made by an ORDER whose save half-wrote is found by the order\'s save ID', () => {
+  const w = world();
+  const made = 'ordercustsave0001';
+  const orig = w.s.appendRows_;
+  let armed = false;
+  w.s.appendRows_ = function (sheet) { if (armed && /Activity/.test(sheet.getName())) { armed = false; throw new Error('Service error'); } return orig.apply(this, arguments); };
+  armed = true;
+  assert.throws(() => w.s.repAddOrder(W.RIA, { party: { name: 'Order Co', buyerType: 'Dealer', contactName: 'Q', phone: '0300 5550009', area: '' }, value: '9000', terms: 'Cash', saveId: made }), /Something went wrong/);
+  const real = w.rows('Parties').find((p) => p.party_name === 'Order Co').party_id;
+  const r = plain(w.s.repAddOrder(W.RIA, { partyId: `p-${made}`, value: '1000', terms: 'Cash', saveId: sid() }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(w.rows('Orders').slice(-1)[0].party_id, real);
+});
