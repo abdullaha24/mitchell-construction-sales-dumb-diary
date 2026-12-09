@@ -33,7 +33,7 @@ Read before any product or UI work:
 
 ## Status
 
-**Live as deployment version 17** (2026-12-07): phases 0–7 (specs 001–008), summaries (009–010),
+**Live as deployment version 18** (2026-12-09: spec 017 M1 — esbuild-built pages, faster saves). Before that v17 (2026-12-07): phases 0–7 (specs 001–008), summaries (009–010),
 spec 011 (Mitchell look, tappable summaries for the review meeting, Plan tab, new contact person),
 spec 012 (the Admin's daily region message for the WhatsApp groups), spec 015 (an easier diary:
 saves resend by themselves, Back, last list on the phone, ✓ Met / No answer, history, repeat orders,

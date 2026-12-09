@@ -1,11 +1,15 @@
 # Handoff: start here
 
-> Updated 2026-12-09, session 12. **Every session: read this first, and update it before you
+> Updated 2026-12-09, session 13. **Every session: read this first, and update it before you
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
 ## Where we are
-**Live: deployment version 17** (2026-12-07), same address since phase 1. Launched to the 7 salesmen
-on 2026-11-05. `main` = GitHub = what is deployed (plus session 12's audit & approved v2 spec docs).
+**Live: deployment version 18** (2026-12-09, session 13: spec 017 **M1** — built pages, faster saves,
+never-guess save recovery; 6 review rounds), same address since phase 1. Launched to the 7 salesmen
+on 2026-11-05. `main` = GitHub = what is deployed (2603ae2). Live check after deploy: the no-code page
+serves the new build and all 22 pulled-back files match `dist/`; **owner's phone check of v18 pending**
+(Admin link + DSS: a ✓ Met on a TEST site). M2 (Parties/Orders + migration + Hand over) is on branch
+`worktree-agent-acc4d27ae2e5e0612` (local worktree), in review; merges to `main` gated by `schema_version`.
 
 - **Session 12 (2026-12-09):** Completed a full adversarial codebase review + 34-day live production
   audit (`docs/reports/2026-12-09-month-one-adversarial-audit.md`, 271 real sites, 647 activity rows),
@@ -25,7 +29,7 @@ on 2026-11-05. `main` = GitHub = what is deployed (plus session 12's audit & app
 - Specs 001–008 Done; 009–012, 015, 016 In progress (live, owner checks pending); 014 Approved (on hold);
   **017 Approved (ready to build — supersedes reserved spec 013)**. ADRs 0001–0016 Accepted.
   Tests: 510 unit + 14 browser checks (full browser run ~5 min). Served pages in v17: salesman ~100,100 B,
-  admin ~117,600 B. **M1 of spec 017 is built locally (not pushed or deployed yet):** salesman 75,072 B
+  admin ~117,600 B. **M1 of spec 017 is live as v18:** salesman 75,072 B
   (pin 78,000; spec aim 65,000 missed), admin 86,803 B (pin 90,000; aim 85,000 missed).
 
 ## Next (Claude: start here — Spec 017, Milestones M1 → M5)
