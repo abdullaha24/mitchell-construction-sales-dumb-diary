@@ -638,7 +638,7 @@ one list, newest first across everyone (`feedOf_` sorts by the time of each save
 `ADMIN` fixed to `true` and unused top-level code removed (`shakeScript` in `scripts/build.js`: v17 admin 88,013 → 86,514); the Review's code is **not in any page**.
 `AdminPage2.html` is **109,700 B** (aim 85,000 **not met**; gzip ≈ 39,700): the rest is the shared salesman half (New Site form, areas, snooze, drafts, the form markup)
 that the site screen and save queue are entangled with; cutting it needs the shared modules split by marker (not done: shared files are being changed for the salesman's v2).
-Pinned at 111,000; 112,500 after merging M3 (111,370 measured: the shared save queue grew).
+Pinned at 111,000; 112,500 after merging M3 (111,370 measured: the shared save queue grew). 114,000 after fix round 5 (112,532 measured: the shared queue and sweep).
 
 **Review (≥ 900 px).** The Summary tab opens the Review; the tabs stay. The page asks `adminPageReviewCode` (the built `dist/ReviewCode.html`, ≤ 30,000 B, about 9,000 gzip)
 and `adminPageReview(k, period)` together; a phone never asks for either. One reply holds every scope (Team, North / Center / South, each salesman), so changing scope, Prev / Next

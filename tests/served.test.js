@@ -35,7 +35,7 @@ const ADMIN_PIN = 90000;
 // Spec 017 M3: the v2 salesman's page. The spec's aim was 65,000; it is what the page measured (101,025 after M3 fix round 3) + ~2 KB.
 const SALESMAN2_PIN = 103000;
 /** Spec 017 M4: the v2 admin page (AdminPage2): search, red flags, customers, History and forms. Aim 85,000 (§8.2.9): measured 109,700 after the M5 polish (spec §11), 111,370 once merged with M3 (the shared save queue grew). The laptop Review is not in it. */
-const ADMIN2_PIN = 112500;
+const ADMIN2_PIN = 114000;
 /** Spec 017 M5: the laptop Review's code (ReviewCode.html), fetched on a wide screen only. */
 const REVIEW_PIN = 30000;
 
