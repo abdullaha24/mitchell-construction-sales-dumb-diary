@@ -44,6 +44,8 @@ const DIARY_TABS = {
   activity: 'Activity',
   lists: 'Lists',
   links: 'Links',
+  parties: 'Parties',
+  orders: 'Orders',
 };
 
 /**
@@ -64,7 +66,43 @@ const DIARY_HEADERS = {
   ],
   Lists: ['list', 'value', 'region', 'added_by', 'active', 'sort'],
   Links: ['role', 'rep', 'token', 'active', 'issued_at'],
+  // Spec 017 M2 (ADR-0018): the two-level model. No stored totals on a party (§8.2.3).
+  Parties: [
+    'party_id', 'rep', 'region', 'party_name', 'buyer_type', 'contact_name', 'contact_phone', 'default_area',
+    'earlier_contacts', 'created_at', 'updated_at',
+  ],
+  Orders: [
+    'order_id', 'party_id', 'site_id', 'rep', 'region', 'order_date', 'value_rs', 'payment_terms', 'products', 'note',
+    'source', 'status', 'created_at', 'updated_at', 'cancelled_at', 'save_id', 'saved_by',
+  ],
 };
+
+/**
+ * Columns spec 017 M2 adds on the right of `Sites` and `Activity`. Not in DIARY_HEADERS: the code that runs
+ * before the migration (and every old sheet) must keep working without them. Check setup and the migration
+ * add them; once the sheet is on v2 (schemaV2_) the code writes them. Read by name when present.
+ * @type {Object<string, string[]>}
+ */
+const DIARY_V2_COLUMNS = {
+  Sites: ['party_id', 'last_outcome', 'push_count'],
+  Activity: ['party_id', 'order_id', 'outcome_tag'],
+};
+
+/** The Script Properties key that says the sheet has been migrated to the v2 model (set last by the migration). */
+const SCHEMA_KEY = 'schema_version';
+/** Its value once `menuMigrateV2` has finished. */
+const SCHEMA_V2 = '2';
+
+/** Where a new order's day may be: today, or this many days back (owner S17-12). Never the future. */
+const ORDER_DAYS_BACK = 7;
+/** `Orders.source`: `pipeline` (a site won), `direct` (straight to Won), `repeat` (a later order). */
+const ORDER_SOURCES = ['pipeline', 'direct', 'repeat'];
+/** `Orders.status`: `ok`; `cancelled` (a user's cancel: counts nowhere); `reopened` (its Won site was moved back). */
+const ORDER_STATUSES = ['ok', 'cancelled', 'reopened'];
+/** The two copies the migration keeps of the sheets it changes (never overwritten). */
+const MIGRATION_BACKUPS = { Sites: 'Backup_Sites_v1', Activity: 'Backup_Activity_v1' };
+/** The tab the dry run is written to, so the owner can read all of it. */
+const MIGRATION_PREVIEW_TAB = 'Migration_Preview';
 
 /**
  * Columns set to plain text when setup creates a tab: phone numbers keep their digits, and link
@@ -74,6 +112,7 @@ const DIARY_HEADERS = {
 const TEXT_COLUMNS = {
   Sites: ['contact_phone'],
   Links: ['token'],
+  Parties: ['contact_phone'],
 };
 
 /**
@@ -109,6 +148,18 @@ const STARTING_LISTS = {
     'Project Owner',
     'Consultant',
     'Dealer',
+  ],
+  // Spec 017 §3.1: one-tap context tags for an outcome (M3 shows them).
+  outcome_tag: [
+    'Met on site',
+    'Rate shared',
+    'Sample promised',
+    'Waiting consultant',
+    'Site not ready',
+    'Decision pending',
+    'Price discussion',
+    'Callback requested',
+    'No answer',
   ],
 };
 

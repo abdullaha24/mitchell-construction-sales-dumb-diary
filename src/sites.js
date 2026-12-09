@@ -38,6 +38,7 @@ function readTab_(diary, tabName) {
   const found = findColumns_(values, DIARY_HEADERS[tabName], tabName);
   if (!found.ok) throw new Error(found.message);
   const columns = found.columns;
+  addV2Columns_(values[0] || [], tabName, columns);
   const rows = [];
   for (let i = 1; i < values.length; i++) {
     if (values[i].every(isBlank_)) continue;
@@ -49,6 +50,21 @@ function readTab_(diary, tabName) {
     rows.push(row);
   }
   return { sheet, columns, rows };
+}
+
+/**
+ * Adds the v2 columns (DIARY_V2_COLUMNS: `party_id`, `order_id`, ...) the tab has to `columns`. Not required: a sheet
+ * that hasn't been given them yet (the v17 shape) reads exactly as before.
+ * @param {any[]} header row 1
+ * @param {string} tabName
+ * @param {Object<string, number>} columns changed in place
+ */
+function addV2Columns_(header, tabName, columns) {
+  const loose = header.map(looseText_);
+  for (const name of DIARY_V2_COLUMNS[tabName] || []) {
+    const at = loose.indexOf(looseText_(name));
+    if (at >= 0) columns[name] = at;
+  }
 }
 
 /** Rows read per block of an `Activity` tail, from the bottom: a small first one (a save needs the last hours), then larger. */
@@ -71,9 +87,11 @@ function readActivityTail_(diary, fromMs) {
   const sheet = diary.getSheetByName(tabName);
   if (!sheet) throw new Error(`The Sales Diary sheet has no '${tabName}' tab. Run Check setup.`);
   const width = Math.max(sheet.getLastColumn(), 1);
-  const found = findColumns_(sheet.getRange(1, 1, 1, width).getValues(), DIARY_HEADERS[tabName], tabName);
+  const header = sheet.getRange(1, 1, 1, width).getValues();
+  const found = findColumns_(header, DIARY_HEADERS[tabName], tabName);
   if (!found.ok) throw new Error(found.message);
   const columns = found.columns;
+  addV2Columns_(header[0], tabName, columns);
   /** @type {Array<Object<string, any>>} */
   let rows = [];
   let readRows = 0;
@@ -461,10 +479,12 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     const warning = site.phone ? phoneOwners_(sites, site.phone, salesman.rep) : { team: false, mine: [] };
 
     const area = saveArea_(lists, salesman, site.area, site.newArea);
-    const [[siteId], [activityId]] = allocateIds_([
+    // Spec 017 M2: on the v2 sheet the site gets its party (and a site added at Won its order).
+    const v2 = schemaV2_(diary) ? v2PlanNewSite_(diary, salesman, { ...site, area }, activity, now, saveId || '') : null;
+    const [[siteId], [activityId, ...extraIds]] = allocateIds_([
       { prefix: 'S', digits: 6, count: 1, nearby: sites.rows.map((r) => r.site_id).concat(activity.rows.map((r) => r.site_id)),
         seed: () => columnValues_(activity.sheet, activity.columns.site_id) },
-      { prefix: 'A', digits: 7, count: 1, nearby: activity.rows.map((r) => r.activity_id),
+      { prefix: 'A', digits: 7, count: 1 + (v2 ? v2.extra : 0), nearby: activity.rows.map((r) => r.activity_id),
         seed: () => columnValues_(activity.sheet, activity.columns.activity_id) },
     ]);
     const followUp = site.followUp ? dayStart_(site.followUp) : '';
@@ -476,14 +496,16 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
       value_rs: valueStage && site.value !== null ? site.value : '', payment_terms: valueStage ? site.terms : '',
       lost_reason: site.lostReason, next_followup: followUp, last_note: site.note,
       created_at: now, updated_at: now, worked_at: now, note_at: site.note ? now : '',
+      ...(v2 ? v2.siteCells : {}),
     };
+    if (v2) v2.write(siteId);
     appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]);
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
       activity_id: activityId, timestamp: now,
       rep: salesman.rep, site_id: siteId, action: 'created', to_stage: site.stage,
       value_rs: row.value_rs, payment_terms: row.payment_terms, lost_reason: site.lostReason,
-      note: site.note, next_followup: followUp, save_id: saveId || '',
-    }))]);
+      note: site.note, next_followup: followUp, save_id: saveId || '', ...(v2 ? v2.activity : {}),
+    }))].concat(v2 ? v2.extraRows(extraIds, salesman.rep, siteId) : []));
     return { ok: true, site: cardOf_(row), warning, ...(site.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}) };
   });
 }
@@ -685,6 +707,13 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
       cells.contact_phone = next.phone;
       cells.earlier_contacts = earlierAfter_(row.earlier_contacts, main, next, dayKey_(now));
     }
+    // Spec 017 M2: on the v2 sheet a move to / from Won writes its order, and the site gets its party.
+    const v2 = schemaV2_(diary) ? v2PlanUpdate_(diary, admin ? ADMIN_ACTOR : rep, row, before, update, input, activity, now, saveId) : null;
+    if (v2 && !v2.ok) return v2;
+    if (v2) {
+      Object.assign(cells, v2.siteCells);
+      v2.write(text_(row.site_id));
+    }
     writeRowPatch_(sites, row, textify_(cells), ['contact_phone']);
 
     const stageChanged = update.stage !== before.stage;
@@ -692,7 +721,8 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     // Cash / Credit, so a revised price can be told from a plain note (spec 009, owner S9-13).
     const money = valueStage && (stageChanged || moneyChanged);
     const by = asText_(admin ? ADMIN_ACTOR : rep);
-    const [[firstId, secondId]] = activityIds_(activity, (update.contactOnly ? 0 : 1) + (contactNote ? 1 : 0));
+    const [ids] = activityIds_(activity, (update.contactOnly ? 0 : 1) + (contactNote ? 1 : 0) + (v2 ? v2.extra : 0));
+    const [firstId, secondId] = ids;
     // The update row first, then the contact row (its ID one more), in one write (spec 011).
     const rows = update.contactOnly ? [] : [rowFor_(activity.columns, {
       activity_id: firstId,
@@ -704,11 +734,12 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
       payment_terms: money ? asText_(update.terms) : '',
       lost_reason: asText_(update.lostReason),
       note: asText_([note, update.phone ? `Phone added ${update.phone}` : ''].filter(Boolean).join(' · ')),
-      next_followup: followUp, save_id: asText_(saveId || ''),
+      next_followup: followUp, save_id: asText_(saveId || ''), ...(v2 ? v2.activity : {}),
     })];
     if (contactNote) {
       rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId, contactNote, saveId));
     }
+    if (v2 && v2.extra) rows.push(...v2.extraRows(ids.slice(ids.length - v2.extra), admin ? ADMIN_ACTOR : rep, siteId));
     appendRows_(activity.sheet, rows);
     return {
       ok: true, site: replyCard_(saver, { ...row, ...cells }), warning,
@@ -887,12 +918,19 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
       cells.note_at = now;
     }
     if (!isBlank_(row.no_answer_at)) cells.no_answer_at = '';
+    // Spec 017 M2: on the v2 sheet the order is a row of `Orders` too (a `repeat` one), under the site's party.
+    const v2 = schemaV2_(diary) ? v2PlanRepeat_(diary, salesman, row, checked, activity, now, saveId) : null;
+    if (v2) {
+      Object.assign(cells, v2.siteCells);
+      v2.write(text_(row.site_id));
+    }
     writeRowPatch_(sites, row, textify_(cells));
+    const [ids] = activityIds_(activity, 1 + (v2 ? v2.extra : 0));
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
-      activity_id: activityIds_(activity, 1)[0][0], timestamp: now, rep: salesman.rep,
+      activity_id: ids[0], timestamp: now, rep: salesman.rep,
       site_id: siteId, action: 'order', value_rs: checked.value, payment_terms: checked.terms, note: checked.note,
-      save_id: saveId || '',
-    }))]);
+      save_id: saveId || '', ...(v2 ? v2.activity : {}),
+    }))].concat(v2 ? v2.extraRows(ids.slice(1), salesman.rep, siteId) : []));
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });
 }

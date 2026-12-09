@@ -45,14 +45,17 @@ function makeSpreadsheet(tabs = {}, options = {}) {
   let timeZone = options.timeZone || 'Asia/Karachi';
   /** @type {ReturnType<typeof makeSheet>[]} */
   let sheets = [];
-  const log = { writes: [] };
+  const log = { writes: [], failAfter: Infinity };
 
   function write(what) {
     if (readOnly) throw new Error(`${label} is read-only: the code tried to ${what}`);
+    // Test helper `_failAfterWrites(n)`: the n+1th write throws, as Google does when a run is cut off.
+    if (log.writes.length >= log.failAfter) throw new Error(`fake: the run was cut off at ${what}`);
     log.writes.push(what);
   }
 
-  function makeSheet(name, rows) {
+  function makeSheet(startName, rows) {
+    let name = startName;
     // cells[r][c], 0-based, sparse; missing = ''.
     const cells = rows.map((row) => row.slice());
     const fontWeights = new Map();
@@ -160,6 +163,26 @@ function makeSpreadsheet(tabs = {}, options = {}) {
 
     const sheet = {
       getName: () => name,
+      setName(newName) {
+        write(`setName ${newName}`);
+        if (sheets.some((s) => s !== sheet && s.getName().toLowerCase() === String(newName).toLowerCase())) {
+          throw new Error(`A sheet with the name "${newName}" already exists.`);
+        }
+        name = newName;
+        return sheet;
+      },
+      /** Google's copyTo: an exact copy (values, plain-text formats, bold, frozen rows) named "Copy of <name>". */
+      copyTo(target) {
+        write(`copyTo ${name}`);
+        return target._insertCopy(`Copy of ${name}`, cells.map((row) => row.slice()), new Map(numberFormats),
+          new Map(fontWeights), frozenRows);
+      },
+      insertColumnsAfter(afterPosition, howMany) {
+        write(`insertColumnsAfter on ${name}`);
+        if (afterPosition !== maxColumns) throw new Error('fake insertColumnsAfter only supports adding columns at the end');
+        maxColumns += howMany;
+        return sheet;
+      },
       getLastRow: lastRow,
       getLastColumn: lastColumn,
       getMaxRows: () => maxRows,
@@ -189,6 +212,8 @@ function makeSpreadsheet(tabs = {}, options = {}) {
         sheet._reads++;
         return makeRange(1, 1, Math.max(lastRow(), 1), Math.max(lastColumn(), 1));
       },
+      /** Test helper: the tab's own maps (for copyTo). */
+      _internals: { numberFormats, fontWeights, setFrozen(n) { frozenRows = n; } },
       /** Test helper: how many times the whole tab was read. */
       _reads: 0,
       /** Test helper: how many read calls (getValues, getFormulas) ranges of this tab got, getDataRange's included. */
@@ -217,6 +242,19 @@ function makeSpreadsheet(tabs = {}, options = {}) {
   }
 
   sheets = Object.entries(tabs).map(([name, rows]) => makeSheet(name, rows));
+  /** Test helper used by copyTo: a tab made from raw cells. */
+  function insertCopy(name, cells, formats, weights, frozen) {
+    if (sheets.some((s) => s.getName().toLowerCase() === name.toLowerCase())) {
+      throw new Error(`A sheet with the name "${name}" already exists.`);
+    }
+    const sheet = makeSheet(name, cells);
+    const snap = sheet._internals;
+    for (const [k, v] of formats) snap.numberFormats.set(k, v);
+    for (const [k, v] of weights) snap.fontWeights.set(k, v);
+    snap.setFrozen(frozen);
+    sheets.push(sheet);
+    return sheet;
+  }
 
   const spreadsheet = {
     getSpreadsheetTimeZone: () => timeZone,
@@ -250,6 +288,9 @@ function makeSpreadsheet(tabs = {}, options = {}) {
     _snapshot: () => ({ timeZone, sheets: sheets.map((s) => s._snapshot()) }),
     /** Test helper: what the code has written, in order. */
     _writes: () => log.writes.slice(),
+    /** Test helper: the run is cut off after this many more writes (every write method throws from then on). */
+    _failAfterWrites(n) { log.failAfter = log.writes.length + n; },
+    _insertCopy: insertCopy,
   };
   return spreadsheet;
 }
@@ -370,7 +411,14 @@ function makeSpreadsheetApp(options = {}) {
 
 function makeUi() {
   const ui = {
-    ButtonSet: { OK: 'OK' },
+    ButtonSet: { OK: 'OK', YES_NO: 'YES_NO', OK_CANCEL: 'OK_CANCEL' },
+    Button: { OK: 'OK', YES: 'YES', NO: 'NO', CANCEL: 'CANCEL', CLOSE: 'CLOSE' },
+    /** Test helper: what the next alerts answer, in order (default OK / YES). */
+    _alertAnswers: [],
+    /** Test helper: what the next prompts answer: text, or null for Cancel. */
+    _promptAnswers: [],
+    /** Every prompt shown: { args }. */
+    prompts: [],
     /** Every alert shown: { args }. */
     alerts: [],
     /** Every menu added: { name, items: [{ caption, functionName }] }. */
@@ -382,7 +430,14 @@ function makeUi() {
     },
     alert(...args) {
       ui.alerts.push({ args });
-      return 'OK';
+      const answer = ui._alertAnswers.shift();
+      return answer === undefined ? (args[2] === 'YES_NO' ? 'YES' : 'OK') : answer;
+    },
+    prompt(...args) {
+      ui.prompts.push({ args });
+      const answer = ui._promptAnswers.shift();
+      const text = answer === undefined ? null : answer;
+      return { getSelectedButton: () => (text === null ? 'CANCEL' : 'OK'), getResponseText: () => text === null ? '' : text };
     },
     createMenu(name) {
       const items = [];

@@ -31,6 +31,19 @@ test('Sales Diary headers match the data model', () => {
     'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts',
     'orders', 'orders_rs', 'no_answer_at',
   ]);
+  // Spec 017 M2: v2 columns are added on the right by setup/migration, not part of the base headers.
+  assert.deepEqual(plain(loadSrc().get('DIARY_V2_COLUMNS')), {
+    Sites: ['party_id', 'last_outcome', 'push_count'],
+    Activity: ['party_id', 'order_id', 'outcome_tag'],
+  });
+  assert.deepEqual(headers.Parties, [
+    'party_id', 'rep', 'region', 'party_name', 'buyer_type', 'contact_name', 'contact_phone', 'default_area',
+    'earlier_contacts', 'created_at', 'updated_at',
+  ]);
+  assert.deepEqual(headers.Orders, [
+    'order_id', 'party_id', 'site_id', 'rep', 'region', 'order_date', 'value_rs', 'payment_terms', 'products', 'note',
+    'source', 'status', 'created_at', 'updated_at', 'cancelled_at', 'save_id', 'saved_by',
+  ]);
   assert.deepEqual(headers.Activity, [
     'activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
     'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id',
@@ -38,7 +51,7 @@ test('Sales Diary headers match the data model', () => {
   assert.deepEqual(headers.Lists, ['list', 'value', 'region', 'added_by', 'active', 'sort']);
   assert.deepEqual(headers.Links, ['role', 'rep', 'token', 'active', 'issued_at']);
   const textColumns = plain(loadSrc().get('TEXT_COLUMNS'));
-  assert.deepEqual(textColumns, { Sites: ['contact_phone'], Links: ['token'] });
+  assert.deepEqual(textColumns, { Sites: ['contact_phone'], Links: ['token'], Parties: ['contact_phone'] });
   for (const [tab, names] of Object.entries(textColumns)) {
     for (const name of names) assert.ok(headers[tab].includes(name), `${tab}.${name}`);
   }
@@ -46,7 +59,7 @@ test('Sales Diary headers match the data model', () => {
 
 test('starting Lists: 11 categories in order, 5 lost reasons, 4 buyer types, no areas', () => {
   const lists = plain(loadSrc().get('STARTING_LISTS'));
-  assert.deepEqual(Object.keys(lists), ['product_category', 'lost_reason', 'buyer_type']);
+  assert.deepEqual(Object.keys(lists), ['product_category', 'lost_reason', 'buyer_type', 'outcome_tag']);
   assert.deepEqual(lists.product_category, [
     'Tile Adhesives', 'Waterproofing Job', 'Floor Hardeners', 'Bonding Agents & Sealants',
     'Waterproofing Products', 'Tile Grouts', 'Structural Grouts',

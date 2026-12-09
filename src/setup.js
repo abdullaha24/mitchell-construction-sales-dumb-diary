@@ -12,9 +12,12 @@
  * @returns {{ problems: string[] }} things the owner needs to fix by hand
  */
 function setUpSalesDiary_(diary) {
-  for (const tabName of [DIARY_TABS.sites, DIARY_TABS.activity, DIARY_TABS.lists, DIARY_TABS.links]) {
+  for (const tabName of [DIARY_TABS.sites, DIARY_TABS.activity, DIARY_TABS.lists, DIARY_TABS.links, DIARY_TABS.parties, DIARY_TABS.orders]) {
     if (!diary.getSheetByName(tabName)) createDiaryTab_(diary, tabName);
   }
+  // Spec 017 M2: the right-edge columns of the two-level model, added only where missing (additive: the
+  // code before the migration ignores them).
+  ensureV2Columns_(diary);
 
   // Only when different, so running setup again makes no edit at all.
   if (diary.getSpreadsheetTimeZone() !== APP_TIME_ZONE) {
@@ -38,7 +41,7 @@ function setUpSalesDiary_(diary) {
 function diaryColumnProblems_(diary) {
   /** @type {string[]} */
   const problems = [];
-  for (const tabName of [DIARY_TABS.sites, DIARY_TABS.activity, DIARY_TABS.links]) {
+  for (const tabName of [DIARY_TABS.sites, DIARY_TABS.activity, DIARY_TABS.links, DIARY_TABS.parties, DIARY_TABS.orders]) {
     const sheet = diary.getSheetByName(tabName);
     if (!sheet) continue;
     const width = Math.max(sheet.getLastColumn(), 1);
@@ -50,12 +53,13 @@ function diaryColumnProblems_(diary) {
 
 /**
  * Adds a tab at the end with its header row from the data model, bold and frozen.
- * Columns in TEXT_COLUMNS are plain text (e.g. `923001234567` keeps its digits).
+ * Columns in TEXT_COLUMNS are plain text (e.g. `923001234567` keeps its digits). A new `Sites` or
+ * `Activity` tab also gets the v2 columns (DIARY_V2_COLUMNS).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {string} tabName
  */
 function createDiaryTab_(diary, tabName) {
-  const headers = DIARY_HEADERS[tabName];
+  const headers = DIARY_HEADERS[tabName].concat(DIARY_V2_COLUMNS[tabName] || []);
   const sheet = diary.insertSheet(tabName, diary.getSheets().length);
   const headerRange = sheet.getRange(1, 1, 1, headers.length);
   headerRange.setValues([headers]);
@@ -64,6 +68,34 @@ function createDiaryTab_(diary, tabName) {
   for (const name of TEXT_COLUMNS[tabName] || []) {
     sheet.getRange(1, headers.indexOf(name) + 1, sheet.getMaxRows(), 1).setNumberFormat('@');
   }
+}
+
+/**
+ * Appends, to the right of row 1, each v2 column (DIARY_V2_COLUMNS) that `Sites` and `Activity` don't have
+ * yet (by header name, capitals ignored). Touches nothing else; a tab that is missing is left to the caller.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @returns {string[]} the columns added, as `Tab.column`
+ */
+function ensureV2Columns_(diary) {
+  /** @type {string[]} */
+  const added = [];
+  for (const [tabName, names] of Object.entries(DIARY_V2_COLUMNS)) {
+    const sheet = diary.getSheetByName(tabName);
+    if (!sheet) continue;
+    const width = Math.max(sheet.getLastColumn(), 1);
+    const header = sheet.getRange(1, 1, 1, width).getValues()[0].map(looseText_);
+    // A tab that isn't ours (no key column) is left exactly as it is; diaryColumnProblems_ reports it.
+    if (!header.includes(looseText_(DIARY_HEADERS[tabName][0]))) continue;
+    const missing = names.filter((name) => !header.includes(looseText_(name)));
+    if (!missing.length) continue;
+    const first = header.reduce((last, h, i) => (h ? i + 1 : last), 0) + 1;
+    if (first + missing.length - 1 > sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), first + missing.length - 1 - sheet.getMaxColumns());
+    const range = sheet.getRange(1, first, 1, missing.length);
+    range.setValues([missing]);
+    range.setFontWeight('bold');
+    added.push(...missing.map((name) => `${tabName}.${name}`));
+  }
+  return added;
 }
 
 /**

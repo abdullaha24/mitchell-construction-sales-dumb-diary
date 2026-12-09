@@ -13,11 +13,27 @@ const SITES = [
   'contact_phone', 'products', 'stage', 'value_rs', 'payment_terms', 'lost_reason',
   'next_followup', 'last_note', 'created_at', 'updated_at', 'worked_at', 'note_at', 'earlier_contacts',
     'orders', 'orders_rs', 'no_answer_at',
+  // Spec 017 M2: the right-edge columns a new tab gets (ADR-0018).
+  'party_id', 'last_outcome', 'push_count',
 ];
 const ACTIVITY = [
   'activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_stage', 'to_stage',
   'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id',
+  'party_id', 'order_id', 'outcome_tag',
 ];
+const PARTIES = [
+  'party_id', 'rep', 'region', 'party_name', 'buyer_type', 'contact_name', 'contact_phone', 'default_area',
+  'earlier_contacts', 'created_at', 'updated_at',
+];
+const ORDERS = [
+  'order_id', 'party_id', 'site_id', 'rep', 'region', 'order_date', 'value_rs', 'payment_terms', 'products', 'note',
+  'source', 'status', 'created_at', 'updated_at', 'cancelled_at', 'save_id', 'saved_by',
+];
+const OUTCOME_TAGS = [
+  'Met on site', 'Rate shared', 'Sample promised', 'Waiting consultant', 'Site not ready',
+  'Decision pending', 'Price discussion', 'Callback requested', 'No answer',
+];
+const ALL_TABS = ['Sites', 'Activity', 'Lists', 'Links', 'Parties', 'Orders'];
 const LISTS = ['list', 'value', 'region', 'added_by', 'active', 'sort'];
 const LINKS = ['role', 'rep', 'token', 'active', 'issued_at'];
 const CATEGORIES = [
@@ -35,6 +51,7 @@ const ALL_STARTING_ROWS = [
   ...startingRows('product_category', CATEGORIES),
   ...startingRows('lost_reason', LOST_REASONS),
   ...startingRows('buyer_type', BUYER_TYPES),
+  ...startingRows('outcome_tag', OUTCOME_TAGS),
 ];
 
 /** A spreadsheet as Google makes it: one empty Sheet1, in some other timezone. */
@@ -42,10 +59,12 @@ const newSpreadsheet = () => makeSpreadsheet({ Sheet1: [] }, { timeZone: 'Americ
 const tabNames = (ss) => ss.getSheets().map((s) => s.getName());
 const valuesOf = (ss, tab) => ss.getSheetByName(tab).getDataRange().getValues();
 
-test('new spreadsheet: creates Sites, Activity, Lists and Links with exact headers', () => {
+test('new spreadsheet: creates Sites, Activity, Lists, Links, Parties and Orders with exact headers', () => {
   const diary = newSpreadsheet();
   assert.deepEqual(setUp(diary), { problems: [] });
-  assert.deepEqual(tabNames(diary), ['Sites', 'Activity', 'Lists', 'Links']);
+  assert.deepEqual(tabNames(diary), ALL_TABS);
+  assert.deepEqual(valuesOf(diary, 'Parties'), [PARTIES]);
+  assert.deepEqual(valuesOf(diary, 'Orders'), [ORDERS]);
   assert.deepEqual(valuesOf(diary, 'Sites'), [SITES]);
   assert.deepEqual(valuesOf(diary, 'Activity'), [ACTIVITY]);
   assert.deepEqual(valuesOf(diary, 'Lists')[0], LISTS);
@@ -55,7 +74,7 @@ test('new spreadsheet: creates Sites, Activity, Lists and Links with exact heade
 test('new spreadsheet: headers are bold and frozen', () => {
   const diary = newSpreadsheet();
   setUp(diary);
-  for (const [tab, headers] of [['Sites', SITES], ['Activity', ACTIVITY], ['Lists', LISTS], ['Links', LINKS]]) {
+  for (const [tab, headers] of [['Sites', SITES], ['Activity', ACTIVITY], ['Lists', LISTS], ['Links', LINKS], ['Parties', PARTIES], ['Orders', ORDERS]]) {
     const sheet = diary.getSheetByName(tab);
     assert.equal(sheet.getFrozenRows(), 1, tab);
     for (let c = 1; c <= headers.length; c++) assert.equal(sheet._fontWeight(1, c), 'bold', `${tab} col ${c}`);
@@ -73,9 +92,11 @@ test('new spreadsheet: contact_phone is plain text, and only that column', () =>
   for (const column of [1, phone - 1, phone + 1, SITES.length]) {
     assert.equal(sites._numberFormat(2, column), undefined, `column ${column}`);
   }
-  for (const tab of ['Activity', 'Lists']) {
+  for (const tab of ['Activity', 'Lists', 'Orders']) {
     assert.deepEqual(diary.getSheetByName(tab)._snapshot().numberFormats, {}, tab);
   }
+  // Parties keeps its phone as plain text too (spec 017 M2).
+  assert.equal(diary.getSheetByName('Parties')._numberFormat(2, PARTIES.indexOf('contact_phone') + 1), '@');
 });
 
 test('new spreadsheet: Links token column is plain text, and only that column', () => {
@@ -94,9 +115,9 @@ test('an existing sheet from phase 1 just gets the Links tab added', () => {
   const before = diary._snapshot();
   setUp(diary);
   const after = diary._snapshot();
-  assert.deepEqual(after.sheets.slice(0, 3), before.sheets);
-  assert.equal(after.sheets[3].name, 'Links');
-  assert.deepEqual(after.sheets[3].values, [LINKS]);
+  const links = after.sheets.find((s) => s.name === 'Links');
+  assert.deepEqual(after.sheets.filter((s) => s !== links), before.sheets.filter((s) => s.name !== 'Links'));
+  assert.deepEqual(links.values, [LINKS]);
 });
 
 test('new spreadsheet: timezone set to Asia/Karachi', () => {
@@ -136,14 +157,14 @@ test('an existing tab is left exactly as it was, even with other headers', () =>
   const sitesBefore = diary.getSheetByName('Sites')._snapshot();
   setUp(diary);
   assert.deepEqual(diary.getSheetByName('Sites')._snapshot(), sitesBefore);
-  assert.deepEqual(tabNames(diary), ['Sites', 'Activity', 'Lists', 'Links']);
+  assert.deepEqual(tabNames(diary), ALL_TABS);
   assert.ok(!diary._writes().some((w) => w.includes('on Sites')), diary._writes().join());
 });
 
 test('a Sheet1 with anything in it is kept', () => {
   const withValue = makeSpreadsheet({ Sheet1: [['', ''], ['', 'owner notes']] });
   setUp(withValue);
-  assert.deepEqual(tabNames(withValue), ['Sheet1', 'Sites', 'Activity', 'Lists', 'Links']);
+  assert.deepEqual(tabNames(withValue), ['Sheet1', ...ALL_TABS]);
 
   const withChart = newSpreadsheet();
   withChart.getSheetByName('Sheet1')._addChart();
@@ -159,7 +180,7 @@ test('a Sheet1 with anything in it is kept', () => {
 test('no Sheet1 (already deleted or renamed) is fine', () => {
   const diary = makeSpreadsheet({ Summary: [['kept']] });
   assert.deepEqual(setUp(diary), { problems: [] });
-  assert.deepEqual(tabNames(diary), ['Summary', 'Sites', 'Activity', 'Lists', 'Links']);
+  assert.deepEqual(tabNames(diary), ['Summary', ...ALL_TABS]);
 });
 
 test('a list with rows is not refilled; empty lists are, below the last row', () => {
@@ -180,6 +201,7 @@ test('a list with rows is not refilled; empty lists are, below the last row', ()
     ['area', 'DHA', 'North', 'RIA', true, 10],
     [' Lost_Reason ', 'Too far', '', 'owner', false, 10],
     ...startingRows('buyer_type', BUYER_TYPES),
+    ...startingRows('outcome_tag', OUTCOME_TAGS),
   ]);
 });
 
@@ -200,7 +222,7 @@ test('Lists columns are found by name: reordered and extra columns are respected
   });
   setUp(diary);
   const rows = valuesOf(diary, 'Lists');
-  assert.equal(rows.length, 1 + 20);
+  assert.equal(rows.length, 1 + 29);
   assert.deepEqual(rows[1], [10, 'Tile Adhesives', '', 'product_category', true, 'owner', '', '']);
   assert.deepEqual(rows[20], [40, 'Dealer', '', 'buyer_type', true, 'owner', '', '']);
 });
@@ -210,7 +232,7 @@ test('a nearly full Lists tab gets more rows before the starting lists are added
   const diary = makeSpreadsheet({ Lists: [LISTS, ...areas] }); // rows 1-995 of 1000
   setUp(diary);
   const lists = diary.getSheetByName('Lists');
-  assert.equal(lists.getMaxRows(), 995 + 20);
+  assert.equal(lists.getMaxRows(), 995 + 29);
   assert.deepEqual(valuesOf(diary, 'Lists').slice(995), ALL_STARTING_ROWS);
 });
 

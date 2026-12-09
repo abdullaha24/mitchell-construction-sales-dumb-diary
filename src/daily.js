@@ -40,8 +40,10 @@ function dailyDay_(day, today) {
  * One salesman's day: `sites` every site he worked (a created, stage_change, update or order row by
  * him), in the order he first worked it; `made` those he added; `sample` / `quote` those he moved to
  * Sample / Trial or Rate Quoted; `orders` his repeat orders (spec 015: counted for whoever saved it).
+ * Spec 017 M2: on the v2 sheet `wins` are his wins of the day and `orders` his repeat orders, both from `Orders`
+ * (counted on the order's day, for whoever saved them; `name` is the party's when the order has no site).
  * @typedef {{ sites: Set<string>, made: Set<string>, sample: Set<string>, quote: Set<string>,
- *   orders: Array<{ site: string, value: number }> }} DailyWork
+ *   orders: Array<{ site: string, value: number, name?: string }>, wins: Array<{ site: string, value: number, name?: string }> }} DailyWork
  */
 /**
  * The day's facts: each salesman's work (by `Activity.rep`; the admin's rows are never anyone's), and
@@ -52,8 +54,10 @@ function dailyDay_(day, today) {
  * @param {MonthMove[]} moves `Activity` rows from the day's start on, oldest first
  * @param {number} start the day's first ms
  * @param {number} end the next day's first ms
+ * @param {OrderFact[] | null} [orders] every order, on the v2 sheet (orderFacts_): then wins and repeat orders come from here
  */
-function dailyFacts_(moves, start, end) {
+function dailyFacts_(moves, start, end, orders = null) {
+  const v2 = !!orders;
   const st = summaryStages_();
   /** @type {Map<string, DailyWork>} */
   const work = new Map();
@@ -73,14 +77,27 @@ function dailyFacts_(moves, start, end) {
     if (move) last.set(m.site, { to: m.to, by: m.by });
     if (!m.by || m.by === ADMIN_ACTOR || !WORK_ACTIONS.includes(m.action)) continue;
     let w = work.get(m.by);
-    if (!w) work.set(m.by, w = { sites: new Set(), made: new Set(), sample: new Set(), quote: new Set(), orders: [] });
+    if (!w) work.set(m.by, w = { sites: new Set(), made: new Set(), sample: new Set(), quote: new Set(), orders: [], wins: [] });
     w.sites.add(m.site);
-    if (m.action === 'order' && m.value) w.orders.push({ site: m.site, value: m.value });
+    if (m.action === 'order' && m.value && !v2) w.orders.push({ site: m.site, value: m.value });
     if (m.action === 'created') w.made.add(m.site);
     if (move && m.to === st.sample) w.sample.add(m.site);
     if (move && m.to === st.quote) w.quote.add(m.site);
   }
-  return { work, last, value, reason };
+  if (orders) {
+    const startKey = dayKey_(new Date(start));
+    const endKey = dayKey_(new Date(end));
+    for (const o of orders) {
+      if (!orderCounts_(o, startKey, endKey, end) || !o.savedBy || o.savedBy === ADMIN_ACTOR) continue;
+      let w = work.get(o.savedBy);
+      if (!w) work.set(o.savedBy, w = { sites: new Set(), made: new Set(), sample: new Set(), quote: new Set(), orders: [], wins: [] });
+      if (o.site) w.sites.add(o.site);
+      const entry = { site: o.site, value: o.value, name: o.partyName };
+      if (o.source === 'repeat') w.orders.push(entry);
+      else if (o.source === 'pipeline' || o.source === 'direct') w.wins.push(entry);
+    }
+  }
+  return { work, last, value, reason, v2 };
 }
 
 /**
@@ -134,14 +151,17 @@ function dailyText_(region, reps, facts, sites, day, running) {
       const end = facts.last.get(id);
       return !!end && end.to === stage && end.by === rep;
     });
-    const wonIds = closed(st.won);
-    const won = biggestFirst_(wonIds.map((id) => {
-      const site = sites.get(id);
-      const saved = facts.value.get(id);
-      return { name: nameOf(id), value: saved !== undefined ? saved : (site && site.value) || 0, repeat: false };
-    }));
+    // Spec 017 M2: on the v2 sheet his wins are his orders of the day (w.wins), each one a line.
+    const v2 = facts.v2;
+    const wonIds = v2 ? [...new Set(w.wins.map((x) => x.site).filter(Boolean))] : closed(st.won);
+    const won = biggestFirst_(v2 ? w.wins.map((x) => ({ name: x.site ? nameOf(x.site) : dailySafe_(x.name || DAILY_GONE_NAME), value: x.value, repeat: false }))
+      : wonIds.map((id) => {
+        const site = sites.get(id);
+        const saved = facts.value.get(id);
+        return { name: nameOf(id), value: saved !== undefined ? saved : (site && site.value) || 0, repeat: false };
+      }));
     // Spec 015: his repeat orders, under Won with the rest, biggest first: "Askari Homes Rs. 15,000 (repeat)".
-    const orders = w.orders.map((o) => ({ name: nameOf(o.site), value: o.value, repeat: true }));
+    const orders = w.orders.map((o) => ({ name: o.site ? nameOf(o.site) : dailySafe_(o.name || DAILY_GONE_NAME), value: o.value, repeat: true }));
     const wonLines = biggestFirst_(won.concat(orders));
     const lost = closed(st.lost);
     const quoted = pick((id) => w.quote.has(id));
@@ -211,7 +231,7 @@ function dailyFor_(diary, dayArg, now) {
     }
   }
   const start = dayStart_(day).getTime();
-  const facts = dailyFacts_(activitySince_(diary, start), start, dayStart_(addDays_(day, 1)).getTime());
+  const facts = dailyFacts_(activitySince_(diary, start), start, dayStart_(addDays_(day, 1)).getTime(), orderFacts_(diary));
   return {
     ok: true,
     day,
