@@ -259,32 +259,81 @@ const sitesOf = (w) => w.diary.getSheetByName('Sites');
 const rowsIn = (sheet) => sheet.getLastRow() - 1;
 const counters = (w) => JSON.parse(w.props._store.get('id_counters'));
 
-test('spec 017: no save ever reads Activity whole: only a few rows at its bottom (the one-time ID column read that starts a counter aside)', () => {
-  const w = world({ activity: oldRows(1200) });
+/** `n` `Activity` rows at the live density (~20 a day, for n / 20 days up to now), ids A0000001…, all for site S000001. */
+const denseRows = (n) => Array.from({ length: n }, (_, i) => activityRow(`A${String(i + 1).padStart(7, '0')}`, ago((n - i) * 72 * 60 * 1000), 'S000001', 'update'));
+
+test('spec 017 fix round 2: a save reads the save_id column and one block of 60 rows of Activity, never the whole tab (live density: 20 rows a day for 60 days)', () => {
+  const w = world({ activity: denseRows(1200) });
   w.s.repLoad(RIA);
   const first = w.cost(() => w.s.repAddSite(RIA, { name: 'First', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'first00001' }));
   assert.equal(first.result.ok, true);
   assert.equal(first.reads.Activity, undefined, 'no whole-tab read, even for the save that starts the counters');
-  // From then on a save reads one small block at the bottom and the header.
   const saves = [
+    ['order', () => w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'ord0000001' })],
     ['add', () => w.s.repAddSite(RIA, { name: 'X', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'add0000001' })],
     ['update', () => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x', saveId: 'upd0000001' })],
     ['snooze', () => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'snz0000001' })],
     ['edit', () => w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', phone: '923001234567', saveId: 'edt0000001' })],
-    ['order', () => {
-      w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
-      return w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'ord0000001' });
-    }],
   ];
+  w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
   for (const [what, call] of saves) {
-    const before = activityOf(w)._rowsRead;
+    const rowsNow = activityOf(w).getLastRow() - 1;
+    const before = activityOf(w)._cellsRead;
+    const calls = activityOf(w)._rangeReads;
     const c = w.cost(call);
     assert.equal(c.result.ok, true, `${what}: ${c.result.message}`);
     assert.equal(c.reads.Activity, undefined, `${what}: Activity never read whole`);
-    const rows = activityOf(w)._rowsRead - before;
-    // The 14-day look-back (fix round 1): blocks of 60, 200, 500 from the bottom until one is wholly older; here the
-    // two newest blocks hold the last 14 days' rows (the order case is two saves), the third is never needed, and the tab (1200+) is never read whole.
-    assert.ok(rows <= (what === 'order' ? 2 : 1) * (60 + 200 + 1) && rows < activityOf(w).getLastRow() - 1, `${what}: ${rows} Activity rows read (of ${activityOf(w).getLastRow() - 1})`);
+    const cells = activityOf(w)._cellsRead - before;
+    // header (13) + the save_id column (one cell a row) + one block of 60 rows (13 cells each); nothing else
+    assert.ok(cells <= 13 + rowsNow + 60 * 13, `${what}: ${cells} Activity cells read (the tab holds ${rowsNow * 13})`);
+    assert.ok(activityOf(w)._rangeReads - calls <= 3, `${what}: header, the save_id column, one block`);
+  }
+});
+
+test('spec 017 fix round 2: a tab the owner sorted (newest first, or by site) still finds a late resend: the order is never doubled', () => {
+  const rows = denseRows(1800); // 90 days
+  rows[1790][ACTIVITY.indexOf('save_id')] = 'sorted00001'; // the order's row, a day ago: newest first it is at the top
+  rows[1790][ACTIVITY.indexOf('action')] = 'order';
+  for (const sorted of [rows.slice().reverse(), rows.slice().sort((a, b) => String(a[ACTIVITY.indexOf('activity_id')]).localeCompare(String(b[ACTIVITY.indexOf('activity_id')])) * -1)]) {
+    const w = world({ activity: sorted });
+    w.s.repLoad(RIA);
+    const before = rowsIn(activityOf(w));
+    const r = w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'x', saveId: 'sorted00001' });
+    assert.equal(r.ok, true);
+    assert.equal(rowsIn(activityOf(w)), before, 'found wherever it is: nothing written');
+    assert.equal(sitesOf(w).getRange(2, SITES.indexOf('orders') + 1).getValues()[0][0], '', 'no order counted');
+  }
+});
+
+test('spec 017 fix round 2: a save whose Activity append failed after the site row was written is never run again (pending marker): "Not sure", the order counted once', () => {
+  for (const kind of ['order', 'add', 'update']) {
+    const w = world({ activity: oldRows(10) });
+    w.s.repLoad(RIA);
+    if (kind === 'order') w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
+    const call = (id = 'half000001') => (kind === 'order' ? w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: id })
+      : kind === 'add' ? w.s.repAddSite(RIA, { name: 'Half', buyerType: 'Dealer', followUp: 'tomorrow', saveId: id })
+        : w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'q', saveId: id }));
+    // The Activity append throws once the Sites row is written.
+    const sheet = activityOf(w);
+    const realRange = sheet.getRange.bind(sheet);
+    let boom = true;
+    sheet.getRange = (...args) => {
+      const range = realRange(...args);
+      if (boom && args[0] === sheet.getLastRow() + 1) { const set = range.setValues.bind(range); range.setValues = () => { throw new Error('Service error: Spreadsheets'); }; range._set = set; }
+      return range;
+    };
+    assert.throws(call, /Something went wrong/, kind);
+    boom = false;
+    sheet.getRange = realRange;
+    const sitesBefore = JSON.stringify(w.diary._snapshot().sheets.find((x) => x.name === 'Sites').values);
+    const activityRows = rowsIn(activityOf(w));
+    const again = plain(call());
+    assert.equal(again.ok, false, kind);
+    assert.equal(again.message, 'Not sure it was saved. Open it to check.', kind);
+    assert.equal(JSON.stringify(w.diary._snapshot().sheets.find((x) => x.name === 'Sites').values), sitesBefore, `${kind}: the retry wrote nothing`);
+    assert.equal(rowsIn(activityOf(w)), activityRows, kind);
+    // He saves it again with a new save ID after checking: that works (the marker is only for that one ID).
+    assert.equal(call('other00001').ok, true, kind);
   }
 });
 
@@ -617,21 +666,25 @@ test('spec 017 fix round 1: writeRowPatch_ leaves an owner column, an unchanged 
   assert.equal(w3.values()[h2.indexOf('contact_phone')], '03001234567');
 });
 
-test('spec 017 fix round 1: the Activity tail does not stop at one backdated row: it goes on until a block\'s newest time is old', () => {
-  // 150 rows of 1 hour ago (the save's row among them, 100 from the bottom), then one hand-added row dated 60 days ago at the bottom.
-  const recent = Array.from({ length: 150 }, (_, i) => activityRow(`A${String(i + 1).padStart(7, '0')}`, ago(HOUR - i * 1000), 'S000001', 'update', i === 49 ? 'tail000001' : ''));
+test('spec 017 fix round 2: readActivityTail_ reads only its limit; activitySince_ is not stopped by one backdated row at the bottom', () => {
+  const recent = Array.from({ length: 150 }, (_, i) => activityRow(`A${String(i + 1).padStart(7, '0')}`, ago(HOUR - i * 1000), 'S000001', 'update'));
   const backdated = activityRow('A0000999', ago(60 * 24 * HOUR), 'S000001', 'update');
   const w = world({ activity: [...recent, backdated] });
-  const tail = w.s.readActivityTail_(w.diary, Date.now() - 14 * 24 * HOUR);
-  assert.ok(tail.rows.some((r) => r.save_id === 'tail000001'), 'the save 100 rows up is in the tail');
-  const before = rowsIn(activityOf(w));
-  w.s.repLoad(RIA);
-  assert.equal(w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x', saveId: 'tail000001' }).ok, true);
-  assert.equal(rowsIn(activityOf(w)), before, 'found, not saved again');
-  // A tab of only old rows still stops at the first old block, and a tab of 3000 recent rows at TAIL_MAX_ROWS.
-  const old = world({ activity: oldRows(1000) });
-  const small = old.s.readActivityTail_(old.diary, Date.now() - 14 * 24 * HOUR);
-  assert.equal(small.rows.length, 60);
+  assert.equal(w.s.readActivityTail_(w.diary, Infinity).rows.length, 60, 'a save reads one block of 60');
+  const limited = w.s.readActivityTail_(w.diary, Date.now() - 14 * 24 * HOUR, 100);
+  assert.equal(limited.rows.length, 100, 'the cap is the cap: 60, then 40');
+  // The summaries' read (activitySince_): the 150 rows of the last hour are all found though the bottom row is 60 days old.
+  const since = w.s.activitySince_(w.diary, Date.now() - 2 * HOUR);
+  assert.equal(since.length, 150);
   const busy = world({ activity: Array.from({ length: 3000 }, (_, i) => activityRow(`A${String(i + 1).padStart(7, '0')}`, ago(HOUR), 'S000001', 'update')) });
-  assert.ok(busy.s.readActivityTail_(busy.diary, Date.now() - 14 * 24 * HOUR).rows.length <= 1500 + 500);
+  assert.ok(busy.s.readActivityTail_(busy.diary, 0, 1500).rows.length === 1500, 'never more than the limit');
+});
+
+test('spec 017 fix round 2: writeRowPatch_ with a row that was not read by readTab_ (no _raw) never bridges: one write per run', () => {
+  const headers = SITES;
+  const row = headers.map((h) => ({ site_id: 'S000001', rep: 'RIA' })[h] ?? '');
+  const w = patchWorld(headers, row);
+  const bare = { _row: w.row._row }; // no `_raw`
+  w.s.writeRowPatch_(w.tab, bare, { stage: "'Rate Quoted", updated_at: new Date('2026-12-09T05:00:00Z') });
+  assert.deepEqual(w.writes(), ['setValues on Sites', 'setValues on Sites']);
 });

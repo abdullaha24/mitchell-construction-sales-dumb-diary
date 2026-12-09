@@ -15,6 +15,7 @@ secrets/
 node_modules/
 dist/
 dist.tmp-*/
+dist.old-*/
 build/
 coverage/
 

@@ -103,8 +103,9 @@ function sendNext() {
       redraw();
       sendNext();
     });
-  // A save kept for more than 5 hours says so: Google's own memory of it (6 hours) may be gone, so the
-  // server looks for its one-time ID in the sheet's last 14 days (spec 017 M1). (Not stored with it.)
+  // A save kept for more than 5 hours says so (`lateRetry`). Since spec 017 fix round 2 the server no longer needs
+  // it: with Google's memory gone it finds the one-time ID in the sheet's save_id column, however old. Still sent
+  // (and the asked-about time kept across re-saves, `first`) for the "which landed" question. (Not stored with it.)
   var input = lateInput(entry);
   if (entry.fn === 'repAddSite') run.repAddSite(k, input);
   else if (entry.fn === 'repUpdateSite') run.repUpdateSite(k, entry.siteId, input);

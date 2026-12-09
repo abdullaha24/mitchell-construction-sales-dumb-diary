@@ -51,22 +51,24 @@ function readTab_(diary, tabName) {
   return { sheet, columns, rows };
 }
 
-/** Rows read per block of an `Activity` tail, from the bottom: a small first one (a save needs the last hours), then larger. */
+/** Rows read per block of an `Activity` tail, from the bottom: a small first one, then larger. */
 const TAIL_BLOCKS = [60, 200, 500];
-/** A tail never reads more rows than this, whatever the rows' times say (hand-typed times can't make it a whole-tab read). */
-const TAIL_MAX_ROWS = 1500;
+/** A save reads one block of this many rows at the bottom of `Activity` (the ID guard of allocateIds_), no more. */
+const SAVE_TAIL_ROWS = 60;
 
 /**
  * The bottom of `Activity` as a Tab (spec 017 M1, §8.2.1): rows read **from the bottom up** in blocks
- * (the first small), until a block whose NEWEST time is from more than ACTIVITY_SKEW_MS before `fromMs`
- * (so a single old or hand-added row at the bottom doesn't stop it), so every row from `fromMs` on is in it,
- * oldest first, plus the rows of its last block; never more than TAIL_MAX_ROWS rows. Never the whole tab. A save checks its one-time ID here (savedRow_) and takes the highest
- * activity ID for allocateIds_ from it; its `sheet` and `columns` are the tab's, to append to.
+ * (the first small) until a block whose NEWEST time is from more than ACTIVITY_SKEW_MS before `fromMs`
+ * (so one old or hand-added row at the bottom doesn't stop it), or `limit` rows are read (the last
+ * block is cut so never more than `limit` rows come in). Never the whole tab. A save reads just its
+ * last SAVE_TAIL_ROWS rows (`fromMs` = Infinity): the highest activity IDs for allocateIds_; its `sheet`
+ * and `columns` are the tab's, to append to. A save's one-time ID is NOT looked for here (savedRows_).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {number} fromMs
+ * @param {number} [limit]
  * @returns {Tab}
  */
-function readActivityTail_(diary, fromMs) {
+function readActivityTail_(diary, fromMs, limit = SAVE_TAIL_ROWS) {
   const tabName = DIARY_TABS.activity;
   const sheet = diary.getSheetByName(tabName);
   if (!sheet) throw new Error(`The Sales Diary sheet has no '${tabName}' tab. Run Check setup.`);
@@ -77,8 +79,9 @@ function readActivityTail_(diary, fromMs) {
   /** @type {Array<Object<string, any>>} */
   let rows = [];
   let readRows = 0;
-  for (let bottom = sheet.getLastRow(), block = 0; bottom >= 2; block++) {
-    const top = Math.max(2, bottom - TAIL_BLOCKS[Math.min(block, TAIL_BLOCKS.length - 1)] + 1);
+  for (let bottom = sheet.getLastRow(), block = 0; bottom >= 2 && readRows < limit; block++) {
+    const size = Math.min(TAIL_BLOCKS[Math.min(block, TAIL_BLOCKS.length - 1)], limit - readRows);
+    const top = Math.max(2, bottom - size + 1);
     const values = sheet.getRange(top, 1, bottom - top + 1, width).getValues();
     /** @type {Array<Object<string, any>>} */
     const part = [];
@@ -86,33 +89,57 @@ function readActivityTail_(diary, fromMs) {
     for (let i = 0; i < values.length; i++) {
       const line = values[i];
       if (line.every(isBlank_)) continue;
-      /** @type {Object<string, any>} */
-      const row = { _row: top + i };
-      for (const [name, index] of Object.entries(columns)) row[name] = line[index];
-      part.push(row);
+      part.push(activityRowOf_(columns, line, top + i));
       const when = line[columns.timestamp];
       if (isDate_(when) && !isNaN(when.getTime())) newest = Math.max(newest, when.getTime());
     }
     rows = part.concat(rows);
     readRows += values.length;
-    // Stop when the block's NEWEST valid time is older than the cutoff: one backdated or hand-added row
-    // at the bottom can't cut the check short (a block with no valid time at all reads on).
-    if (newest < fromMs - ACTIVITY_SKEW_MS && newest > -Infinity || readRows >= TAIL_MAX_ROWS) break;
+    // (a block with no valid time at all reads on)
+    if (newest > -Infinity && newest < fromMs - ACTIVITY_SKEW_MS) break;
     bottom = top - 1;
   }
   return { sheet, columns, rows };
 }
 
 /**
- * Where a save's check of its one-time ID looks in `Activity` (spec 017 §8.2.1, fix round 1): always
- * SAVE_LOOKBACK_DAYS back, in the bounded tail. The page's `lateRetry` mark is still accepted but no
- * longer matters: a re-save by hand (or a page of version 17) never sends it, and Google's 6-hour
- * memory may be gone, so a miss in the cache is never trusted to mean "not saved".
- * @param {any} input what the page sent (unused: kept so every save asks the same way)
- * @param {Date} now
+ * One `Activity` row as { header: value } plus `_row`.
+ * @param {Object<string, number>} columns
+ * @param {any[]} line
+ * @param {number} at the row number
  */
-function saveLookFrom_(input, now) {
-  return now.getTime() - SAVE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000;
+function activityRowOf_(columns, line, at) {
+  /** @type {Object<string, any>} */
+  const row = { _row: at };
+  for (const [name, index] of Object.entries(columns)) row[name] = line[index];
+  return row;
+}
+
+/**
+ * The `Activity` rows a save with this one-time ID wrote under `who` (spec 017 fix round 2): found by
+ * reading **only the `save_id` column** (one single-column read, rows 2 to the last), wherever the rows
+ * are, so a tab the owner sorted still finds a late resend; then only the matched rows are read in full.
+ * Never the whole tab, never any other column. Returns a Tab holding just those rows.
+ * @param {Tab} activity (readActivityTail_: its sheet and columns)
+ * @param {string} who a salesman's code or the admin's key
+ * @param {string | undefined} saveId
+ * @returns {Tab}
+ */
+function savedRows_(activity, who, saveId) {
+  /** @type {Array<Object<string, any>>} */
+  const rows = [];
+  const sheet = activity.sheet;
+  const last = sheet.getLastRow();
+  if (saveId && last >= 2) {
+    const width = Math.max(sheet.getLastColumn(), 1);
+    const ids = sheet.getRange(2, activity.columns.save_id + 1, last - 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+      if (text_(ids[i][0]) !== saveId) continue;
+      const row = activityRowOf_(activity.columns, sheet.getRange(i + 2, 1, 1, width).getValues()[0], i + 2);
+      if (actorOf_(row.rep) === who) rows.push(row);
+    }
+  }
+  return { sheet, columns: activity.columns, rows };
 }
 
 /**
@@ -235,14 +262,15 @@ function writeRowPatch_(tab, row, values, textHeaders = []) {
   }
   const mine = new Map(changed.map((c) => [c.column, values[c.header]]));
   const known = new Map(Object.entries(tab.columns).map(([header, column]) => [column, header]));
-  const raw = /** @type {any[]} */ (row._raw || []);
+  // (a row without its `_raw` — not read by readTab_ — never bridges anything: nothing is known about what is between)
+  const raw = /** @type {any[] | undefined} */ (row._raw);
   /** @param {number} c */
-  const was = (c) => (raw[c] === undefined || raw[c] === null ? '' : raw[c]);
+  const was = (c) => (!raw || raw[c] === undefined || raw[c] === null ? '' : raw[c]);
   /** Can this untouched cell be written back as it was? (a known column, not the phone, a number, a Date or blank) */
   const plain = (/** @type {number} */ c) => {
     const header = known.get(c);
     const v = was(c);
-    return !!header && header !== 'contact_phone' && (v === '' || typeof v === 'number' || isDate_(v));
+    return !!raw && !!header && header !== 'contact_phone' && (v === '' || typeof v === 'number' || isDate_(v));
   };
   /** @type {Array<{ start: number, end: number }>} */
   const joined = [];
@@ -458,12 +486,13 @@ const SAVE_ID_SECONDS = 21600;
  * @returns {SaveOutcome} result: { ok: true, site, warning, areas? } or { ok: false, message }
  */
 function saveNewSite_(diary, salesman, input, now, saveId) {
-  return oncePerSave_(salesman.rep, saveId, fingerprintOf_('', input), 'report', () => {
+  return oncePerSave_(salesman.rep, saveId, fingerprintOf_('', input), 'report', (_redo, gate) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
+    const activity = readActivityTail_(diary, Infinity);
     const lists = readTab_(diary, DIARY_TABS.lists);
-    const done = savedRow_(activity, salesman.rep, saveId);
+    const done = savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId);
     if (done) return { ok: true, site: cardOf_(hisRow_(sites, text_(done.site_id), salesman.rep)), warning: noWarning_() };
+    if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE };
     const checked = checkNewSite_(input, choicesFor_(lists, salesman.region), dayKey_(now));
     if (!checked.ok) return checked;
     const site = checked.site;
@@ -475,6 +504,7 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
       { prefix: 'A', digits: 7, count: 1, nearby: activity.rows.map((r) => r.activity_id),
         seed: () => columnValues_(activity.sheet, activity.columns.activity_id) },
     ]);
+    gate.begin();
     const area = saveArea_(lists, salesman, site.area, site.newArea);
     const followUp = site.followUp ? dayStart_(site.followUp) : '';
     const valueStage = VALUE_STAGES.includes(site.stage);
@@ -519,6 +549,17 @@ function areasAfter_(lists, salesman, added) {
  */
 
 /**
+ * What a save gets to guard against a half-done write (spec 017 fix round 2): `pending` is true when an
+ * earlier run of this save ID began writing but never finished (its `pending:` marker is still there), so
+ * if `Activity` has no row of it the sheet may hold only half of it and it must not run again (`unsure`
+ * answers it); `begin()` puts the marker, and is called right before the save's first write.
+ * @typedef {{ pending: boolean, begin: () => void }} Gate
+ */
+
+/** The reply to a save that may be half done: the page shows it as "not saved" and he opens the site to check. */
+const NOT_SURE_MESSAGE = 'Not sure it was saved. Open it to check.';
+
+/**
  * Runs a save inside the script lock, once per one-time save ID: if a save with this ID already
  * went through (the reply was lost and he tapped Save again), it isn't done twice. A failure
  * ({ ok: false }) is never remembered, so he can fix it and save again.
@@ -527,8 +568,8 @@ function areasAfter_(lists, salesman, added) {
  * @param {string[]} fingerprint what was sent (fingerprintOf_: as now, and as the version before wrote it)
  * @param {'redo' | 'report'} ifChanged a repeat with different content: run again (updates
  *   just set the latest state) or only report it (a new site must not be made twice)
- * @param {(redo: boolean) => any} work `redo`: the 6-hour memory has this save, and it runs again
- *   with changed content (so `Activity`'s record of it is no reason to stop, spec 015)
+ * @param {(redo: boolean, gate: Gate) => any} work `redo`: the 6-hour memory has this save, and it runs again
+ *   with changed content (so `Activity`'s record of it is no reason to stop, spec 015). `gate`: see Gate.
  * @returns {SaveOutcome}
  */
 function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
@@ -544,11 +585,17 @@ function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
       const changed = earlier.fingerprint !== undefined && !fingerprint.includes(earlier.fingerprint);
       if (!changed || ifChanged === 'report') return { repeat: true, changed, result: earlier.result };
     }
-    const result = work(!!stored);
+    const pendingKey = saveId ? `pending:${rep}:${saveId}` : '';
+    const gate = {
+      pending: !stored && !!pendingKey && cache.get(pendingKey) !== null,
+      begin() { if (pendingKey) cache.put(pendingKey, '1', SAVE_ID_SECONDS); },
+    };
+    const result = work(!!stored, gate);
     // Remember the save only once the sheet has really taken it.
     if (cacheKey && !(result && result.ok === false)) SpreadsheetApp.flush();
     if (cacheKey && !(result && result.ok === false)) {
       cache.put(cacheKey, JSON.stringify({ fingerprint: fingerprint[0], result }), SAVE_ID_SECONDS);
+      if (pendingKey) cache.remove(pendingKey);
     }
     return { repeat: false, changed: false, result };
   });
@@ -621,15 +668,17 @@ function replyCard_(saver, row) {
 function saveUpdate_(diary, saver, siteId, input, now, saveId) {
   const admin = 'admin' in saver;
   const key = 'admin' in saver ? ADMIN_ACTOR : saver.rep;
-  return oncePerSave_(key, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
+  return oncePerSave_(key, saveId, fingerprintOf_(siteId, input), 'redo', (redo, gate) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
+    const activity = readActivityTail_(diary, Infinity);
     const row = 'admin' in saver ? anySiteRow_(sites, siteId) : hisRow_(sites, siteId, saver.rep);
-    if (!redo && savedRow_(activity, key, saveId)) {
-      return { ok: true, site: replyCard_(saver, row), warning: noWarning_(), ...alreadyNotice_(activity, key, saveId, input) };
+    const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, key, saveId);
+    if (savedRow_(saved, key, saveId)) {
+      return { ok: true, site: replyCard_(saver, row), warning: noWarning_(), ...alreadyNotice_(saved, key, saveId, input) };
     }
     const rep = tidyCode_(row.rep);
     const before = currentSiteOf_(row);
+    if (gate.pending && !redo) return { ok: false, message: NOT_SURE_MESSAGE };
     const merge = mergeTouched_(input, before, dayKey_(now));
     if (merge.conflict) {
       return { ok: false, changed: true, message: CHANGED_MESSAGE, site: replyCard_(saver, row) };
@@ -697,6 +746,7 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     // IDs first: nothing is written until every read and check (and the ID counters) has worked, so a
     // failure leaves the sheet as it was and the retry is a plain first try (spec 017 fix round 1).
     const [[firstId, secondId]] = activityIds_(activity, (update.contactOnly ? 0 : 1) + (contactNote ? 1 : 0));
+    gate.begin();
     writeRowPatch_(sites, row, textify_(cells), ['contact_phone']);
 
     const stageChanged = update.stage !== before.stage;
@@ -773,18 +823,20 @@ function contactRow_(activity, id, now, by, siteId, note, saveId) {
  * @returns {SaveOutcome} result: { ok: true, site, warning, areas? } or { ok: false, message }
  */
 function saveDetails_(diary, salesman, siteId, input, now, saveId) {
-  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
+  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo, gate) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
+    const activity = readActivityTail_(diary, Infinity);
     const lists = readTab_(diary, DIARY_TABS.lists);
     const row = hisRow_(sites, siteId, salesman.rep);
     const before = currentSiteOf_(row);
     const checked = checkDetails_(input, before, choicesFor_(lists, salesman.region));
-    if (!redo && savedRow_(activity, salesman.rep, saveId)) {
+    const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, salesman.rep, saveId);
+    if (savedRow_(saved, salesman.rep, saveId)) {
       // Fix round 2: sent again with fields that differ from the site now (he edited the retry): he is told.
       const edited = checked.ok && (checked.changes.length > 0 || checked.other.length > 0);
       return { ok: true, site: cardOf_(row), warning: noWarning_(), ...(edited ? { notice: ALREADY_SAVED_MESSAGE } : {}) };
     }
+    if (gate.pending && !redo) return { ok: false, message: NOT_SURE_MESSAGE };
     if (!checked.ok) return checked;
     const fields = checked.fields;
     const next = { name: fields.contactName, phone: fields.phone };
@@ -801,6 +853,7 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     const changes = newPerson ? checked.other : checked.changes;
     // IDs before any write, a new area included (see saveUpdate_).
     const [[firstId, secondId]] = activityIds_(activity, (changes.length ? 1 : 0) + (newPerson ? 1 : 0));
+    gate.begin();
     const area = saveArea_(lists, salesman, fields.area, fields.newArea);
     /** @type {Object<string, any>} */
     const cells = {
@@ -845,11 +898,12 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
  * @returns {SaveOutcome} result: { ok: true, site, notice? } or { ok: false, message }
  */
 function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
-  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
+  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo, gate) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
+    const activity = readActivityTail_(diary, Infinity);
     const row = hisRow_(sites, siteId, salesman.rep);
-    if (!redo && savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
+    if (!redo && savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
+    if (gate.pending && !redo) return { ok: false, message: NOT_SURE_MESSAGE };
     const before = currentSiteOf_(row);
     const checked = checkSnooze_(input, before, dayKey_(now));
     if (!checked.ok) return checked;
@@ -860,6 +914,7 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     const followUp = dayStart_(checked.followUp);
     const cells = { next_followup: followUp, updated_at: now };
     const activityId = activityIds_(activity, 1)[0][0]; // before any write (see saveUpdate_)
+    gate.begin();
     writeRowPatch_(sites, row, cells);
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
       activity_id: activityId,
@@ -884,11 +939,13 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
  * @returns {SaveOutcome} result: { ok: true, site } or { ok: false, message }
  */
 function saveOrder_(diary, salesman, siteId, input, now, saveId) {
-  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'report', () => {
+  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'report', (_redo, gate) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
+    const activity = readActivityTail_(diary, Infinity);
     const row = hisRow_(sites, siteId, salesman.rep);
-    if (savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row), ...alreadyNotice_(activity, salesman.rep, saveId, input) };
+    const saved = savedRows_(activity, salesman.rep, saveId);
+    if (savedRow_(saved, salesman.rep, saveId)) return { ok: true, site: cardOf_(row), ...alreadyNotice_(saved, salesman.rep, saveId, input) };
+    if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE };
     const checked = checkOrder_(input, currentSiteOf_(row));
     if (!checked.ok) return checked;
     /** @type {Object<string, any>} */
@@ -901,6 +958,7 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
     }
     if (!isBlank_(row.no_answer_at)) cells.no_answer_at = '';
     const activityId = activityIds_(activity, 1)[0][0]; // before any write (see saveUpdate_)
+    gate.begin();
     writeRowPatch_(sites, row, textify_(cells));
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
       activity_id: activityId, timestamp: now, rep: salesman.rep,

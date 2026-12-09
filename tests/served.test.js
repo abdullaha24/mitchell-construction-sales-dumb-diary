@@ -183,3 +183,28 @@ test('the names client/globals.txt (and the variant\'s own) re-attach to window:
   }
   assert.ok(globalNames('AdminPage').includes('aSumCards') && !globalNames('RepPage').includes('aSumCards'));
 });
+
+test('spec 017 fix round 2: a build that fails while swapping puts the old folder back and leaves no temp folders; a lost race is tolerated', () => {
+  const os = require('node:os');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-swap-'));
+  const out = path.join(base, 'dist');
+  try {
+    build({ outDir: out });
+    const before = fs.readFileSync(path.join(out, 'Links.html'), 'utf8');
+    fs.writeFileSync(path.join(out, 'marker.txt'), 'old');
+    const real = fs.renameSync;
+    // (the swap's second rename fails with a real error, not a race)
+    fs.renameSync = (from, to) => { if (String(to) === out && String(from).includes('.tmp-')) throw Object.assign(new Error('disk'), { code: 'EACCES' }); return real(from, to); };
+    try { assert.throws(() => build({ outDir: out }), /disk/); } finally { fs.renameSync = real; }
+    assert.equal(fs.readFileSync(path.join(out, 'marker.txt'), 'utf8'), 'old', 'the old dist is back');
+    assert.equal(fs.readFileSync(path.join(out, 'Links.html'), 'utf8'), before);
+    assert.deepEqual(fs.readdirSync(base), ['dist'], 'no .tmp- or .old- folder left');
+    // A lost race (the other process already put its folder there): fine.
+    fs.renameSync = (from, to) => {
+      if (String(to) === out && String(from).includes('.tmp-')) { fs.mkdirSync(out); fs.writeFileSync(path.join(out, 'Links.html'), 'other'); throw Object.assign(new Error('exists'), { code: 'ENOTEMPTY' }); }
+      return real(from, to);
+    };
+    try { build({ outDir: out }); } finally { fs.renameSync = real; }
+    assert.deepEqual(fs.readdirSync(base).sort(), ['dist']);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});

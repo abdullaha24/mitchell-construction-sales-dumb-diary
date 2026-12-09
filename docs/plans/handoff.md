@@ -39,9 +39,10 @@ owner OK first**):
    - Split client HTML/CSS/JS into modular `client/` files, add `scripts/build.js` (`npm run build`),
      remove runtime regex stripping (`servedHtml_`) from `src/webapp.js`, tighten pins (`≤ 65 KB` / `≤ 85 KB`).
    - Fix backend bottlenecks in `src/sites.js` / `src/salesman.js`: O(1) monotonic `id_counters` in
-     `ScriptProperties` (taken before any write of a save), `CacheService` dedup with, on a miss, a bounded
-     bottom-up 14-day tail of `Activity` (`readActivityTail_`; fix round 1: always 14 days, `lateRetry` no
-     longer matters; the tail stops at a block whose newest time is old; 0 whole-`Activity` reads on saves),
+     `ScriptProperties` (taken before any write of a save), `CacheService` dedup with, on a miss, a narrow
+     read of `Activity`'s `save_id` column (`savedRows_`, order-independent; fix round 2) plus one 60-row block at the
+     bottom for the ID guard (`readActivityTail_`); `lateRetry` no longer matters; a `pending:` cache marker
+     stops a half-written save from running again; 0 whole-`Activity` reads on saves,
      batched `writeRowPatch_` (replacing cell-by-cell `setCells_`; two runs share one write only across
      known number / Date / blank cells, never a text, the phone or an owner's column), and fold `repScoreboard` into `repLoad` (1 open round-trip).
    - Run `npm run check` + `npm run check:browser` + cold review → push & deploy M1!

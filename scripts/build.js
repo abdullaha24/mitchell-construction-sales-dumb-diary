@@ -173,12 +173,20 @@ function build(options = {}) {
     put('Page.html', buildError(minify));
     put('Links.html', buildLinks(minify));
     // Swap it in: the old folder is moved aside (not deleted first), then the new one renamed into place. Another
-    // process building the same folder at the same moment may win either step: its output is the same, so that
-    // is fine; only a folder that is still missing afterwards is an error.
+    // process building the same folder at the same moment may win a step: only "not there" / "not empty" races
+    // (ENOENT, ENOTEMPTY, EEXIST) are tolerated, and only if a built folder is there afterwards; anything else
+    // puts the old folder back and fails, so a failed build never leaves a missing or half-new dist/.
     const old = `${outDir}.old-${process.pid}`;
-    try { fs.renameSync(outDir, old); } catch (e) { /* none there, or the other process moved it */ }
-    try { fs.renameSync(tmp, outDir); } catch (e) {
-      if (!fs.existsSync(path.join(outDir, 'Links.html'))) throw e;
+    const race = (/** @type {any} */ e) => !!e && ['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code);
+    let moved = false;
+    try { fs.renameSync(outDir, old); moved = true; } catch (e) { if (!race(e)) throw e; }
+    try {
+      fs.renameSync(tmp, outDir);
+    } catch (e) {
+      if (race(e) && fs.existsSync(path.join(outDir, 'Links.html'))) { /* the other process's identical output stands */ } else {
+        if (moved) { try { fs.rmSync(outDir, { recursive: true, force: true }); fs.renameSync(old, outDir); } catch (e2) { /* nothing more to do */ } }
+        throw e;
+      }
     }
     fs.rmSync(old, { recursive: true, force: true });
   } finally {
