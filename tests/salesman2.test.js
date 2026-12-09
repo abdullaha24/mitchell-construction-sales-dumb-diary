@@ -210,15 +210,10 @@ test('+ Site: for one of his customers or a new one; never another salesman\'s c
   assert.equal(site(w, r.site.id).party_id, party);
 });
 
-test('customers: add, edit (the sites with the old number follow), a number is not removed, never another salesman\'s', () => {
+test('customers: edit (the sites with the old number follow), a number is not removed, never another salesman\'s', () => {
   const w = world();
   const party = w.partyOf('S000001');
-  const addParty = (input) => plain(w.s.forSalesman_(() => w.s.saveAddParty_(w.diary, { rep: 'RIA', region: 'North' }, input, new Date(), input.saveId).result));
-  let r = addParty({ name: 'Solo Customer', buyerType: 'Dealer', contactName: 'Q', phone: '0300 7770001', saveId: sid() });
-  assert.equal(r.ok, true);
-  r = addParty({ name: 'Solo Again', buyerType: 'Dealer', phone: '0300 7770001', saveId: sid() });
-  assert.equal(r.existing, true);
-  r = plain(w.s.repEditParty(W.RIA, party, { name: 'Renamed', buyerType: 'Dealer', contactName: 'Asif', phone: '0300 1234999', saveId: sid() }));
+  let r = plain(w.s.repEditParty(W.RIA, party, { name: 'Renamed', buyerType: 'Dealer', contactName: 'Asif', phone: '0300 1234999', saveId: sid() }));
   assert.equal(r.ok, true);
   assert.equal(r.party.phone, '923001234999');
   assert.equal(site(w, 'S000001').contact_phone, '923001234999', 'the site that carried the old number follows');

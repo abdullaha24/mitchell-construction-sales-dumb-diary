@@ -23,10 +23,10 @@ function outcomeStage_(/** @type {string} */ outcome) {
  * client/shared/work-rule.js, between its BEGIN / END markers); tests/workrule.test.js runs both over a table of inputs and
  * through saveOutcome_ itself, so the page shows what the server will do. A blank Rs. (`w.value` null) on the stage a site
  * is at means "unchanged", never 0.
- * @param {{ valueStages: string[], closedStages: string[], zombiePushes: number }} r
+ * @param {{ valueStages: string[], closedStages: string[], zombiePushes: number, noAnswerResets: boolean }} r
  * @param {{ stage: string, value: number | null, terms: string, followUp: string, pushes: number }} b the site now
  * @param {{ outcome: string, stage: string, value: number | null, terms: string, followUp: string, tag: string, note: string, phone: string, alive: boolean }} w what he sends
- * @returns {{ stageChanged: boolean, money: boolean, real: boolean, zombie: boolean, nothing: boolean }}
+ * @returns {{ stageChanged: boolean, money: boolean, real: boolean, zombie: boolean, nothing: boolean, push: boolean }}
  */
 function workVerdict_(r, b, w) {
   const valued = r.valueStages.includes(w.stage);
@@ -37,15 +37,20 @@ function workVerdict_(r, b, w) {
   const stageChanged = !same;
   const money = valued && (value !== b.value || terms !== b.terms);
   const real = stageChanged || money || !!w.tag || !!w.note || w.outcome === 'noanswer' || !!w.phone;
-  // pushed 3 times with no progress: a ✓ Met or an empty push that moves nothing, unless he said it is still alive
+  // A bare No answer is work (worked_at); whether it also resets the push count is ONE switch (NO_ANSWER_RESETS_PUSHES): when
+  // it does not, it counts as one more push and meets the zombie question like an empty push does.
+  const push = w.outcome === 'noanswer' && !stageChanged && !money && !w.tag && !w.note && !w.phone && !r.noAnswerResets;
   // (a push that keeps its date is "nothing to save" first: checkUpdate_ says so before anything else is asked)
   const nothing = !real && w.followUp === b.followUp;
-  const zombie = !nothing && b.pushes >= r.zombiePushes && !stageChanged && (w.outcome === 'met' || !real) && !w.alive;
-  return { stageChanged, money, real, zombie, nothing };
+  // pushed 3 times with no progress: a ✓ Met or an empty push that moves nothing, unless he said it is still alive
+  const zombie = !nothing && b.pushes >= r.zombiePushes && !stageChanged && (w.outcome === 'met' || !real || push) && !w.alive;
+  return { stageChanged, money, real, zombie, nothing, push };
 }
 
 /** The rule's stage lists, from the server's constants. */
-function workRules_() { return { valueStages: VALUE_STAGES, closedStages: CLOSED_STAGES, zombiePushes: ZOMBIE_PUSHES }; }
+/** Does a bare No answer reset the 3-push zombie count? (the owner's call; the one place it is decided) */
+const NO_ANSWER_RESETS_PUSHES = true;
+function workRules_() { return { valueStages: VALUE_STAGES, closedStages: CLOSED_STAGES, zombiePushes: ZOMBIE_PUSHES, noAnswerResets: NO_ANSWER_RESETS_PUSHES }; }
 
 /** A context tag as the Lists have it: spaces tidied the same way on both sides, so a tag never fails on its spacing. */
 function tagKey_(/** @type {any} */ v) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''; }
@@ -138,7 +143,7 @@ function saveOutcome_(diary, salesman, siteId, input, now, saveId) {
     const moneyChanged = verdict.money;
     // The zombie rule (S17-3), on the server: a ✓ Met (or an empty push) with no stage move on a site pushed 3 times.
     if (verdict.zombie) return zombieReply_(row);
-    if (pushes >= ZOMBIE_PUSHES && !stageChanged && (outcome === 'met' || !real) && !tag) return fail_('Tap a tag to show it is still alive.');
+    if (pushes >= ZOMBIE_PUSHES && !stageChanged && (outcome === 'met' || !real || verdict.push) && !tag) return fail_('Tap a tag to show it is still alive.');
     const followUp = update.followUp ? dayStart_(update.followUp) : '';
     const warning = update.phone ? phoneOwners_(sites, update.phone, tidyCode_(row.rep), text_(row.site_id)) : noWarning_();
 

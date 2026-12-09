@@ -1,5 +1,5 @@
 // ---- The Admin's laptop Review (spec 017 M5, §5.3): the Summary tab on a wide screen. Loaded only then (adminPageReviewCode),
-// as one function that gets the page's own helpers through X (window.AX, built by client/admin2/review-load.js). Everything from
+// as one function that gets the page's own helpers through X (window.AX, built by client/admin2/core.js). Everything from
 // the server goes on screen with textContent, never as HTML. The numbers are the server's (adminPageReview): nothing is counted here.
 var A = X.A, el = X.el, $ = X.$, rs = X.rs, k = X.k;
 var PERIODS = [['this-week', 'This week'], ['last-week', 'Last week'], ['this-month', 'This month'], ['last-month', 'Last month']];

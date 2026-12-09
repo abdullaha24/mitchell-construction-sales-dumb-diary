@@ -7,6 +7,9 @@
 const NO_LINK_MESSAGE = "This link doesn't work. Ask the admin for a new one.";
 const TRY_AGAIN_MESSAGE = 'Something went wrong. Try again in a minute.';
 
+/** The Sales Diary the running salesman call opened (requireRep_), for the version stamp. @type {GoogleAppsScript.Spreadsheet.Spreadsheet | null} */
+let stampDiary_ = null;
+
 /**
  * Runs a salesman function so that only our own plain messages reach his page; Google's own
  * error text (which can name sheets or IDs) becomes "Something went wrong".
@@ -15,6 +18,7 @@ const TRY_AGAIN_MESSAGE = 'Something went wrong. Try again in a minute.';
  * @returns {T}
  */
 function forSalesman_(work) {
+  stampDiary_ = null;
   try {
     return stamped_(work());
   } catch (error) {
@@ -33,7 +37,8 @@ function forSalesman_(work) {
  */
 function stamped_(reply) {
   if (!reply || typeof reply !== 'object' || Array.isArray(reply)) return reply;
-  if (PropertiesService.getScriptProperties().getProperty(SCHEMA_KEY) !== SCHEMA_V2) return reply;
+  // (the same v2 test as doGet and `withVersion_`: the flag AND both tabs; the diary this call opened)
+  if (!stampDiary_ || !schemaV2_(stampDiary_)) return reply;
   return { ...reply, appVersion: APP_VERSION, appUrl: WEB_APP_URL };
 }
 
@@ -49,6 +54,7 @@ function requireRep_(k) {
   const diary = openSalesDiary_();
   const visitor = whoIsVisiting_(k, diary);
   if (visitor.kind !== 'rep') throw new Error(NO_LINK_MESSAGE);
+  stampDiary_ = diary;
   return { salesman: { rep: visitor.rep, region: visitor.region, target: visitor.target }, diary, same: visitor.same };
 }
 

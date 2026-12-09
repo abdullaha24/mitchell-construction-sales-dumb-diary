@@ -14,34 +14,35 @@ const { plain } = require('./helpers/load-src');
 const FILE = fs.readFileSync(path.join(__dirname, '..', 'client', 'shared', 'work-rule.js'), 'utf8');
 const block = FILE.slice(FILE.indexOf('// ---- BEGIN work rule'), FILE.indexOf('// ---- END work rule'));
 const pageRule = new Function(`${block}; return workVerdict;`)();
-const R = { valueStages: ['Rate Quoted', 'Won (Order)'], closedStages: ['Won (Order)', 'Lost / Dead'], zombiePushes: 3 };
+const R = { valueStages: ['Rate Quoted', 'Won (Order)'], closedStages: ['Won (Order)', 'Lost / Dead'], zombiePushes: 3, noAnswerResets: true };
 const STAGES = ['Visited / Lead', 'Sample / Trial', 'Rate Quoted', 'Won (Order)', 'Lost / Dead'];
 
 test('the page rule and the server rule agree over a table of inputs', () => {
   const w = W.buildV2World();
   const serverRule = w.s.workVerdict_;
   let n = 0;
-  for (const bStage of STAGES) for (const wStage of STAGES) for (const outcome of ['met', 'noanswer', 'sample', 'quote', 'won', 'lost'])
+  for (const noAnswerResets of [true, false]) for (const bStage of STAGES) for (const wStage of STAGES) for (const outcome of ['met', 'noanswer', 'sample', 'quote', 'won', 'lost'])
     for (const value of [null, 450000, 1000]) for (const terms of ['', 'Cash', 'Credit']) for (const tag of ['', 'Rate shared'])
       for (const note of ['', 'hello']) for (const phone of ['', '923001234567']) for (const pushes of [0, 3]) for (const alive of [false, true])
         for (const followUp of ['', '2026-12-10', '2026-12-12']) {
           const b = { stage: bStage, value: R.valueStages.includes(bStage) ? 450000 : null, terms: R.valueStages.includes(bStage) ? 'Credit' : '', followUp: '2026-12-10', pushes };
           const x = { outcome, stage: wStage, value, terms, followUp, tag, note, phone, alive };
-          assert.deepEqual(plain(pageRule(R, b, x)), plain(serverRule(R, b, x)), JSON.stringify([b, x]));
+          const rule = { ...R, noAnswerResets };
+          assert.deepEqual(plain(pageRule(rule, b, x)), plain(serverRule(rule, b, x)), JSON.stringify([rule, b, x]));
           n++;
         }
-  assert.ok(n > 100000);
+  assert.ok(n > 200000);
 });
 
 test('a blank Rs. on the stage a site is at means "unchanged", never 0', () => {
   const b = { stage: 'Rate Quoted', value: 450000, terms: 'Credit', followUp: '2026-12-10', pushes: 0 };
   const v = pageRule(R, b, { outcome: 'met', stage: 'Rate Quoted', value: null, terms: '', followUp: '2026-12-10', tag: '', note: '', phone: '', alive: false });
-  assert.deepEqual(plain(v), { stageChanged: false, money: false, real: false, zombie: false, nothing: true });
+  assert.deepEqual(plain(v), { stageChanged: false, money: false, real: false, zombie: false, nothing: true, push: false });
 });
 
 test('the page rule says what the real save does (empty push, nothing to save, real work, zombie)', () => {
   const rules = plain(W.buildV2World().s.repLoad(W.RIA).rules);
-  const r = { valueStages: rules.valueStages, closedStages: rules.closedStages, zombiePushes: rules.zombiePushes };
+  const r = { valueStages: rules.valueStages, closedStages: rules.closedStages, zombiePushes: rules.zombiePushes, noAnswerResets: rules.noAnswerResets };
   const stageOf = { met: '', noanswer: '', sample: 'Sample / Trial', quote: 'Rate Quoted', won: 'Won (Order)' };
   let compared = 0;
   for (const outcome of ['met', 'noanswer', 'sample', 'quote', 'won']) for (const value of ['', '450000', '600000']) for (const tag of ['', 'Rate shared'])
@@ -67,4 +68,15 @@ test('the page rule says what the real save does (empty push, nothing to save, r
       compared++;
     }
   assert.ok(compared > 200, `${compared} compared`);
+});
+
+test('whether a bare No answer resets the push count is ONE switch: the server sends it, both rules read it', () => {
+  const w = W.buildV2World();
+  assert.equal(plain(w.s.repLoad(W.RIA)).rules.noAnswerResets, true);
+  const b = { stage: 'Visited / Lead', value: null, terms: '', followUp: '2026-12-10', pushes: 3 };
+  const x = { outcome: 'noanswer', stage: 'Visited / Lead', value: null, terms: '', followUp: '2026-12-11', tag: '', note: '', phone: '', alive: false };
+  assert.equal(pageRule({ ...R, noAnswerResets: true }, b, x).zombie, false, 'resets: a No answer is progress');
+  const off = pageRule({ ...R, noAnswerResets: false }, b, x);
+  assert.deepEqual([off.zombie, off.push, off.real], [true, true, true], 'does not reset: one more push, and the zombie question');
+  assert.deepEqual(plain(w.s.workVerdict_({ ...R, noAnswerResets: false }, b, x)), plain(off));
 });

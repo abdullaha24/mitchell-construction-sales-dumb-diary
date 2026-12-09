@@ -56,7 +56,7 @@ Node 22 or newer. All checks run locally with no Google account.
 | Command | Does |
 | --- | --- |
 | `npm install` | Installs the pinned tools (clasp, esbuild, TypeScript, Apps Script types). `npm ci` on a clean clone. |
-| `npm run build` | `scripts/build.js` (ADR-0017): `client/` (readable page sources) + `src/` (server code) → `dist/`, the folder clasp pushes: the server `.js` copied as it is, the pages built whole and minified (`RepPage.html`, `RepPage2.html`, `AdminPage.html`, `Page.html`, `Links.html`, `HandOver.html`). No Google account. |
+| `npm run build` | `scripts/build.js` (ADR-0017): `client/` (readable page sources) + `src/` (server code) → `dist/`, the folder clasp pushes: the server `.js` copied as it is, the pages built whole and minified (`RepPage.html`, `RepPage2.html`, `AdminPage.html`, `AdminPage2.html`, `Page.html`, `Links.html`, `HandOver.html`, and `ReviewCode.html`, the laptop Review's code). No Google account. |
 | `npm test` | Build, then all tests: `node --test "tests/**/*.test.js"`. |
 | `npm run typecheck` | `tsc -p .`: type-checks `src/` (plain JS with JSDoc). |
 | `npm run check` | Type check, then build and tests. **Must pass before every commit.** |

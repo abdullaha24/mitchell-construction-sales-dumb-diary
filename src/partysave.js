@@ -80,48 +80,6 @@ function hisParty_(parties, partyId, rep) {
     ? parties.rows.find((r) => text_(r.party_id) === partyId && tidyCode_(r.rep) === rep) : undefined;
 }
 
-/**
- * Adds a customer on its own (name, buyer type, contact, number, usual area). A customer he already has with that
- * number is returned instead (nothing is written twice).
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
- * @param {{ rep: string, region: string }} salesman
- * @param {any} input { name, buyerType, contactName, phone, area, saveId }
- * @param {Date} now
- * @param {string} saveId
- * @returns {SaveOutcome}
- */
-function saveAddParty_(diary, salesman, input, now, saveId) {
-  const key = salesman.rep;
-  return oncePerSave_(key, saveId, fingerprintOf_('', input), 'report', (_redo, gate) => {
-    const parties = readTab_(diary, DIARY_TABS.parties);
-    const activity = readActivityTail_(diary, Infinity);
-    const lists = readTab_(diary, DIARY_TABS.lists);
-    if (savedRow_(savedRows_(activity, key, saveId), key, saveId)) {
-      const done = savedRows_(activity, key, saveId).rows.find((r) => text_(r.party_id));
-      const row = done ? hisParty_(parties, text_(done.party_id), key) : undefined;
-      return { ok: true, party: row ? partyCoreOf_(row) : null, repeat: true };
-    }
-    const unsure = unsureReply_(gate, false, () => undefined);
-    if (unsure) return unsure;
-    const checked = checkSiteFields_({ ...(input && typeof input === 'object' ? input : {}), products: [] }, choicesFor_(lists, salesman.region));
-    if (!checked.ok) return checked;
-    const f = checked.fields;
-    const hit = f.phone ? partyWithPhone_(parties, key, f.phone) : null;
-    if (hit) {
-      const row = parties.rows.find((r) => text_(r.party_id) === hit.id);
-      return { ok: true, party: partyCoreOf_(row || {}), existing: true };
-    }
-    const [id] = nextIds_('P', parties, 'party_id', 1);
-    const values = partyValues_(id, draftOfNewSite_(salesman, f, now), now);
-    const [ids] = activityIds_(activity, 1);
-    const created = [partyCreatedRow_(activity, ids[0], now, key, '', values, saveId || '')];
-    gate.begin({ siteId: '', ids });
-    appendParty_(parties, values);
-    appendRows_(activity.sheet, created); // last: the marker
-    return { ok: true, party: partyCoreOf_(values) };
-  });
-}
-
 const NO_PARTY_MESSAGE = "That customer isn't in the diary.";
 const PARTY_CHANGED_MESSAGE = 'This customer was changed a moment ago. Here it is now: check it and save again.';
 

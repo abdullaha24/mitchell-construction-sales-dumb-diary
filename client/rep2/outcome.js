@@ -198,7 +198,7 @@ function outCard(s, st, day) {
   if (tidyPhone(O.phone)) c.phone = tidyPhone(O.phone);
   if (O.outcome === 'won' && O.products.length) c.products = O.products.slice();
   c.worked = today;
-  delete c.pushes;
+  if (outVerdict(s).push) c.pushes = (s.pushes || 0) + 1; else delete c.pushes;
   return c;
 }
 function saveOut() {

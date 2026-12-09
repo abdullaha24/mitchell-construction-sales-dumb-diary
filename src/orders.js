@@ -534,7 +534,7 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
   // push_count (S17-3): a stage change, a closed site or any real work resets it; an empty same-stage update is one more push.
   const moneyChanged = VALUE_STAGES.includes(update.stage) && (update.value !== before.value || update.terms !== before.terms);
   const real = update.stage !== before.stage || !!update.note || !!update.phone ||
-    !!update.contact || moneyChanged || !!(input && typeof input === 'object' && (input.noAnswer === true || input.tag));
+    !!update.contact || moneyChanged || !!(input && typeof input === 'object' && ((input.noAnswer === true && NO_ANSWER_RESETS_PUSHES) || input.tag));
   const pushCell = actor === ADMIN_ACTOR || update.contactOnly ? {} : v2PushCell_(row, real ? 0 : countOf_(row.push_count) + 1);
   return {
     ok: true,

@@ -60,7 +60,7 @@ function loadV2_(salesman, diary) {
     ...(facts.length > ORDERS_SENT ? { more: true } : {}),
     ...choicesFor_(lists, salesman.region),
     outcomeTags: outcomeTagsOf_(lists),
-    rules: { ...pageRules_(), orderDaysBack: ORDER_DAYS_BACK, zombiePushes: ZOMBIE_PUSHES },
+    rules: { ...pageRules_(), orderDaysBack: ORDER_DAYS_BACK, zombiePushes: ZOMBIE_PUSHES, noAnswerResets: NO_ANSWER_RESETS_PUSHES },
     ...(scoreboard ? { scoreboard } : {}),
   };
 }
