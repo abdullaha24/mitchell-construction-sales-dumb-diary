@@ -26,6 +26,11 @@ const W = new Date('2026-10-03T05:00:00Z');   // last worked
 const N = new Date('2026-10-02T05:00:00Z');   // note written
 
 /** Today in Karachi, `offsetDays` away, worked out without src/. */
+/** The quick follow-ups never land on a Sunday (spec 015): that day moves to the Monday. */
+function workKarachiDay(offsetDays) {
+  const d = karachiDay(offsetDays);
+  return new Date(`${d}T00:00:00Z`).getUTCDay() === 0 ? karachiDay(offsetDays + 1) : d;
+}
 function karachiDay(offsetDays = 0) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' })
     .format(new Date());
@@ -178,12 +183,12 @@ for (const [choice, days] of [['tomorrow', 1], ['3days', 3], ['1week', 7]]) {
     const reply = plain(w.s.repSnoozeSite(RIA, 'S000001', { followUp: choice }));
     assert.equal(reply.ok, true);
     const after = rowOf(w, 1);
-    assert.equal(after.next_followup.toISOString(), dayStart(karachiDay(days)).toISOString());
+    assert.equal(after.next_followup.toISOString(), dayStart(workKarachiDay(days)).toISOString());
     assert.ok(after.updated_at.getTime() > before.updated_at.getTime());
     for (const kept of SITES.filter((h) => !['next_followup', 'updated_at'].includes(h))) {
       assert.deepEqual(after[kept], before[kept], kept); // worked_at too: snooze is not work (P6-2)
     }
-    assert.equal(reply.site.followUp, karachiDay(days));
+    assert.equal(reply.site.followUp, workKarachiDay(days));
     assert.equal(reply.site.worked, '2026-10-03', 'still going cold');
     assert.deepEqual(rowOf(w, 2), rowOf(world(), 2), "SH's row is untouched");
   });
@@ -194,7 +199,7 @@ test('Snooze: one snooze row in Activity, and nothing typed becomes a formula', 
   w.s.repSnoozeSite(RIA, 'S000001', { followUp: '3days' });
   const a = lastActivity(w);
   assert.ok(isDate(a.timestamp));
-  assert.equal(a.next_followup.toISOString(), dayStart(karachiDay(3)).toISOString());
+  assert.equal(a.next_followup.toISOString(), dayStart(workKarachiDay(3)).toISOString());
   assert.deepEqual({ ...a, timestamp: 'D', next_followup: 'D' }, {
     activity_id: 'A0000008', timestamp: 'D', rep: 'RIA', site_id: 'S000001', action: 'snooze', from_stage: '',
     to_stage: '', value_rs: '', payment_terms: '', lost_reason: '', note: '', next_followup: 'D', save_id: '',
