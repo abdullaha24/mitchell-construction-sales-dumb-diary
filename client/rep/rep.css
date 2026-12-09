@@ -1,0 +1,5 @@
+.target .meter { height: 6px; margin: 4px 0 2px; max-width: 320px; }
+#history, #newOrder { margin: 10px 0 0 8px; }
+.quick .met { color: var(--green); }
+#histList div { padding: 9px 2px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+#dupes .plain { margin: 6px 6px 0 0; color: var(--blue); }

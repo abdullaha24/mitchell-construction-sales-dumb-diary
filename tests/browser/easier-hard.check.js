@@ -9,7 +9,7 @@
 // blocked; the version before's keys forgotten with a dead link.
 // Fix round 2: History's More past 6,000 rows; a dead link with a second tab open; a link made again
 // after the old one's save was refused; a slow save never sent twice by another tab; a late answer to
-// an old "which landed"; saves on the kept list counted once the opening fails; the tighter styles.
+// an old "which landed"; saves on the kept list counted once the opening fails; the built styles.
 // Real doGet and server code on fake sheets; Chromium at 360 x 740.
 // Run: npm run check:browser. ONLY=<case> runs one case (e.g. ONLY=tabs).
 
@@ -29,20 +29,6 @@ try {
 const { SITES, ACTIVITY, RIA, ADMIN, TODAY, addDays, weekday, buildWorld, stub } = require('./easier-world');
 
 const RIA2 = 'b'.repeat(64);
-// The reviewers' adversarial style block (fix round 3), without the quoted strings servedCss_ leaves alone.
-const ADVERSARIAL_CSS = `<style>
-    .a .b , .c>.d { margin : 0 auto ; }
-    a :hover { color: red }
-    .k { width: calc(1px + 2px); padding: max(16px, calc(50% - 550px)); }
-    @media screen and (min-width: 900px) and (max-width: 1200px), print { .m { color: blue !important; } }
-    .u { background: url(data:image/png;base64,AAAA) no-repeat, url(x.png); }
-    .z { transition: opacity .2s ease-in, transform .2s; }
-    :root { --v: 1px  2px; }
-    .q:not(.r) .s { top: 0 }
-    .t
-    :hover { color: green }
-    input:focus-visible, .b:active:not(:disabled) { outline: 2px solid; }
-  </style>`;
 const HOUR = 3600 * 1000;
 const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes(name);
 
@@ -452,62 +438,46 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
   }
 
   if (want('css')) {
-    // Fix rounds 2-3: the tighter served styles (servedCss_) are the same styles. (1) Every <style> block
-    // production serves through servedHtml_ (App.html, Rep.html, Admin.html; Links.html and Page.html
-    // are served as they are) and an adversarial block: every rule as the browser parsed it (cssText,
-    // @media blocks and their rules, state selectors) tight against untouched. (2) The salesman's and
-    // the admin's pages as served, all screens shown: every element's computed style the same.
+    // ADR-0017: the built (minified) styles are the same styles as the readable ones. The salesman's and
+    // the admin's pages, the Links window and the error page, each built both ways: every element's
+    // computed style the same, all screens shown (scripts removed, [hidden] forced off), at a phone's
+    // width and at the laptop's (the wide layout, 900 px and over).
     console.error('case css');
     const world = buildWorld();
-    const src = (name) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', `${name}.html`), 'utf8');
-    const blocks = [];
-    for (const name of ['App', 'Rep', 'Admin']) for (const m of src(name).matchAll(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi)) blocks.push([name, m[0]]);
-    blocks.push(['adversarial', ADVERSARIAL_CSS]);
-    const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
-    const page = await context.newPage();
-    const rules = () => {
-      const all = (list) => [...list].flatMap((r) => [r.cssText, ...(r.cssRules ? all(r.cssRules) : [])]);
-      return [...document.styleSheets].flatMap((s) => all(s.cssRules));
-    };
-    let compared = 0;
-    for (const [name, block] of blocks) {
-      const loose = world.s.servedCode_(block, false);
-      const tight = world.s.servedCss_(loose);
-      assert.ok(tight.length < loose.length, `${name}: made tighter`);
-      await page.setContent(`<html><head>${loose}</head><body></body></html>`);
-      const a = await page.evaluate(rules);
-      await page.setContent(`<html><head>${tight}</head><body></body></html>`);
-      const b = await page.evaluate(rules);
-      assert.ok(a.length > 3, `${name}: ${a.length} rules`);
-      assert.deepEqual(b, a, `${name}: every rule as parsed`);
-      compared += a.length;
-      // (as production serves it)
-      if (name !== 'adversarial') {
-        const served = [world.s.doGet({ parameter: { k: RIA } }).getContent(), world.s.doGet({ parameter: { k: ADMIN } }).getContent()];
-        assert.ok(served.some((html) => html.includes(tight)), `${name}: served tight`);
-      }
-    }
-    assert.ok(compared > 150, `${compared} rules compared`);
-    const loosen = (html) => {
-      let out = html;
-      for (const [, block] of blocks) out = out.split(world.s.servedCss_(world.s.servedCode_(block, false))).join(world.s.servedCode_(block, false));
-      return out;
-    };
+    const { build } = require('../../scripts/build');
+    const { DIST_DIR } = require('../helpers/dist');
+    const readableDir = fs.mkdtempSync(path.join(os.tmpdir(), 'salesdiary-readable-'));
+    build({ outDir: path.join(readableDir, 'out'), minify: false });
+    const readable = (name) => fs.readFileSync(path.join(readableDir, 'out', `${name}.html`), 'utf8');
+    const built = (name) => fs.readFileSync(path.join(DIST_DIR, `${name}.html`), 'utf8');
     const still = (html) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace('</head>', '<style>[hidden]{display:block!important}</style></head>');
     const computed = () => [...document.querySelectorAll('*')].map((n) => { const c = getComputedStyle(n); return [...c].map((p) => c.getPropertyValue(p)).join('|'); });
-    for (const k of [RIA, ADMIN]) {
-      const html = world.s.doGet({ parameter: { k } }).getContent();
-      const tight = still(html);
-      const plain = still(loosen(html));
-      assert.ok(plain.length > tight.length);
-      await page.setContent(tight);
-      const a = await page.evaluate(computed);
-      await page.setContent(plain);
-      const b = await page.evaluate(computed);
-      assert.ok(a.length > 50 && a.length === b.length);
-      for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i], `element ${i} styled differently`);
+    const pages = [];
+    for (const [k, name] of [[RIA, 'RepPage'], [ADMIN, 'AdminPage']]) {
+      const served = world.s.doGet({ parameter: { k } }).getContent();
+      const data = /<div id="data" hidden>[^<]*<\/div>/.exec(served)[0];
+      assert.ok(served.includes(built(name).slice(0, 300).replace('<?= data ?>', '')), `${name}: doGet serves the built page`);
+      pages.push([name, still(served), still(readable(name).replace(/<div id="data" hidden><\?= data \?><\/div>/, data))]);
     }
-    await context.close();
+    for (const name of ['Links', 'Page']) pages.push([name, still(built(name)), still(readable(name))]);
+    let compared = 0;
+    for (const width of [360, 1280]) {
+      const context = await browser.newContext({ viewport: { width, height: 740 } });
+      const page = await context.newPage();
+      for (const [name, tight, plain] of pages) {
+        assert.ok(plain.length > tight.length, `${name}: the built page is smaller`);
+        await page.setContent(tight);
+        const a = await page.evaluate(computed);
+        await page.setContent(plain);
+        const b = await page.evaluate(computed);
+        assert.ok(a.length > 5 && a.length === b.length, `${name}: same elements`);
+        for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i], `${name} at ${width} px: element ${i} styled differently`);
+        compared += a.length;
+      }
+      await context.close();
+    }
+    assert.ok(compared > 600, `${compared} elements compared`);
+    fs.rmSync(readableDir, { recursive: true, force: true });
   }
 
   if (want('gone')) {

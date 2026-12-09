@@ -1,0 +1,5 @@
+# The admin's page's own names the browser checks use (see client/globals.txt).
+A
+DM
+aDailyGo
+aSumCards

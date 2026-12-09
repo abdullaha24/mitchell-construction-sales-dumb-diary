@@ -137,7 +137,7 @@ function stub() {
   assert.equal(await page.evaluate(() => window.__xss), undefined);
   assert.equal(await page.locator('.card').nth(0).locator('.nonum').count(), 1);
   assert.equal(await page.locator('.card').nth(1).locator('.nonum').count(), 0);
-  assert.deepEqual(await calls(), ['repLoad', 'repScoreboard'], 'spec 015: the light page asks for his data, then his scoreboard');
+  assert.deepEqual(await calls(), ['repLoad'], 'spec 015: the light page asks for his data; spec 017 M1: his scoreboard comes with it (one trip)');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360, 'no sideways scrolling');
   if (shots) await page.screenshot({ path: path.join(shots, 'app-list.png') });
 

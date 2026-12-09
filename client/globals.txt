@@ -1,0 +1,34 @@
+# Page names the browser checks (tests/browser/*.check.js) read or set on the page (`window`).
+# The build shortens every other top-level name; these are re-attached to `window` by name
+# (scripts/build.js), so `page.waitForFunction(() => window.fresh)` and `page.evaluate(() => queue.length)`
+# keep working. One name per line; each must be declared at the top level of the page script (the build
+# checks), and each should be one a check really uses: every name here costs a few bytes on the phone.
+fresh
+data
+addDays
+renderList
+queue
+clockGap
+todayKey
+sum
+keep
+saveQueue
+retry
+QUEUE_KEY
+KEY
+screen
+nav
+lastAsk
+asking
+upd
+confirmNoNumber
+banList
+$
+DEAD_KEY
+sender
+TAB_KEY
+TAB
+gone
+DRAFT_KEY
+confirmed
+fetchStored

@@ -1,0 +1,3 @@
+# The salesman's page's own names the browser checks use (see client/globals.txt).
+HS
+listKey

@@ -1,0 +1,28 @@
+<!-- The salesman's own parts (spec 015): inserted by doGet into App.html ONLY on a salesman's page,
+     so the admin's page never carries them (the reverse of Admin.html): the list kept on his phone,
+     his scoreboard, ✓ Met / No answer, History, + New order, the area picker, the Open buttons for
+     his own number and Clear form. Every value goes on screen with textContent, never as HTML.
+     This script runs before App.html's: at its top level it uses nothing of App.html's. -->
+<main id="histView" hidden>
+  <button class="plain" id="histBack">‹ Back</button>
+  <h2 class="section" id="histTitle"></h2>
+  <div id="histList"></div>
+  <div id="histMsg" class="note"></div>
+  <button class="plain more" id="histMore" hidden></button>
+</main>
+<main id="orderView" hidden>
+  <h2 class="section" id="orderTitle"></h2>
+  <label for="o-value">Rs. of this order</label>
+  <input id="o-value" type="text" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="e.g. 15,000">
+  <div class="label">Cash or Credit</div>
+  <div class="pills" id="o-terms"></div>
+  <label for="o-note">Quick note <span class="opt">(optional)</span></label>
+  <textarea id="o-note" rows="2" maxlength="500"></textarea>
+  <div id="o-noteN" class="note" hidden></div>
+  <div id="o-problem" class="note error" hidden></div>
+</main>
+<main id="areaView" hidden>
+  <button class="plain" id="areaBack">‹ Back</button>
+  <div class="section">All areas</div>
+  <div class="pills" id="areaAll"></div>
+</main>

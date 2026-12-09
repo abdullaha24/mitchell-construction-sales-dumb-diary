@@ -1,0 +1,15 @@
+<!-- The admin's screen (spec 008): inserted by doGet into App.html ONLY for a working admin link,
+     so a salesman's page never carries any of it. App.html keeps the site screen, the Update form
+     and the save queue (one copy for both); this part draws the five tabs, the tap-through lists
+     and the admin's extras on cards. Every value goes on screen with textContent, never as HTML.
+     Words on screen say "Admin", never "owner" (owner P7-7). Spec 012: the Daily message screen. -->
+<!-- Spec 012: the Daily message. Share on WhatsApp / Copy (and Copy's fallbacks) are the summary's
+     own, moved onto this screen while it shows (adminShowOnly). -->
+<main id="dailyView" hidden>
+  <button class="plain" id="dailyBack">‹ Back</button>
+  <div class="btnrow" id="dailyDays"><button id="dailyPrev"></button><b id="dailyDay"></b><button id="dailyNext"></button></div>
+  <div class="pills" id="dailyRegions"></div>
+  <div id="dailyMsg" class="note" hidden></div>
+  <button class="plain" id="dailyRetry" hidden>Try again</button>
+  <pre id="dailyText" hidden></pre>
+</main>

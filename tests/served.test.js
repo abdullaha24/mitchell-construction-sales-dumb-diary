@@ -1,17 +1,21 @@
 'use strict';
-// Spec 010 (owner S10-3): pages are served without comments and indentation (servedHtml_), so the
-// phone downloads less and runs exactly the same code. No build step: git keeps the source.
+// ADR-0017 (spec 017 M1): the pages are built whole by scripts/build.js (client/ → dist/), comments,
+// indentation and long names gone, so the phone downloads less and runs exactly the same code. This
+// file checks the built pages (dist/), the markup tidying, and the served-size pins.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { loadSrc, SRC_DIR } = require('./helpers/load-src');
+const { DIST_DIR, ensureBuilt } = require('./helpers/dist');
 const {
   makeSpreadsheet, makeSpreadsheetApp, makeUtilities, makeLockService, makeHtmlService, makeCacheService,
   makePropertiesService,
 } = require('./helpers/fakes');
 const { META_TIME_ZONE, metaDataTabs } = require('./fixtures/meta-data');
+const { minifyMarkup } = require('../scripts/lib/markup');
+const { build, clientScript, globalNames, CLIENT, VARIANTS, SHARED_JS } = require('../scripts/build');
 
 const META_DATA_ID = '11rcjx1eZA9BqwSTIoK66hrs7M8rYisL12GirSzLyrkc';
 const SALES_DIARY_ID = '1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y';
@@ -21,151 +25,39 @@ const SITES = ['site_id', 'rep', 'region', 'site_name', 'buyer_type', 'area', 'c
 const RIA = 'a'.repeat(64);
 const ADMIN = 'c'.repeat(64);
 const D = new Date('2026-11-04T05:00:00Z');
-/** The served-size pins (bytes of the page as served, before the page data is filled in). */
-// Spec 011's budget: the logo (once in App.html), tappable summaries, the wide screen and the new
-// contact person on both pages; the admin's page also the Plan tab and region summaries.
-// Spec 015 (owner S15-17): the salesman's page (App.html + Rep.html) at most 100,000 bytes.
-// Spec 016 (the DESIGN.md look; owner 2026-12-07: "3 KB above the limit is OK"): 100,134 measured, pinned at 100,300.
-const SALESMAN_PIN = 100300;
-// The admin's page (App.html + Admin.html): spec 011 ~107.7 KB; spec 012's Daily message ~111.7 KB; spec 015's shared parts
-// (resend, banner, Back, weekdays, notes, Sundays, repeat orders) ~118.9 KB measured; after spec 015's fix
-// round (arrow functions; the shared queue of his tabs) 117,469; after fix round 2 (styles served tighter)
-// 116,343; after fix round 3 (one time base for waits) 116,400; after fix round 4 (a dead tab stays
-// dead) 116,512; after fix round 5 (its sheet and toast go too) 116,548 measured, pinned at 116,600.
-// Spec 016 (the DESIGN.md look; owner 2026-12-07): ~117,600 measured, pinned at 117,800.
-const ADMIN_PIN = 117800;
+/**
+ * The built-size pins (bytes of dist/RepPage.html and dist/AdminPage.html: what a phone downloads, before the
+ * page data is filled in). Before the build step (v17, minified by regexes at request time): salesman 100,164,
+ * admin 117,643. Spec 017 M1 aimed at 65,000 / 85,000; measured 75,072 / 86,803. Pinned at measured + ~3 KB.
+ */
+const SALESMAN_PIN = 78000;
+const ADMIN_PIN = 90000;
 
-const { s } = (() => {
-  const src = loadSrc({ HtmlService: makeHtmlService(), Utilities: makeUtilities() });
-  return { s: src.sandbox };
-})();
-const served = (html) => s.servedHtml_(html);
-const read = (name) => fs.readFileSync(path.join(SRC_DIR, `${name}.html`), 'utf8');
+ensureBuilt();
+const read = (name) => fs.readFileSync(path.join(DIST_DIR, `${name}.html`), 'utf8');
 
-test('removes HTML comments (also over several lines), indentation and empty lines', () => {
-  assert.equal(served('<div>\n  <!-- one -->\n    <p>Hi</p>\n\n  <!-- two\n       lines -->\n  <span>x</span>\n</div>'),
+
+test('markup: HTML comments (also over several lines), indentation and empty lines go; scriptlets are never touched', () => {
+  assert.equal(minifyMarkup('<div>\n  <!-- one -->\n    <p>Hi</p>\n\n  <!-- two\n       lines -->\n  <span>x</span>\n</div>'),
     '<div>\n<p>Hi</p>\n<span>x</span>\n</div>');
-  assert.equal(served('<p><!-- in line -->text</p>'), '<p>text</p>');
-  assert.equal(served('  <div><?= data ?></div>\n<!-- keeps <?!= part ?> -->'), '<div><?= data ?></div>\n<!-- keeps <?!= part ?> -->',
+  assert.equal(minifyMarkup('<p><!-- in line -->text</p>'), '<p>text</p>');
+  assert.equal(minifyMarkup('  <div><?= data ?></div>\n<!-- keeps <?!= part ?> -->'), '<div><?= data ?></div>\n<!-- keeps <?!= part ?> -->',
     'scriptlets are never touched, even inside a comment');
 });
 
-test('scripts: removes // lines and /* */ comments; never the text of a code line', () => {
-  const source = [
-    '<script>',
-    '      // a comment line',
-    '      var url = \'https://wa.me/?text=\'; // a comment after code stays',
-    '      var s = "// not a comment";',
-    '      /* one line */',
-    '      /* several',
-    '         // lines',
-    '         of comment */',
-    '      var r = /\\/\\/x/.test(s) || /^\\s*\\/\\//.test(s);',
-    '      if (x) { /* inside */ y(); }',
-    '      /* closed */ z();',
-    '',
-    '    </script>',
-  ].join('\n');
-  assert.equal(served(source), [
-    '<script>',
-    'var url = \'https://wa.me/?text=\'; // a comment after code stays',
-    'var s = "// not a comment";',
-    'var r = /\\/\\/x/.test(s) || /^\\s*\\/\\//.test(s);',
-    'if (x) { /* inside */ y(); }',
-    '/* closed */ z();',
-    '</script>',
-  ].join('\n'));
-  assert.equal(served('<script>\n  /* opens\n  closes */ code();\n</script>'), '<script>\n/* opens\ncloses */ code();\n</script>',
-    'a comment that ends in front of code is kept whole');
-});
-
-test('a script with a template literal or a continued string is left exactly as it is', () => {
-  for (const body of ['  var t = `a\n  // b\n  c`;', '  var t = "a\\\n  // b";']) {
-    const source = `<script>\n  // note\n${body}\n</script>`;
-    assert.equal(served(source), source);
-  }
-});
-
-/** Runs a page's script (source or served) and returns what it left in x, y and z. */
-function runScript(html) {
-  const body = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
-  const context = vm.createContext({});
-  try { vm.runInContext(`${body}\n;globalThis.out = [typeof x === 'undefined' ? null : x, typeof y === 'undefined' ? null : y,
-    typeof z === 'undefined' ? null : z];`, context); } catch (e) { return `threw ${e.name}`; }
-  return JSON.stringify(context.out);
-}
-
-test('adversarial scripts: whatever the comments, the served script does what the source does', () => {
-  const cases = [
-    // A second comment opened on a line: the lines after it are inside it until its */.
-    '<script>\n  /* a */ /* b\n  /* c\n  */\n  var x = 1;\n</script>',
-    '<script>\n  var y = 2; /* b\n  // still inside */\n  var z = 3;\n</script>',
-    '<script>\n  /* a */ var x = 1; /* b\n  /* c */\n  var y = 2;\n</script>',
-    '<script>\n  var x = "/*";\n  // note\n  var y = 2;\n</script>',
-    '<script>\n  var x = /a\\/*b/.source;\n  /* note */\n  var y = 2;\n</script>',
-    '<script>\n  /* one */ /* two */\n  var x = 1;\n</script>',
-  ];
-  for (const source of cases) {
-    assert.equal(runScript(served(source)), runScript(source), source);
-    assert.ok(!runScript(source).startsWith('threw'), `the case itself runs: ${source}`);
-  }
-});
-
-test('a backtick anywhere in a script (even in a comment) keeps the script exactly as written', () => {
-  for (const source of ['<script>\n  // a `note`\n  var x = 1;\n</script>', '<script>\n  var x = `a\n  // b\n  `;\n</script>']) {
-    assert.equal(served(source), source);
-  }
-});
-
-test('an HTML comment inside a quoted attribute value is not a comment, and stays', () => {
-  assert.equal(served('<div data-x="<!-- no -->" title=\'<!-- no -->\'>t</div><!-- yes -->\n<p>x</p>'),
+test('markup: an HTML comment inside a quoted attribute value is not a comment, and stays', () => {
+  assert.equal(minifyMarkup('<div data-x="<!-- no -->" title=\'<!-- no -->\'>t</div><!-- yes -->\n<p>x</p>'),
     '<div data-x="<!-- no -->" title=\'<!-- no -->\'>t</div>\n<p>x</p>');
-  assert.equal(served('<!DOCTYPE html>\n<!-- c -->\n<html>'), '<!DOCTYPE html>\n<html>');
+  assert.equal(minifyMarkup('<!DOCTYPE html>\n<!-- c -->\n<html>'), '<!DOCTYPE html>\n<html>');
 });
 
-test('styles: /* */ comments and indentation go; a // line in CSS is not a comment, so it stays', () => {
-  assert.equal(served('<style>\n  /* note */\n  .a { color: red; }\n  /* two\n     lines */\n  // odd\n</style>'),
-    '<style>.a{color:red}// odd</style>');
-});
-
-test('styles (spec 015 fix round 2): spaces around { } ; , and after a declaration\'s : go; selectors and strings keep theirs', () => {
-  assert.equal(served('<style>\n  .a .b, .c > :not(.d) { margin: 0 auto; color: red; }\n  @media (max-width: 700px) {\n    .a:hover { grid-column: 1 / -1; }\n  }\n</style>'),
-    '<style>.a .b,.c > :not(.d){margin:0 auto;color:red}@media (max-width:700px){.a:hover{grid-column:1 / -1}}</style>');
-  assert.equal(served('<style>\n  body { font-family: system-ui, "Segoe UI", Arial; }\n</style>'), '<style>body{font-family:system-ui,"Segoe UI",Arial}</style>');
-  const quoted = '<style>\n.a::after { content: "a; b"; }\n</style>';
-  assert.equal(served(quoted), quoted, 'a quoted string with one of those marks: left as it is');
-  assert.equal(served('<style>\n.a { color: <?= c ?>; }\n</style>'), '<style>\n.a { color: <?= c ?>; }\n</style>', 'a scriptlet: left as it is');
-});
-
-test('styles (spec 015 fix round 3): the reviewers\' adversarial block: descendant and state selectors, @media, calc, url(data:), custom properties', () => {
-  const block = ['<style>',
-    '    .a .b , .c>.d { margin : 0 auto ; }',
-    '    a :hover { color: red }',
-    '    .k { width: calc(1px + 2px); padding: max(16px, calc(50% - 550px)); }',
-    '    @media screen and (min-width: 900px) and (max-width: 1200px), print { .m { color: blue !important; } }',
-    '    .u { background: url(data:image/png;base64,AAAA) no-repeat, url(x.png); }',
-    '    .z { transition: opacity .2s ease-in, transform .2s; }',
-    '    :root { --v: 1px  2px; }',
-    '    .q:not(.r) .s { top: 0 }',
-    '    .t',
-    '    :hover { color: green }',
-    '    input:focus-visible, .b:active:not(:disabled) { outline: 2px solid; }',
-    '  </style>'].join('\n');
-  assert.equal(served(block), '<style>.a .b,.c>.d{margin : 0 auto}a :hover{color:red}.k{width:calc(1px + 2px);padding:max(16px,calc(50% - 550px))}' +
-    '@media screen and (min-width:900px) and (max-width:1200px),print{.m{color:blue !important}}' +
-    '.u{background:url(data:image/png;base64,AAAA) no-repeat,url(x.png)}.z{transition:opacity .2s ease-in,transform .2s}:root{--v:1px  2px}' +
-    '.q:not(.r) .s{top:0}.t\n:hover{color:green}input:focus-visible,.b:active:not(:disabled){outline:2px solid}</style>',
-  'a space or line break before a selector\'s ":" stays (descendant); the browser check compares the parsed rules');
-  // With quoted strings holding those marks (content: '', grid areas "a b"): left exactly as it is.
-  const quoted = block.replace('</style>', '.g { grid-template-areas: "a b" "c d"; font-family: "Segoe UI", Arial; }\n</style>');
-  assert.equal(served(quoted), s.servedCode_(quoted, false));
-});
-
-test('<pre> and <textarea> content is kept exactly', () => {
+test('markup: <pre>, <textarea>, <script> and <style> content is kept exactly', () => {
   const source = '<div>\n  <pre>\n    // kept\n  <!-- kept --></pre>\n  <textarea>\n  // kept\n</textarea>\n</div>';
-  assert.equal(served(source), '<div>\n<pre>\n    // kept\n  <!-- kept --></pre>\n<textarea>\n  // kept\n</textarea>\n</div>');
-  assert.equal(served('<b>a</b>\n  <textarea>t</textarea>\n  <b>b</b>'), '<b>a</b>\n<textarea>t</textarea>\n<b>b</b>',
+  assert.equal(minifyMarkup(source), '<div>\n<pre>\n    // kept\n  <!-- kept --></pre>\n<textarea>\n  // kept\n</textarea>\n</div>');
+  assert.equal(minifyMarkup('<b>a</b>\n  <textarea>t</textarea>\n  <b>b</b>'), '<b>a</b>\n<textarea>t</textarea>\n<b>b</b>',
     'elements on either side stay apart');
+  const code = '<script>\n  // kept\n  var x = "<!-- kept -->";\n</script>';
+  assert.equal(minifyMarkup(`<p>a</p>\n  ${code}`), `<p>a</p>\n${code}`);
 });
 
 function world() {
@@ -203,49 +95,91 @@ test('the page data is never touched: it is filled in after the page is stripped
   assert.equal(load.sites[0].note, '/* kept */  <!-- kept -->  two  spaces');
 });
 
-test('served pages: no comment lines left, scriptlets filled in, and every script still parses', () => {
+
+test('built pages: no comment, no indentation, only `data` left as a scriptlet; one style, one script, and it parses', () => {
   const sb = world();
   for (const [who, k] of [['salesman', RIA], ['admin', ADMIN]]) {
     const html = page(sb, k);
     assert.ok(!html.includes('<!--'), `${who}: no HTML comment`);
-    assert.ok(!/<\?/.test(html), `${who}: no scriptlet left`);
+    assert.ok(!/<\?/.test(html), `${who}: no scriptlet left (the template filled in its data)`);
     const indented = html.replace(/<div id="data" hidden>[^<]*<\/div>/, '').split('\n').filter((l) => /^\s+\S/.test(l));
     assert.deepEqual(indented, [], `${who}: no indentation left`);
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-    assert.equal(scripts.length, 2, 'App.html and its part (Admin.html or Rep.html)');
-    for (const body of scripts) {
-      assert.ok(!/^\s*\/\//m.test(body), `${who}: no // comment line`);
-      assert.doesNotThrow(() => new vm.Script(body), `${who}: the script parses`);
+    assert.equal(scripts.length, 1, `${who}: one script`);
+    assert.equal((html.match(/<style>/g) || []).length, 1, `${who}: one style block`);
+    assert.doesNotThrow(() => new vm.Script(scripts[0]), `${who}: the script parses`);
+    assert.ok(!/^\s*\/\//m.test(scripts[0]), `${who}: no // comment line`);
+  }
+  // Before Google fills it in, the one scriptlet of a page is the data; the error page's are its words.
+  for (const name of ['RepPage', 'AdminPage']) assert.deepEqual(read(name).match(/<\?[^?]*\?>/g), ['<?= data ?>'], name);
+  assert.deepEqual(read('Page').match(/<\?[^?]*\?>/g), ['<?= heading ?>', '<?= note ?>']);
+  assert.equal(read('Links').match(/<\?/), null, 'the Links window has no scriptlet');
+});
+
+test('dist/ holds the server code byte for byte, the four built pages, and nothing else', () => {
+  const srcFiles = fs.readdirSync(SRC_DIR).filter((n) => n.endsWith('.js') || n === 'appsscript.json');
+  assert.deepEqual(fs.readdirSync(DIST_DIR).sort(), [...srcFiles, 'AdminPage.html', 'Links.html', 'Page.html', 'RepPage.html'].sort());
+  for (const name of srcFiles) {
+    assert.ok(fs.readFileSync(path.join(DIST_DIR, name)).equals(fs.readFileSync(path.join(SRC_DIR, name))), `${name} is copied as it is`);
+  }
+  assert.deepEqual(fs.readdirSync(SRC_DIR).filter((n) => n.endsWith('.html')), [], 'no page source in src/ (it is in client/)');
+});
+
+test('the built markup has every element the readable build has (ids), and the script still asks for the ids it did', () => {
+  const unminified = path.join(require('node:os').tmpdir(), `sd-readable-${process.pid}`);
+  build({ outDir: unminified, minify: false });
+  try {
+    for (const name of ['RepPage', 'AdminPage']) {
+      const ids = (html) => [...html.replace(/<script>[\s\S]*?<\/script>/g, '').matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]).sort();
+      assert.deepEqual(ids(read(name)), ids(fs.readFileSync(path.join(unminified, `${name}.html`), 'utf8')), name);
+      // Every id the script looks up with $('…') is still in the built script, as the string it was.
+      const script = /<script>([\s\S]*?)<\/script>/.exec(read(name))[1];
+      const wanted = new Set([...clientScript(name).matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]));
+      // (esbuild drops functions nothing calls: the admin's page never draws the area suggestions of the New Site form.)
+      const unused = name === 'AdminPage' ? ['areaSuggest'] : [];
+      assert.deepEqual([...wanted].filter((id) => !script.includes(`"${id}"`) && !script.includes(`'${id}'`)), unused, `${name}: ids the script asks for`);
+      assert.ok(wanted.size > 70, `${name}: ${wanted.size} ids looked up`);
     }
+  } finally {
+    fs.rmSync(unminified, { recursive: true, force: true });
   }
 });
 
-test('the served script is the source script without its comment lines and indentation', () => {
-  // Every code line of the source is in the served script, unchanged apart from its indentation,
-  // in the same order; nothing else is.
-  for (const name of ['App', 'Admin', 'Rep']) {
-    const source = read(name);
-    const sourceCode = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].flatMap((m) => m[1].split('\n'))
-      .map((l) => l.trimStart()).filter((l) => l && !l.startsWith('//'));
-    const servedCode = [...served(source).matchAll(/<script>([\s\S]*?)<\/script>/g)].flatMap((m) => m[1].split('\n'))
-      .filter((l) => l);
-    assert.deepEqual(servedCode, sourceCode, name);
+test(`built sizes: the salesman's page at most ${SALESMAN_PIN} bytes, the admin's at most ${ADMIN_PIN}`, () => {
+  const salesman = Buffer.byteLength(read('RepPage'));
+  const admin = Buffer.byteLength(read('AdminPage'));
+  assert.ok(salesman <= SALESMAN_PIN, `salesman's page: ${salesman} bytes built`);
+  assert.ok(admin <= ADMIN_PIN, `admin's page: ${admin} bytes built`);
+  // The build really minifies: well under half of the readable sources' size is not the point, but the markup,
+  // styles and script each shrink.
+  const readable = ['styles.css', 'shared/state.js'].map((n) => fs.readFileSync(path.join(CLIENT, n), 'utf8').length);
+  assert.ok(readable[0] > 0 && readable[1] > 0);
+  assert.ok(salesman < 0.8 * 100164, 'at least 20% under the last regex-served page (100,164 bytes)');
+});
+
+test('no top-level function or const name twice in a page\'s script modules (one scope per page)', () => {
+  for (const [variant, v] of Object.entries(VARIANTS)) {
+    const modules = [...v.js, ...SHARED_JS];
+    for (const rel of modules) assert.ok(fs.existsSync(path.join(CLIENT, rel)), `${rel} exists`);
+    const names = modules.flatMap((rel) => [...fs.readFileSync(path.join(CLIENT, rel), 'utf8').matchAll(/^(?:function\s+(\w+)\s*\(|(?:const|let)\s+(\w+)\b)/gm)]
+      .map((m) => m[1] || m[2]));
+    assert.ok(names.includes('renderSum') && names.includes(variant === 'AdminPage' ? 'aSumCards' : 'repStart'), `${variant}: it finds them`);
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], variant);
   }
+  // Every client module is used by a page (none forgotten out of the build's lists).
+  const listed = new Set([...Object.values(VARIANTS).flatMap((v) => v.js), ...SHARED_JS]);
+  const onDisk = ['shared', 'rep', 'admin'].flatMap((d) => fs.readdirSync(path.join(CLIENT, d)).filter((n) => n.endsWith('.js')).map((n) => `${d}/${n}`));
+  assert.deepEqual(onDisk.filter((rel) => !listed.has(rel)), []);
 });
 
-test(`served sizes: the salesman's page at most ${SALESMAN_PIN} bytes, the admin's at most ${ADMIN_PIN}`, () => {
-  const app = Buffer.byteLength(served(read('App')));
-  const salesman = app + Buffer.byteLength(served(read('Rep')));
-  const admin = app + Buffer.byteLength(served(read('Admin')));
-  assert.ok(salesman <= SALESMAN_PIN, `salesman's page: ${salesman} bytes served`);
-  assert.ok(admin <= ADMIN_PIN, `admin's page: ${admin} bytes served`);
-  assert.ok(app < Buffer.byteLength(read('App')) * 0.85, 'comments and indentation really go');
-});
-
-test('no function name twice in the page scripts (App.html, Admin.html and Rep.html share one scope)', () => {
-  // Top-level functions: App.html's script is indented 6 spaces, Admin.html's and Rep.html's 2 (nested ones may repeat).
-  const names = [['App', 6], ['Admin', 2], ['Rep', 2]].flatMap(([name, indent]) => [...read(name).matchAll(new RegExp(`^ {${indent}}function (\\w+)\\s*\\(`, 'gm'))]
-    .map((m) => m[1]));
-  assert.ok(names.includes('renderSum') && names.includes('aSumCards') && names.includes('repStart'), 'it finds them');
-  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+test('the names client/globals.txt (and the variant\'s own) re-attach to window: all declared (the build fails if one is not)', () => {
+  for (const name of ['RepPage', 'AdminPage']) {
+    const names = globalNames(name);
+    assert.ok(names.includes('fresh') && names.length > 30);
+    assert.equal(new Set(names).size, names.length, `${name}: no name twice`);
+    // In a built page the list is a single defineProperties call, and every name is in it as a key.
+    const html = read(name);
+    for (const n of names) assert.ok(new RegExp(`[{,]${n.replace(/\$/g, '\\$')}:\\{get:`).test(html), `${name}: ${n} is attached to window`);
+  }
+  assert.ok(globalNames('AdminPage').includes('aSumCards') && !globalNames('RepPage').includes('aSumCards'));
 });

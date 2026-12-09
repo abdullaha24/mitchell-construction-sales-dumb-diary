@@ -16,7 +16,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SRC_DIR = path.join(__dirname, '..', '..', 'src');
+const { ensureBuilt } = require('./dist');
 const DEFAULT_MAX_ROWS = 1000;
 const DEFAULT_MAX_COLUMNS = 26;
 
@@ -60,6 +60,7 @@ function makeSpreadsheet(tabs = {}, options = {}) {
     const charts = [];
     const images = [];
     let frozenRows = 0;
+    let rangeReads = 0; // every getValues() call on a range (getDataRange's too), and getFormulas()'s
     let rowsRead = 0; // every row any getValues() returned (spec 008: Activity is read from the bottom)
     let cellsRead = 0; // every cell any getValues() returned (spec 015: the history reads only the columns it needs)
     let maxRows = Math.max(DEFAULT_MAX_ROWS, cells.length);
@@ -103,12 +104,28 @@ function makeSpreadsheet(tabs = {}, options = {}) {
         getNumRows: () => numRows,
         getNumColumns: () => numColumns,
         getValues() {
+          rangeReads++;
           rowsRead += numRows;
           cellsRead += numRows * numColumns;
           const out = [];
           for (let r = row; r < row + numRows; r++) {
             const line = [];
             for (let c = column; c < column + numColumns; c++) line.push(cell(r, c));
+            out.push(line);
+          }
+          return out;
+        },
+        /** What a cell holds as a formula ('=…'), '' for every other cell: the fake stores a typed formula as FORMULA(…). */
+        getFormulas() {
+          rangeReads++;
+          const out = [];
+          for (let r = row; r < row + numRows; r++) {
+            const line = [];
+            for (let c = column; c < column + numColumns; c++) {
+              const v = cell(r, c);
+              const m = typeof v === 'string' ? /^FORMULA\(([\s\S]*)\)$/.exec(v) : null;
+              line.push(m ? `=${m[1]}` : '');
+            }
             out.push(line);
           }
           return out;
@@ -174,6 +191,8 @@ function makeSpreadsheet(tabs = {}, options = {}) {
       },
       /** Test helper: how many times the whole tab was read. */
       _reads: 0,
+      /** Test helper: how many read calls (getValues, getFormulas) ranges of this tab got, getDataRange's included. */
+      get _rangeReads() { return rangeReads; },
       /** Test helper: how many rows were read in all, by any range. */
       get _rowsRead() { return rowsRead; },
       /** Test helper: how many cells were read in all. */
@@ -433,17 +452,24 @@ function makeCacheService() {
   const cache = {
     get: (key) => (store.has(key) ? store.get(key).value : null),
     put(key, value, seconds) { store.set(key, { value: String(value), seconds }); },
+    remove(key) { store.delete(key); },
   };
-  return { getScriptCache: () => cache, _store: store };
+  return {
+    getScriptCache: () => cache,
+    _store: store,
+    /** Test helper: Google may drop a cached entry long before its time; empties the cache. */
+    _clear() { store.clear(); },
+  };
 }
 
 /**
- * Fake `HtmlService`. Reads `src/<name>.html`, as Apps Script does for a project file.
+ * Fake `HtmlService`. Reads `dist/<name>.html` (the built pages, ADR-0017), as Apps Script does for a
+ * project file.
  * Templates support only `<?= name ?>` (printed escaped, like Google's), the one form the
  * code uses; any other scriptlet, or a name that was never set, throws.
  */
 function makeHtmlService() {
-  const read = (name) => fs.readFileSync(path.join(SRC_DIR, `${name}.html`), 'utf8');
+  const read = (name) => fs.readFileSync(path.join(ensureBuilt(), `${name}.html`), 'utf8');
   // Supports printing a value escaped (<?= name ?>), as Google does, and as it is (<?!= name ?>,
   // spec 008: the admin's part of the page). getRawContent gives the source as written (spec 010).
   function makeTemplate(source, name) {

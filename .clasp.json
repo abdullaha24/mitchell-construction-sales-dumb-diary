@@ -1,6 +1,6 @@
 {
   "scriptId": "162yqNmzGZgMbFQ31U5ozY99SVyapohvTFDFMB8AVxePihSeKIpUhdTlg",
-  "rootDir": "src",
+  "rootDir": "dist",
   "parentId": "1tuyVPDB33x1Vw8JQYashM4PRQSjGjQq8MBs7l4cJn5Y",
   "scriptExtensions": [
     ".js",

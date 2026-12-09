@@ -1,0 +1,40 @@
+#refresh { flex: none; min-height: 44px; padding: 6px 12px; font-size: 15px; }
+/* The team table (spec 010), only on his summary: moved here from App.html (spec 015: the salesman's page size). */
+.sumt .cols td, .sumt .cols th { padding: 7px 6px; }
+.sumt .reg td { background: #f7f7f7; font-weight: 600; }
+.sumt .tot td { background: #ebebeb; font-weight: 600; }
+.sumt .grey td { font-size: 12px; color: var(--soft); }
+.sumt .b .num { font-weight: 600; }
+.target .upd { white-space: nowrap; }
+.a-h { font-size: 21px; font-weight: 400; letter-spacing: -.5px; margin: 4px 0 8px; }
+.a-sub { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--soft); margin: 20px 2px 8px; }
+.a-line { font-size: 14px; color: var(--soft); margin-top: 2px; }
+.a-line b { color: var(--ink); }
+.banner.ok { background: #eef3f0; color: var(--green); }
+.who-line { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--soft); }
+.card.team, .card.region, .card.feed, .card.rep-row { cursor: default; }
+.card.region { background: #f7f7f7; }
+.card .big-name { font-weight: 400; font-size: 22px; letter-spacing: -.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { min-height: 40px; padding: 6px 10px; border-radius: 4px; border: 1px solid var(--line); background: #f7f7f7;
+        color: var(--ink); font-size: 14px; text-align: left; }
+.chip b { font-weight: 600; }
+.rep-row { display: flex; width: 100%; align-items: baseline; gap: 10px; text-align: left; min-height: 44px; cursor: pointer;
+           font: inherit; color: var(--ink); }
+.rep-row[aria-pressed=true] { border-color: var(--ink); background: #f7f7f7; }
+.rep-row .code { font-weight: 600; min-width: 40px; }
+.rep-row .what { font-size: 14px; color: var(--soft); }
+.rep-row.idle .what { color: var(--orange); font-weight: 600; }
+.card.feed { cursor: pointer; }
+.feed .when { font-size: 14px; font-weight: 600; }
+.feed .what { font-size: 14px; margin-top: 2px; }
+.back { margin-bottom: 10px; }
+#aNav { margin: 10px 0 0; }
+#aNav span { flex: 1; }
+.a-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; }
+.a-top .a-h { margin: 0; }
+.a-top .plain { flex: none; white-space: nowrap; color: var(--blue); font-weight: 600; }
+#dailyDays b { flex: 1.3 1 0; align-self: center; text-align: center; }
+#dailyRegions { margin: 12px 0 2px; }
+#dailyText { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 15px; background: #fff; margin: 10px 0 0;
+             border: 1px solid var(--line); border-radius: 2px; padding: 12px 14px; }

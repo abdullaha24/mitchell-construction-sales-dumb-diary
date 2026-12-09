@@ -1,6 +1,6 @@
 # 0003: Code tooling: clasp, plain JavaScript, local tests
 
-- **Status:** Accepted (owner approved 2026-11-04)
+- **Status:** Accepted (owner approved 2026-11-04). Its "no build step" no longer holds for the pages: see ADR-0017 (server code is unchanged).
 - **Date:** 2026-11-04
 - **Deciders:** agent (recommendation), owner (approved)
 

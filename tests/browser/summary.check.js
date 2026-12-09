@@ -161,7 +161,10 @@ let browser;
     const page = await context.newPage();
     await page.exposeFunction('__server', (fn, argsJson) => {
       if (!allowed.includes(fn)) throw new Error(`page called ${fn}`);
-      return JSON.stringify(world.s[fn](...JSON.parse(argsJson)));
+      const reply = world.s[fn](...JSON.parse(argsJson));
+      // (this check is about what he sees without a scoreboard: his target line. repLoad's `scoreboard` (spec 017 M1) is left out, as the refused repScoreboard call used to leave it)
+      if (fn === 'repLoad') delete reply.scoreboard;
+      return JSON.stringify(reply);
     });
     await page.addInitScript(stub);
     await page.goto(`file://${file}`);
@@ -269,7 +272,7 @@ let browser;
     const page = await open(RIA, 'ria', ['repLoad', 'repSummary', 'repUpdateSite', 'repSnoozeSite', 'repSaveStatus']);
     const h = helpers(page);
     await page.waitForSelector('#who');
-    assert.deepEqual(await h.calls(), ['repLoad', 'repScoreboard'], 'spec 015: the light page asks for his data, then his scoreboard (not allowed here: his target shows)');
+    assert.deepEqual(await h.calls(), ['repLoad'], 'spec 015: the light page asks for his data; spec 017 M1: his scoreboard comes with it');
     await h.fitsTopLine('#newSite');
     await h.oneLineUnderName();
     await h.noSideways('his list');
@@ -508,7 +511,7 @@ let browser;
     await h.shown();
     assert.equal(await page.textContent('#sumUnsent'), '1 save not sent yet is not in this summary.');
     assert.equal(await page.isVisible('#sumUnsent'), true);
-    assert.deepEqual([...new Set(await h.calls())].sort(), ['repLoad', 'repScoreboard', 'repSnoozeSite', 'repSummary', 'repUpdateSite']);
+    assert.deepEqual([...new Set(await h.calls())].sort(), ['repLoad', 'repSnoozeSite', 'repSummary', 'repUpdateSite']);
     await page.context().close();
   }
 

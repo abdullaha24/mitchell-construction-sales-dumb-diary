@@ -116,19 +116,20 @@ test("the owner's link opens the admin screen light (spec 008, 015): his own cod
   assert.equal(page.getTitle(), 'Sales Diary · Admin');
   const html = page.getContent();
   assert.deepEqual(appData(page), { k: OWNER_CODE, admin: true });
-  assert.ok(html.includes('function adminRender()'), "the admin's part is in his page");
-  assert.ok(!html.includes('function repStart('), "the salesman's own part is not");
+  // The page is built (minified, ADR-0017): its function names are gone, its element ids and words are not.
+  assert.ok(html.includes('id="dailyView"') && html.includes('Late & cold'), "the admin's part is in his page");
+  assert.ok(!html.includes('id="histView"') && !html.includes('Clear everything you typed?'), "the salesman's own part is not");
   for (const secret of [RIA_CODE, CANCELLED_CODE, ODD_CODE, 'F-11 Tower']) assert.ok(!html.includes(secret), 'no other link code, no data');
   const data = JSON.parse(JSON.stringify(w.s.adminPageLoad(OWNER_CODE)));
   assert.deepEqual(data.sites.map((x) => `${x.rep} ${x.name}`).sort(), ['RIA F-11 Tower', 'SH Gulberg Mall']);
   assert.deepEqual(w.diary._writes(), []);
 });
 
-test("a salesman's page never carries the admin's part; it carries his own (Rep.html)", () => {
+test("a salesman's page never carries the admin's part; it carries his own (RepPage)", () => {
   const html = visit(world(), RIA_CODE).getContent();
-  assert.ok(!html.includes('function adminRender'));
+  assert.ok(!html.includes('id="dailyView"'));
   assert.ok(!html.includes('Late & cold'));
-  assert.ok(html.includes('function repStart('));
+  assert.ok(html.includes('id="histView"') && html.includes('Clear everything you typed?'), 'his own part: History and Clear form');
   assert.ok(!html.includes('<?'), 'no template code left over');
 });
 
@@ -199,6 +200,6 @@ test('whatever is in the sheet never reaches the page itself; it arrives intact 
   const html = page.getContent();
   assert.deepEqual(html.match(/<img[^>]*?src="[^"]{0,22}/gi), ['<img alt="Mitchell Construction Chemicals" src="data:image/png;base64,'],
     'no raw <img>: the only one is the logo (spec 011)');
-  assert.equal((html.match(/<script>/g) || []).length, 2, "only the page's own scripts (App.html and Rep.html)");
+  assert.equal((html.match(/<script>/g) || []).length, 1, "only the page's own script (ADR-0017: one built script)");
   assert.equal(JSON.parse(JSON.stringify(w.s.repLoad(RIA_CODE))).sites[0].name, evil, 'the name arrives intact, as text');
 });

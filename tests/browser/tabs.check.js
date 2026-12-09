@@ -135,12 +135,15 @@ async function openPage(browser, world, file, { clockAt } = {}) {
     if (!['repLoad', 'repCheckPhone', 'repAddSite', 'repUpdateSite', 'repEditSite', 'repSaveStatus'].includes(name)) {
       throw new Error(`page called ${name}`);
     }
-    return JSON.stringify(world.s[name](...JSON.parse(argsJson)));
+    const reply = world.s[name](...JSON.parse(argsJson));
+    // (this check is about what he sees without a scoreboard: his target line. repLoad's `scoreboard` (spec 017 M1) is left out, as the refused repScoreboard call used to leave it)
+    if (name === 'repLoad') delete reply.scoreboard;
+    return JSON.stringify(reply);
   });
   await page.addInitScript(stub);
   await page.goto(`file://${file}`);
   await page.waitForFunction(() => window.fresh);
-  // (spec 015: the page asked for its data and his scoreboard; what follows asks nothing more)
+  // (spec 015: the page asked for its data, with his scoreboard in it since spec 017 M1; what follows asks nothing more)
   await page.evaluate(() => { window.__calls.length = 0; });
   await page.waitForSelector('#who');
   return { page, context };

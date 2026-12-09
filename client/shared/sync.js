@@ -1,0 +1,232 @@
+var loads = 0;
+function refreshAll(onFail) {
+  var n = ++loads;
+  var run = gs((r) => {
+    // (before his data came, any reply with it counts: one late, after Try again, too)
+    if (dead || (n !== loads && (fresh || !r || !r.ok))) return;
+    if (!r || !r.ok) { if (onFail) onFail(); return; }
+    store(DEAD_KEY, null);
+    var keepK = k, first = !fresh;
+    data = r; data.k = keepK; setClock();
+    fresh = true;
+    confirmAll(data.sites);
+    queue.forEach((e) => showCard(e.card));
+    loadState();
+    if (ADMIN) adminLoaded(); else repFresh(first);
+    redraw();
+    rebaseOpenForm();
+    resend(first);
+    sendNext();
+  }, (e) => {
+    if (n !== loads) return;
+    // Spec 015: Google says this link no longer works: his phone forgets what it kept for it.
+    if (!ADMIN && /doesn't work/.test(readable(e))) return repGone(readable(e));
+    if (onFail) onFail(e);
+  });
+  if (ADMIN) run.adminPageLoad(k); else run.repLoad(k);
+}
+// Opening (spec 015): "Opening your diary…" (or his kept list, greyed, "Updating…"), then his data.
+function load() {
+  loadState();
+  var f = (e) => { if (!fresh) loadState(e ? readable(e) : 'Something went wrong. Try again.'); };
+  refreshAll(f);
+  // no answer at all: like a save, given up on (a late reply still counts)
+  clearTimeout(load.t);
+  load.t = setTimeout(f, GIVE_UP_MS, { message: 'no signal' });
+}
+function loadState(err) {
+  var kept = !!data.sites, m = $('loadMsg');
+  $('opening').hidden = kept || !!err;
+  m.hidden = fresh || (!kept && !err);
+  m.textContent = !err ? 'Updating…' : !/no signal/.test(err) ? err
+    : kept ? 'No signal. Showing your list from ' + shortDay(data.today) + '.' : "Couldn't open your diary: no signal.";
+  $('loadRetry').hidden = fresh || !err;
+  unsentBanner();
+  document.body.className = !kept ? 'nodata' : fresh ? '' : 'stale';
+}
+// Saves made on a kept list wait in the queue until Google's data has come (spec 015).
+function sendNext() {
+  if (sending || !fresh) return;
+  var entry = null;
+  for (var i = 0; i < queue.length; i++) if (queue[i].status === 'saving') { entry = queue[i]; break; }
+  if (!entry) return;
+  sending = true;
+  entry.slow = false;
+  var settled = false;
+  function release() {
+    if (settled) return false;
+    settled = true;
+    clearTimeout(slow); clearTimeout(giveUp);
+    sending = false;
+    return true;
+  }
+  var slow = setTimeout(() => { entry.slow = true; redraw(); }, SLOW_MS);
+  var giveUp = setTimeout(() => {
+    if (!release()) return;
+    failSave(entry, 'Not saved: no signal.', 0);
+    dropIfCarried(entry);
+    saveQueue();
+    redraw();
+    sendNext();
+  }, GIVE_UP_MS);
+  var run = gs((r) => {
+      var mine = release();
+      if (r && r.ok) {
+        // honoured even if it arrives after the give-up
+        applySuccess(entry, r);
+      } else if (mine) {
+        // Google answered why: refused, never sent again by itself (spec 015).
+        failSave(entry, (r && r.message) || 'Something went wrong.', 1);
+        // Changed by someone else since the form was opened (spec 008): show it as it is now.
+        if (r && r.changed && r.site) {
+          var cur = ADMIN ? adminMerge(r.site) : r.site;
+          showCard(cur);
+          entry.card = clone(cur);
+          confirmed[cur.id] = snap(cur);
+          // His changes stay; the rest now shows the site as it is (spec 008).
+          if (entry.state && entry.state.seen) entry.state = rebased(entry.state, cur);
+          // Edit details: the main contact as it is now (spec 011).
+          if (entry.fn === 'repEditSite') Object.assign(entry.state, { contactName: cur.contactName,
+            phone: showPhone(cur.phone), saw: snap(cur).contact, newPerson: null });
+        }
+        dropIfCarried(entry);
+        saveQueue();
+        redraw();
+      }
+      if (mine) sendNext();
+    }, (error) => {
+      if (!release()) return;
+      var message = readable(error);
+      failSave(entry, message, refusedError(message));
+      dropIfCarried(entry);
+      saveQueue();
+      redraw();
+      sendNext();
+    });
+  // A save kept for more than 5 hours says so: Google's own memory of it (6 hours) may be gone, so the
+  // server looks for its one-time ID in the sheet's last 14 days (spec 017 M1). (Not stored with it.)
+  var input = Date.now() + clockGap - entry.at > LONG_MS ? Object.assign({}, entry.input, { lateRetry: true }) : entry.input;
+  if (entry.fn === 'repAddSite') run.repAddSite(k, input);
+  else if (entry.fn === 'repUpdateSite') run.repUpdateSite(k, entry.siteId, input);
+  else if (entry.fn === 'repSnoozeSite') run.repSnoozeSite(k, entry.siteId, input);
+  else if (entry.fn === 'adminPageUpdateSite') run.adminPageUpdateSite(k, entry.siteId, input);
+  else run.repEditSite(k, entry.siteId, input);
+}
+// Tapping a card that didn't save reopens it exactly as he left it, with the reason. It stays
+// in the queue (still "Not saved") until he saves it again; Back keeps it.
+function retry(entry) {
+  if (entry.fn === 'repSnoozeSite') {
+    openSnooze(entry.siteId, entry);
+    $('snoozeProblem').textContent = entry.message + ' Tap a day again.';
+    $('snoozeProblem').hidden = false;
+    return;
+  }
+  if (entry.fn === 'repAddSite') {
+    showForm('', entry);
+  } else if (entry.fn === 'repEditSite') {
+    showSite(entry.siteId);
+    showForm(entry.siteId, entry);
+  } else if (entry.input.order) {
+    showSite(entry.siteId);
+    repOrder(entry);
+  } else {
+    showSite(entry.siteId, entry);
+  }
+  problemHere(/save again\.$/i.test(entry.message) ? entry.message : entry.message + ' Check and tap Save again.');
+}
+function problemHere(text) {
+  var box = screen === 'site' ? $('u-problem') : screen === 'order' ? $('o-problem') : $('formNote');
+  box.textContent = text; box.hidden = false; toast(text, true);
+}
+// Saves left over from last time (the app was closed while sending): kept as they were, and
+// asked about and sent again once Google's data has come (resend). Spec 015: also for the
+// version before, sorted refused / not sent once.
+function loadQueue() {
+  var stored = null;
+  try { stored = JSON.parse(localStorage.getItem(QUEUE_KEY) || 'null'); } catch (e) { stored = null; }
+  if (Array.isArray(stored)) stored.forEach(addStored);
+}
+function addStored(e) {
+  var q = e && queue.find((x) => x.id === e.id);
+  // (the same save, as another tab has it: its refusal and tries count here too, and its "not
+  // sent" once this tab only knew it as on its way there)
+  if (q && q.at === e.at && q !== retrying && e.status === 'failed' && (e.refused || q.status === 'checking')) {
+    Object.assign(q, { status: 'failed', refused: e.refused, failed: 1, message: e.message, wait: e.wait, h: 0 });
+  }
+  if (q && q.at === e.at) q.tries = Math.max(q.tries || 0, e.tries || 0);
+  if (q || !e || !e.card || !e.state) return;
+  // (one on its way in another tab is left to it until it would have given up: see due)
+  if (e.v && e.status === 'saving') e.h = 1;
+  oldEntry(e, Date.now() + clockGap);
+  if (e.status !== 'failed') e.status = 'checking';
+  queue.push(e);
+  if (e.fn !== 'repAddSite' || !siteById(e.card.id)) showCard(e.card);
+}
+// Only one open tab sends waiting saves by itself (spec 015): the one that claimed it last,
+// until it hasn't said so for 2.5 minutes.
+function sender() {
+  var now = Date.now(), l = fetchStored(TAB_KEY);
+  if (l && l.t !== TAB && now - l.at < 150000) return false;
+  store(TAB_KEY, { t: TAB, at: now });
+  return true;
+}
+// Waiting saves go again by themselves: first Google is asked which already landed (a save
+// older than 5 hours is also looked for in its history; if that can't tell, he is asked to
+// check it); the rest join the queue again, oldest first. Never one Google refused.
+function resend(now) {
+  if (fresh) syncQueue();
+  var list = queue.filter((e) => due(e) && e !== retrying), at = Date.now() + clockGap, since = 0, mine = fresh && sender(), t;
+  if (!fresh || asking || !list.length || (!now && Date.now() - lastAsk < 10000)) return;
+  // (asked from 10 minutes before the oldest: the server says from when it looked)
+  list.forEach((e) => { if (at - e.at > LONG_MS && (!since || e.at - 6e5 < since)) since = e.at - 6e5; });
+  function settle(r) {
+    if (mine && asking !== tag) return;
+    clearTimeout(t);
+    asking = 0;
+    list.forEach((e) => {
+      // (he retried it meanwhile, or it went)
+      if (queue.indexOf(e) < 0 || !due(e) || e === retrying) return;
+      if (!r || !mine) {
+        if (e.status === 'checking') failSave(e, mine ? 'Not saved: no signal.' : 'Not sent yet.', 0);
+      } else if (r.landed.indexOf(e.id) >= 0) {
+        removeEntry(e);
+        if (e.fn === 'repAddSite') data.sites = data.sites.filter((s) => s.id !== e.card.id);
+        r.got = 1;
+      } else if (e.old || (at - e.at > LONG_MS && !(r.from <= e.at - 6e5))) {
+        failSave(e, 'Not sure it was saved. Open it to check.', 1);
+      } else e.status = 'saving';
+    });
+    saveQueue();
+    if (r && r.got) refreshAll();
+    redraw();
+    sendNext();
+  }
+  if (!mine) return settle();
+  var tag = asking = lastAsk = Date.now();
+  t = setTimeout(settle, GIVE_UP_MS);
+  gs((r) => { settle(r && r.ok ? r : null); }, () => { settle(); })
+    [ADMIN ? 'adminPageSaveStatus' : 'repSaveStatus'](k, list.map((e) => e.id), since || undefined);
+}
+// The red banner (spec 015): only saves that failed at least once; tap to see them.
+var banList = 0;
+function unsentBanner() {
+  var no = 0, yet = 0, b = $('unsent');
+  // (saves made on the kept list count too once the opening has failed)
+  queue.forEach((e) => { if (e.failed || !$('loadRetry').hidden) e.refused && e.status === 'failed' ? no++ : yet++; });
+  b.textContent = no ? no + ' not saved' + (yet ? ' · ' + yet + ' not sent yet' : '') + '. Tap to see.'
+    : yet + " not sent yet. They'll go when you have signal.";
+  b.hidden = !no && !yet;
+}
+function renderSave() {
+  var save = $('save');
+  var c = screen === 'site' && upd.contact;
+  var asking = confirmNoNumber && (c ? !c.phone.trim() : screen === 'form' && mode.kind === 'new' && !form.phone.trim());
+  save.textContent = asking ? 'Save without a number?' : 'Save';
+  save.className = 'big' + (asking ? ' warn' : '');
+  save.disabled = false;
+}
+function clearProblem() {
+  $('formNote').hidden = true;
+  $('u-problem').hidden = true;
+  $('toast').style.display = 'none';
+}

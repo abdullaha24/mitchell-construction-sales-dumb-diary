@@ -1,5 +1,5 @@
 'use strict';
-// Drives src/Links.html in a real browser (Chromium via Playwright), with a stand-in for
+// Drives dist/Links.html (built from client/links/) in a real browser (Chromium via Playwright), with a stand-in for
 // Google's google.script.run. Run: npm run check:browser. Needs Playwright with Chromium; it is
 // not part of `npm test` because that must run anywhere with no extra installs.
 // Usage: node tests/browser/links-window.check.js [screenshot.png]
@@ -15,7 +15,8 @@ try {
   process.exit(0);
 }
 
-const PAGE = `file://${path.join(__dirname, '..', '..', 'src', 'Links.html')}`;
+const { ensureBuilt } = require('../helpers/dist');
+const PAGE = `file://${path.join(ensureBuilt(), 'Links.html')}`;
 const URL = 'https://script.google.com/macros/s/X/exec';
 const row = (who, label, region, code) => ({
   who, label, region, former: false,

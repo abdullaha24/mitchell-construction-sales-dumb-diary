@@ -29,3 +29,4 @@ and don't re-argue it every session.
 | [0014](0014-saves-resend-and-last-list-on-phone.md) | Saves resend themselves; the page opens light and shows his kept list | Accepted |
 | [0015](0015-site-history-for-its-salesman.md) | A salesman sees the full history of the sites that are his now | Accepted |
 | [0016](0016-repeat-orders.md) | Repeat orders are `order` rows in `Activity`, totalled on the site | Accepted |
+| [0017](0017-esbuild-build-step.md) | A local esbuild build step for the pages: `client/` → `dist/` (supersedes 0003's "no build step" for client code) | Proposed |

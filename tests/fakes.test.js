@@ -172,7 +172,7 @@ test('HtmlService templates: <?= ?> prints escaped; unset names throw', () => {
   const content = template.evaluate().getContent();
   assert.ok(content.includes('&lt;b&gt;&quot;Tom&quot; &amp; Jerry&#39;s&lt;/b&gt;'), content);
   assert.ok(!content.includes('<b>'));
-  assert.ok(fs.existsSync(path.join(__dirname, '..', 'src', 'Page.html')));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'dist', 'Page.html')), 'the built page (ADR-0017)');
 });
 
 test('HtmlService: a missing file throws', () => {

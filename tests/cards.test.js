@@ -271,12 +271,10 @@ test('his page gets the going-cold threshold with the stage rules (owner Q5: 7 d
 });
 
 test("the page tidies a typed number exactly as the server does (Call / WhatsApp while saving)", () => {
-  const fs = require('node:fs');
-  const path = require('node:path');
   const vm = require('node:vm');
-  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'App.html'), 'utf8');
-  const source = /function tidyPhone\(raw\) \{[\s\S]*?\n {6}\}/.exec(html);
-  assert.ok(source, 'tidyPhone is in App.html');
+  const script = require('../scripts/build').sharedScript();
+  const source = /function tidyPhone\(raw\) \{[\s\S]*?\n\}/.exec(script);
+  assert.ok(source, 'tidyPhone is in client/shared/');
   const page = vm.runInNewContext(`(${source[0]})`);
   const { tidyPhone_ } = world().s;
   for (const typed of ['0300 1234567', '0300-1234567', '+92 300 1234567', '+92 (0)300 1234567', '0092 300 1234567',

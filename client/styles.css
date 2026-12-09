@@ -1,0 +1,187 @@
+/* Spec 016: the look follows DESIGN.md (repo root): ink #1e2124 for text and every main button,
+   one forest-green accent #2b5945 (the dot on tags and captions, won, the target bar), a grey
+   ladder, 1px hairlines, 2-4px corners, numbered form fields (01, 02…). Red, orange and
+   amber still mean late / lost, not saved / no number and going cold. --blue is the main colour. */
+:root { --ink: #1e2124; --soft: #767676; --line: #e0e0e0; --hair: #aaa; --blue: #1e2124; --green: #2b5945;
+        --orange: #b45309; --red: #b42318; --amber: #c48a00; }
+/* display type: light and tight; captions: small capitals */
+header h1, .site-head h2, .section, #formTitle, #sumBody h2, .tile b { font-weight: 400; letter-spacing: -.6px; line-height: 1.1; }
+.tag, .tile, .sumt h3, .nowcap, .logo span { text-transform: uppercase; letter-spacing: .4px; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+       font-size: 16px; line-height: 1.4; color: var(--ink); background: #f7f7f7; }
+.top { position: sticky; top: 0; z-index: 2; background: #fff; border-bottom: 1px solid var(--line); }
+/* Name and buttons on row 1; the line(s) under the name span row 2 (spec 009). */
+header { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 2px 8px; padding: 10px 16px; }
+header h1 { font-size: 24px; margin: 0; grid-area: 1 / 1; min-width: 0; }
+header > div { display: contents; }
+#target { grid-area: 2 / 1 / 3 / -1; }
+#summary { grid-area: 1 / 2; }
+#newSite, #refresh { grid-area: 1 / 3; }
+#newSite, #summary { white-space: nowrap; }
+.target { font-size: 13px; color: var(--soft); margin-top: 1px; }
+.nowrap { white-space: nowrap; }
+.tabs { display: flex; max-width: 640px; margin: 0 auto; }
+.tab { flex: 1; min-height: 48px; padding: 4px 2px 6px; border: 0; border-bottom: 2px solid transparent;
+       background: #fff; color: var(--soft); font-size: 14px; font-weight: 500; line-height: 1.2; }
+.tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.tab .count { display: block; font-size: 13px; font-weight: 600; margin-top: 2px; }
+.tab .count.late { color: var(--red); }
+.search { display: flex; gap: 8px; margin-bottom: 12px; }
+.search input { flex: 1; min-width: 0; width: auto; }
+.search .plain { min-width: 48px; min-height: 48px; font-size: 18px; }
+.card.late { border-left: 3px solid var(--red); }
+.card .meta.late { color: var(--red); font-weight: 600; }
+.card .meta.nodate { color: var(--orange); font-weight: 600; }
+.more { display: block; width: 100%; margin-top: 4px; }
+#u-addC { margin-top: 16px; }
+main { padding: 12px 16px 96px; max-width: 640px; margin: 0 auto; counter-reset: f; }
+button { font: inherit; cursor: pointer; }
+.big { min-height: 48px; padding: 10px 16px; border-radius: 4px; border: 1px solid var(--blue); background: var(--blue);
+       color: #fff; font-weight: 600; font-size: 17px; }
+.big:active:not(:disabled) { background: #2c6415; border-color: #2c6415; }
+.big.warn { background: var(--orange); border-color: var(--orange); }
+.big:disabled { opacity: .55; }
+.plain { min-height: 44px; padding: 8px 14px; border-radius: 4px; border: 1px solid var(--hair);
+         background: #fff; color: var(--ink); }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 2px; padding: 14px 16px;
+        margin-bottom: 8px; }
+.card .name { font-weight: 600; font-size: 18px; letter-spacing: -.3px; }
+.card .meta { color: var(--soft); font-size: 14px; margin-top: 2px; }
+/* a tag: an uppercase caption with a dot (the accent; red, orange, amber or grey when it warns) */
+.tag { display: inline-block; font-size: 12px; font-weight: 600;
+       padding: 3px 10px 3px 21px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink);
+       margin: 8px 6px 0 0; --d: var(--green); background: radial-gradient(circle at 11px,var(--d) 3.5px,var(--b,#fff) 4px); }
+.tag.nonum { color: var(--orange); --d: var(--orange); }
+.empty, .banner { text-align: center; color: var(--soft); padding: 24px 8px; }
+.banner { background: #fff4e5; color: var(--orange); border-radius: 4px; padding: 10px; margin-bottom: 12px; }
+/* Spec 015: saves not sent yet (red), a kept list while it updates (grey), notes that grow. */
+.banner.red { background: #fde8e8; color: var(--red); font-weight: 600; cursor: pointer; }
+body.stale #sites { opacity: .55; }
+.nodata header button { display: none; }
+textarea { width: 100%; padding: 10px 12px; font: inherit; font-size: 17px; border: 1px solid var(--hair);
+           border-radius: 4px; resize: none; display: block; }
+.card .tried { font-size: 13px; color: var(--soft); }
+.closed-h { font-weight: 600; color: var(--soft); margin: 14px 2px 8px; grid-column: 1 / -1; }
+label, .label { display: block; font-weight: 600; margin: 16px 0 6px; counter-increment: f; }
+/* every form field numbered 01, 02… on the right (fields not shown are not counted) */
+label::after, .label::after { content: counter(f, decimal-leading-zero); float: right; font-size: 12px; font-weight: 400; color: var(--soft); }
+.label.two::after { content: none; }
+.opt { font-weight: 400; color: var(--soft); }
+input[type=search] { -webkit-appearance: none; appearance: none; }
+input[type=search]::-webkit-search-cancel-button { display: none; }
+input[type=text], input[type=tel], input[type=date], input[type=search] { width: 100%; min-height: 48px; padding: 10px 12px;
+       font: inherit; font-size: 17px; border: 1px solid var(--hair); border-radius: 4px; background: #fff; }
+input:focus, textarea:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { min-height: 44px; padding: 8px 14px; border-radius: 4px; border: 1px solid var(--hair);
+        background: #fff; color: var(--ink); font-size: 15px; }
+.pill[aria-pressed=true] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.note { font-size: 14px; margin-top: 6px; color: var(--soft); }
+.note.warn { color: var(--orange); font-weight: 600; }
+.note.error { color: var(--red); font-weight: 600; }
+.actions { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 10px 16px;
+           background: #fff; border-top: 1px solid var(--line); }
+.actions .big { flex: 1; }
+#toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--ink);
+         color: #fff; padding: 10px 16px; border-radius: 4px; font-size: 15px; display: none; z-index: 3;
+         max-width: calc(100% - 32px); text-align: center; }
+#toast.error { background: var(--red); }
+[hidden] { display: none !important; }
+.card { cursor: pointer; }
+.card .value { color: var(--ink); font-size: 14px; margin-top: 2px; font-weight: 600; }
+.tag.saving { color: var(--soft); --d: var(--hair); }
+.tag.failed { color: var(--orange); border-color: var(--orange); --d: var(--orange); }
+.card.failed { border-color: var(--orange); }
+.tag.lost { color: var(--red); --d: var(--red); }
+.tag.won { color: var(--green); border-color: var(--green); }
+.site-head { background: #fff; border: 1px solid var(--line); border-radius: 2px; padding: 14px 16px; }
+.site-head h2 { font-size: 26px; margin: 0 0 6px; }
+.site-head .line { color: var(--soft); font-size: 15px; margin-top: 2px; }
+.site-head .ec { margin-top: 12px; }
+.section { font-size: 26px; margin: 24px 0 0; }
+#formTitle { font-size: 26px; margin: 4px 0 0; }
+/* Spec 007: last-spoken line, going cold, Call / WhatsApp / Snooze, area filter. */
+.card .said { font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; display: -webkit-box;
+              -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card.cold { border-left: 3px solid var(--amber); }
+.card.cold.late { border-left-color: var(--red); }
+.tag.cold { color: #6b4e00; border-color: #e8c766; --b: #fffaeb; --d: var(--amber); }
+/* a save that didn't go through shows first */
+.card.cold.failed { border-color: var(--orange); }
+.btnrow { display: flex; gap: 8px; margin-top: 12px; }
+.btnrow > a, .btnrow > button { flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; align-items: center;
+         justify-content: center; padding: 6px 4px; border-radius: 4px; border: 1px solid var(--hair);
+         background: #fff; color: var(--blue); font: inherit; font-size: 15px; font-weight: 600;
+         text-decoration: none; white-space: nowrap; }
+.btnrow > .wa { color: #1a7f43; }
+.btnrow > .snooze { color: var(--ink); }
+.site-head .said { margin-top: 8px; font-size: 15px; overflow-wrap: anywhere; }
+.areas { display: flex; gap: 8px; overflow-x: auto; margin: -4px 0 12px; padding-bottom: 2px;
+         scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.areas::-webkit-scrollbar { display: none; }
+.areas .pill { flex: none; white-space: nowrap; }
+/* The count is a badge, so "Phase 2" with 3 sites never reads as "Phase 2 3". */
+.areas .pill .n { display: inline-block; margin-left: 2px; padding: 0 7px; border-radius: 999px;
+                  font-size: 12px; font-weight: 600; background: #f0f0f0; color: var(--ink); }
+.areas .pill[aria-pressed=true] .n { background: rgba(255, 255, 255, .2); color: #fff; }
+.sheet-back { position: fixed; inset: 0; background: rgba(30, 33, 36, .55); z-index: 4; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: #fff; border-radius: 6px 6px 0 0;
+         padding: 16px 16px 20px; max-width: 640px; margin: 0 auto; }
+.sheet-title { font-weight: 600; font-size: 18px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.sheet-choices { display: flex; gap: 8px; margin-bottom: 12px; }
+.sheet-choices .big { flex: 1 1 0; min-width: 0; padding: 8px 4px; line-height: 1.2; }
+.sheet-choices .big small { display: block; font-size: 13px; font-weight: 400; opacity: .8; margin-top: 2px; }
+.sheet .plain { width: 100%; }
+#snoozeProblem { margin: -4px 0 12px; }
+#summary { padding: 8px 12px; }
+#sumTabs { margin: 10px 0; }
+/* (spec 016) the page keeps the place showList / renderSum scroll to, as before: no scroll anchoring here */
+#sumView { overflow-anchor: none; }
+/* Spec 010: the summary as tiles, a target bar and tables (mockups A and B). */
+#sumBody h2 { font-size: 28px; color: var(--soft); margin: 8px 0 2px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.tile, .sumt, .goal { background: #fff; border: 1px solid var(--line); border-radius: 2px; }
+.tile { padding: 10px 4px 8px; text-align: center; font-size: 11px; color: var(--soft); }
+.tile b { display: block; font-size: 30px; color: var(--ink); }
+.tile .rs { color: var(--ink); font-weight: 600; white-space: nowrap; text-transform: none; letter-spacing: 0; }
+.tile.won b { color: var(--green); }
+.tile.lost b { color: var(--red); }
+.sumt, .goal { margin-bottom: 10px; overflow: hidden; }
+.goal { padding: 12px 14px; }
+.two { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.meter { height: 8px; background: #ebebeb; margin: 8px 0 4px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--green); }
+.sumt h3 { display: flex; justify-content: space-between; font-size: 12px; margin: 0; padding: 10px 12px; }
+.sumt h3 small, .sumt th, .sumt .m .num, .sumt .none .num, .sumt .extra { color: var(--soft); }
+.sumt table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sumt td, .sumt th { padding: 8px 12px; border-top: 1px solid var(--line); text-align: left; vertical-align: top;
+                     overflow-wrap: anywhere; }
+.sumt th { font-size: 12px; background: #f7f7f7; }
+.sumt .num { text-align: right; white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.sumt .late { color: var(--red); }
+.sumt .cold { color: var(--orange); }
+/* a late / cold reason may wrap (Rs. never does); a named site: only its reason is red / amber */
+.sumt .w .num { white-space: normal; width: 50%; }
+.sumt .w td:first-child { color: var(--ink); }
+.nowcap, .logo span { font-size: 11px; font-weight: 600; color: var(--soft);
+                      margin: 16px 2px 6px; padding-left: 15px; background: radial-gradient(circle at 4px,var(--green) 3.5px,#0000 4px); }
+#sumWa { background: #1fa855; border-color: #1fa855; color: #fff; }
+#sumCopy { width: 100%; height: 50vh; font: inherit; }
+/* Spec 011: the logo strip (scrolls away), tappable counts and names, the wide screen. */
+.logo { display: flex; align-items: center; justify-content: space-between; background: #fff;
+        padding: 6px max(16px, calc(50% - 550px)); border-bottom: 1px solid var(--line); }
+.logo span { margin: 0; }
+.logo img { height: 30px; display: block; }
+.tap { cursor: pointer; }
+.tile.tap { border-color: var(--hair); }
+.sumt .tap:not(.late):not(.cold) td:first-child, .sumt .tap.w td:first-child { color: var(--blue); font-weight: 600;
+    text-decoration: underline 1px var(--hair); text-underline-offset: 3px; }
+.card .pl { color: var(--blue); }
+@media (min-width: 900px) {
+  main, .tabs { max-width: 1100px; }
+  header { padding: 10px max(16px, calc(50% - 550px)); }
+  .tiles { grid-template-columns: repeat(6, 1fr); }
+  #sumBody, #sites, .list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; }
+  #sumBody > :not(.sumt), #sites > :not(.sc) { grid-column: 1 / -1; }
+}

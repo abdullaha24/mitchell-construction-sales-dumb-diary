@@ -97,7 +97,10 @@ function stub() {
   const page = await (await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1 })).newPage();
   await page.exposeFunction('__server', (name, argsJson) => {
     if (!['repLoad', 'repCheckPhone', 'repAddSite', 'repUpdateSite', 'repEditSite', 'repSaveStatus'].includes(name)) throw new Error(`page called ${name}`);
-    return JSON.stringify(world.s[name](...JSON.parse(argsJson)));
+    const reply = world.s[name](...JSON.parse(argsJson));
+    // (this check is about what he sees without a scoreboard: his target line. repLoad's `scoreboard` (spec 017 M1) is left out, as the refused repScoreboard call used to leave it)
+    if (name === 'repLoad') delete reply.scoreboard;
+    return JSON.stringify(reply);
   });
   await page.addInitScript(stub);
   await page.goto(`file://${file}`);
