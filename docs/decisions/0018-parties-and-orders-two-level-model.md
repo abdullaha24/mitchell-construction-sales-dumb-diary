@@ -126,3 +126,8 @@ migrated **in place**, and every figure the salesmen and the Admin saw must stay
   check compares, is exact.)
 - It is **not run on the live sheet** until the owner says yes after reading the dry run (spec 017 M5).
 - ADR-0016's `Sites.orders` / `orders_rs` stay as display copies; its `order` rows are history.
+
+**Write order of a v2 save (2026-12-09, with M1 fix round 3).** Reads and IDs first, then the pending entry, then the
+party row, the site, the order, and the `Activity` rows last. The `Activity` row is the marker: found means everything
+landed. A pending entry with no marker means "Not sure it was saved" and nothing is written again (so no duplicate
+party or order); it is marked `unsure` when the save writes more than its site and `Activity`.

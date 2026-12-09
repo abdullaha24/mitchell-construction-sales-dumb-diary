@@ -216,14 +216,13 @@ function repSaveStatus(k, saveIds, since) {
   });
 }
 
-/** How far back `Activity` is searched for a save's ID (spec 015): saves older than this are "not sure". */
-const SAVE_LOOKBACK_DAYS = 14;
-
 /**
  * Which of up to 50 one-time save IDs were saved under `who` (a salesman's code, or the admin's
  * key): nobody can learn about anyone else's saves. The 6-hour memory first; then, only if `since`
- * is a time in the last SAVE_LOOKBACK_DAYS (or earlier: searched from that limit) and some ID is
- * not found, the `save_id` of `Activity` rows from then on, read from the bottom (never whole).
+ * is a time that has come and some ID is not found, `Activity`'s `save_id` column, wherever the rows are
+ * (spec 017 fix round 3: narrow, order-independent, no age limit: `from` says 0, "searched for
+ * certain"). An ID with a durable `pending:` entry (a save that began writing) that isn't found is
+ * not claimed either way: `from` is left out, so the page says "Not sure" for an old one.
  * @param {string} who
  * @param {any} saveIds
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
@@ -239,7 +238,8 @@ function landedSaves_(who, saveIds, diary, since, now) {
   if (inCache.size === ids.length || typeof since !== 'number' || !isFinite(since) || since > now.getTime()) {
     return { landed: ids.filter((id) => inCache.has(id)) };
   }
-  const from = Math.max(since, now.getTime() - SAVE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
-  const found = new Set(activitySince_(diary, from).filter((m) => m.by === who).map((m) => m.saveId));
-  return { landed: ids.filter((id) => inCache.has(id) || found.has(id)), from };
+  const found = landedIds_(diary, who, ids.filter((id) => !inCache.has(id)));
+  const props = PropertiesService.getScriptProperties();
+  const unsure = ids.some((id) => !inCache.has(id) && !found.has(id) && props.getProperty(`pending:${who}:${id}`) !== null);
+  return { landed: ids.filter((id) => inCache.has(id) || found.has(id)), ...(unsure ? {} : { from: 0 }) };
 }

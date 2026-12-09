@@ -64,12 +64,13 @@ function world({ sites, activity = [], migrate = true, then = new Date() } = {})
   const metaData = makeSpreadsheet(metaDataTabs(), { readOnly: true, timeZone: META_TIME_ZONE, name: 'Meta-Data' });
   const app = makeSpreadsheetApp({ byId: { [SALES_DIARY_ID]: diary, [META_DATA_ID]: metaData }, active: diary });
   const props = makePropertiesService();
+  const cache = makeCacheService();
   const src = loadSrc({
     PropertiesService: props, SpreadsheetApp: app, Utilities: makeUtilities(), LockService: makeLockService(),
-    CacheService: makeCacheService(), HtmlService: makeHtmlService(),
+    CacheService: cache, HtmlService: makeHtmlService(),
     Session: makeSession({ activeEmail: 'owner@example.com', effectiveEmail: 'owner@example.com' }),
   });
-  const w = { s: src.sandbox, diary, props, ui: app._ui };
+  const w = { s: src.sandbox, diary, props, cache, ui: app._ui };
   const rows = (name) => {
     const values = diary.getSheetByName(name).getDataRange().getValues();
     return values.slice(1).map((r) => Object.fromEntries(values[0].map((h, i) => [h, r[i]])));
@@ -538,44 +539,43 @@ const CUT_SHAPES = {
   },
 };
 
-/** No order the saves made without the Activity row that says why (v17 counts from Activity and Sites). */
-function noOrphanOrder(w, label) {
-  const activity = w.rows('Activity');
-  for (const o of w.rows('Orders').filter((r) => !String(r.save_id).startsWith('migrate-v2:'))) {
-    assert.ok(activity.some((a) => a.order_id === o.order_id), `${label}: order ${o.order_id} has no Activity row`);
-  }
-  const reopened = w.rows('Orders').find((o) => o.site_id === 'S000001' && o.status === 'reopened');
-  if (reopened) assert.ok(activity.some((a) => a.order_id === reopened.order_id && a.action === 'stage_change'), `${label}: reopened with no Activity row`);
-  const revised = w.rows('Orders').find((o) => o.site_id === 'S000001' && o.value_rs === 130000);
-  if (revised) assert.ok(activity.some((a) => a.order_id === revised.order_id && a.action === 'update'), `${label}: revised with no Activity row`);
-}
+/** The Activity row is the marker, written last: a save with one has everything (order, party). */
+const pendingKey = (w) => [...w.props._store.keys()].filter((k) => k.startsWith('pending:'));
 
 for (const [name, shape] of Object.entries(CUT_SHAPES)) {
-  test(`finding 4: ${name} cut off at every write leaves no order without its Activity row, and the resend finishes it`, () => {
+  test(`finding 4: ${name} cut off at every write: the Activity row is last (found = all landed), a pending entry with none says Not sure, nothing twice`, () => {
     const total = (() => {
       const t = world();
       const start = t.diary._writes().length;
       shape.run(t, 'cutorder001');
+      assert.deepEqual(pendingKey(t), [], `${name}: a finished save leaves no pending entry`);
       return t.diary._writes().length - start;
     })();
     assert.ok(total >= 3, `${name}: writes ${total}`);
     for (let cut = 0; cut < total; cut++) {
       const w = world();
-      const was = w.rows('Orders').length;
+      const sheets = () => [w.rows('Orders').length, w.rows('Parties').length, w.rows('Activity').length, w.rows('Sites').length];
       w.diary._failAfterWrites(cut);
       try { shape.run(w, 'cutorder001'); } catch (e) { /* cut off */ }
       w.diary._failAfterWrites(Infinity);
-      noOrphanOrder(w, `${name} cut ${cut}`);
       const written = w.rows('Activity').some((a) => a.save_id === 'cutorder001');
-      shape.run(w, 'cutorder001'); // the page sends it again
-      noOrphanOrder(w, `${name} cut ${cut} resent`);
-      if (written) {
-        assert.ok(shape.done(w, 'cutorder001'), `${name}: cut ${cut}: its Activity row was written, so the resend finishes the order`);
-        const count = w.rows('Orders').length;
-        shape.run(w, 'cutorder001');
-        assert.equal(w.rows('Orders').length, count, `${name}: cut ${cut}: a third send makes nothing`);
-      } else {
-        assert.equal(w.rows('Orders').length, was, `${name}: cut ${cut}: no Activity row, no order`);
+      if (written) assert.ok(shape.done(w, 'cutorder001'), `${name}: cut ${cut}: its Activity row is there, so everything landed`);
+      else {
+        const keys = pendingKey(w);
+        assert.ok(keys.length <= 1, `${name}: cut ${cut}: at most its pending entry`);
+        for (const k of keys) assert.ok(String(w.props._store.get(k)).length < 8000, `${name}: the pending entry is under its limit`);
+        if (!keys.length) { // cut before it began (a new area is written first): nothing landed, the resend is a plain first try
+          shape.run(w, 'cutorder001');
+          assert.ok(shape.done(w, 'cutorder001'), `${name}: cut ${cut}: the resend did it, once`);
+          assert.deepEqual(pendingKey(w), [], `${name}: and left no entry`);
+          continue;
+        }
+      }
+      const before = sheets();
+      for (const clear of [false, true]) {
+        if (clear) w.cache._clear();
+        shape.run(w, 'cutorder001'); // the page sends it again (also with the 6-hour memory gone)
+        assert.deepEqual(sheets(), before, `${name}: cut ${cut}${clear ? ' cache cleared' : ''}: a resend adds no party, order, site or Activity row`);
       }
     }
   });

@@ -486,7 +486,7 @@ test('opening the admin screen: Sales Diary once, Meta-Data not (kept copy fresh
   const data = plain(w.s.adminPageLoad(ADMIN));
   assert.deepEqual(w.opened, ['diary']);
   assert.deepEqual(tabs.map((t, i) => sheet(t)._reads - reads[i]), [1, 1, 0, 1], 'Links, Sites, Lists once; Activity never whole');
-  assert.equal(sheet('Activity')._rowsRead - rowsBefore, 501, 'the header and one block of 500 from the bottom');
+  assert.equal(sheet('Activity')._rowsRead - rowsBefore, 1001, 'the header and two blocks of 500 from the bottom: the strict stop (fix round 3) needs a block whose newest row is old, so one block past the month');
   assert.equal(data.feed.length + data.salesmen.find((s) => s.rep === 'RIA').snoozes, 40);
 });
 
@@ -495,7 +495,7 @@ test('a busy month is read from the bottom in blocks until it reaches last month
   const before = w.diary.getSheetByName('Activity')._rowsRead;
   const moves = w.s.monthActivity_(w.diary, new Date());
   assert.equal(moves.length, 1200);
-  assert.equal(w.diary.getSheetByName('Activity')._rowsRead - before, 1501);
+  assert.equal(w.diary.getSheetByName('Activity')._rowsRead - before, 2001, 'strict stop (fix round 3): one block more than before');
   assert.ok(moves.every((m) => m.note === 'new'));
 });
 

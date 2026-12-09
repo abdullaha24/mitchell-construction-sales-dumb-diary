@@ -85,15 +85,7 @@ const SAVE_TAIL_ROWS = 60;
  * @returns {Tab}
  */
 function readActivityTail_(diary, fromMs, limit = SAVE_TAIL_ROWS) {
-  const tabName = DIARY_TABS.activity;
-  const sheet = diary.getSheetByName(tabName);
-  if (!sheet) throw new Error(`The Sales Diary sheet has no '${tabName}' tab. Run Check setup.`);
-  const width = Math.max(sheet.getLastColumn(), 1);
-  const header = sheet.getRange(1, 1, 1, width).getValues();
-  const found = findColumns_(header, DIARY_HEADERS[tabName], tabName);
-  if (!found.ok) throw new Error(found.message);
-  const columns = found.columns;
-  addV2Columns_(header[0], tabName, columns);
+  const { sheet, columns, width } = activityHead_(diary);
   /** @type {Array<Object<string, any>>} */
   let rows = [];
   let readRows = 0;
@@ -118,6 +110,46 @@ function readActivityTail_(diary, fromMs, limit = SAVE_TAIL_ROWS) {
     bottom = top - 1;
   }
   return { sheet, columns, rows };
+}
+
+/**
+ * `Activity`'s sheet and its columns by header (only the header row is read).
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ */
+function activityHead_(diary) {
+  const tabName = DIARY_TABS.activity;
+  const sheet = diary.getSheetByName(tabName);
+  if (!sheet) throw new Error(`The Sales Diary sheet has no '${tabName}' tab. Run Check setup.`);
+  const width = Math.max(sheet.getLastColumn(), 1);
+  const header = sheet.getRange(1, 1, 1, width).getValues();
+  const found = findColumns_(header, DIARY_HEADERS[tabName], tabName);
+  if (!found.ok) throw new Error(found.message);
+  addV2Columns_(header[0], tabName, found.columns);
+  return { sheet, columns: found.columns, width };
+}
+
+/**
+ * Which of these one-time save IDs `who` has a row for in `Activity`, wherever the rows are (spec 017 fix
+ * round 3: the `save_id` column, then the `rep` column only if some ID is there; never the whole tab).
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {string} who
+ * @param {string[]} saveIds
+ * @returns {Set<string>}
+ */
+function landedIds_(diary, who, saveIds) {
+  const { sheet, columns } = activityHead_(diary);
+  const last = sheet.getLastRow();
+  /** @type {Set<string>} */
+  const landed = new Set();
+  if (last < 2 || saveIds.length === 0) return landed;
+  const wanted = new Set(saveIds);
+  const ids = sheet.getRange(2, columns.save_id + 1, last - 1, 1).getValues();
+  const at = [];
+  for (let i = 0; i < ids.length; i++) if (wanted.has(text_(ids[i][0]))) at.push(i);
+  if (at.length === 0) return landed;
+  const reps = sheet.getRange(2, columns.rep + 1, last - 1, 1).getValues();
+  for (const i of at) if (actorOf_(reps[i][0]) === who) landed.add(text_(ids[i][0]));
+  return landed;
 }
 
 /**
@@ -509,11 +541,9 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     const activity = readActivityTail_(diary, Infinity);
     const lists = readTab_(diary, DIARY_TABS.lists);
     const done = savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId);
-    if (done) {
-      healV2_(diary, savedRows_(activity, salesman.rep, saveId).rows, input);
-      return { ok: true, site: cardOf_(hisRow_(sites, text_(done.site_id), salesman.rep)), warning: noWarning_() };
-    }
-    if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE };
+    if (done) return { ok: true, site: cardOf_(hisRow_(sites, text_(done.site_id), salesman.rep)), warning: noWarning_() };
+    const resumed = resumedReply_(gate, false, sites, activity, (r) => ({ ok: true, site: cardOf_(r), warning: noWarning_() }));
+    if (resumed) return resumed;
     const checked = checkNewSite_(input, choicesFor_(lists, salesman.region), dayKey_(now));
     if (!checked.ok) return checked;
     const site = checked.site;
@@ -528,7 +558,6 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
       { prefix: 'A', digits: 7, count: 1 + (v2 ? v2.extra : 0), nearby: activity.rows.map((r) => r.activity_id),
         seed: () => columnValues_(activity.sheet, activity.columns.activity_id) },
     ]);
-    gate.begin();
     const area = saveArea_(lists, salesman, site.area, site.newArea);
     const followUp = site.followUp ? dayStart_(site.followUp) : '';
     const valueStage = VALUE_STAGES.includes(site.stage);
@@ -541,15 +570,18 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
       created_at: now, updated_at: now, worked_at: now, note_at: site.note ? now : '',
       ...(v2 ? v2.siteCells : {}),
     };
-    if (v2) v2.writeFirst(siteId);
-    appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]);
-    appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
+    const created = [rowFor_(activity.columns, textify_({
       activity_id: activityId, timestamp: now,
       rep: salesman.rep, site_id: siteId, action: 'created', to_stage: site.stage,
       value_rs: row.value_rs, payment_terms: row.payment_terms, lost_reason: site.lostReason,
       note: site.note, next_followup: followUp, save_id: saveId || '', ...(v2 ? v2.activity : {}),
-    }))].concat(v2 ? v2.extraRows(extraIds, salesman.rep, siteId) : []));
+    }))].concat(v2 ? v2.extraRows(extraIds, salesman.rep, siteId) : []);
+    // Spec 017 M2 write order: the party row, the site, the order, and the Activity rows LAST (the marker: found = all landed).
+    gate.begin({ kind: 'site', siteId, at: now.getTime(), rows: created, unsure: !!(v2 && v2.multi) });
+    if (v2) v2.writeFirst(siteId);
+    appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]);
     if (v2) v2.writeLast(siteId);
+    appendRows_(activity.sheet, created);
     return { ok: true, site: cardOf_(row), warning, ...(site.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}) };
   });
 }
@@ -576,15 +608,113 @@ function areasAfter_(lists, salesman, added) {
  */
 
 /**
- * What a save gets to guard against a half-done write (spec 017 fix round 2): `pending` is true when an
- * earlier run of this save ID began writing but never finished (its `pending:` marker is still there), so
- * if `Activity` has no row of it the sheet may hold only half of it and it must not run again (`unsure`
- * answers it); `begin()` puts the marker, and is called right before the save's first write.
- * @typedef {{ pending: boolean, begin: () => void }} Gate
+ * What a save gets to guard against a half-done write (spec 017 fix rounds 2-3). Right before its first
+ * write a save calls `begin(plan)`: a **durable** Script Properties entry `pending:<who>:<saveId>` holds
+ * the save's plan (its site and the intended cells, `at` its time, and the `Activity` rows to append). It
+ * is deleted when the save is done. A retry that finds it (`pending`) and no `Activity` row of the save
+ * runs resumePending_: completes the save if its Sites side landed, or runs it normally if nothing did.
+ * @typedef {{ kind: 'site' | 'patch', siteId: string, at: Date | number, cells?: Object<string, any>, rows?: any[][], unsure?: boolean }} PendingPlan
+ * @typedef {{ pending: Object<string, any> | null, begin: (plan: PendingPlan) => void, clear: () => void, began: boolean }} Gate
  */
 
-/** The reply to a save that may be half done: the page shows it as "not saved" and he opens the site to check. */
+/** The reply to a save that may be half done and can't be completed: the page shows it as "not saved". */
 const NOT_SURE_MESSAGE = 'Not sure it was saved. Open it to check.';
+/** A pending entry is kept at most this long (purged when the next one is made), and under Script Properties' 9 KB value limit. */
+const PENDING_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+const PENDING_MAX_CHARS = 8000;
+
+/** @param {any} v a cell value, made JSON-safe (a Date is kept as { $d: ms }) */
+function packCell_(v) { return isDate_(v) ? { $d: v.getTime() } : v; }
+/** @param {any} v */
+function unpackCell_(v) { return v && typeof v === 'object' && '$d' in v ? new Date(v.$d) : v; }
+
+/**
+ * A pending entry as stored. Too big for one property (a very long note): only what is needed to
+ * recognize the save is kept, and a retry says "Not sure" (it can't be completed safely).
+ * @param {PendingPlan} plan
+ */
+function pendingText_(plan) {
+  const at = plan.at instanceof Date || isDate_(plan.at) ? /** @type {Date} */ (plan.at).getTime() : plan.at;
+  const full = JSON.stringify({
+    kind: plan.kind, siteId: plan.siteId, at,
+    cells: Object.fromEntries(Object.entries(plan.cells || {}).map(([k, v]) => [k, packCell_(v)])),
+    rows: (plan.rows || []).map((r) => r.map(packCell_)),
+  });
+  // `unsure` (spec 017: the save writes more than its site and `Activity`): nothing to complete from, a retry says "Not sure".
+  return full.length <= PENDING_MAX_CHARS && !plan.unsure ? full : JSON.stringify({ kind: plan.kind, siteId: plan.siteId, at, big: true });
+}
+
+/**
+ * Deletes pending entries older than PENDING_KEEP_MS (a save that never came back), one pass over the keys.
+ * @param {GoogleAppsScript.Properties.Properties} props
+ * @param {number} nowMs
+ */
+function purgePending_(props, nowMs) {
+  for (const key of props.getKeys()) {
+    if (!key.startsWith('pending:')) continue;
+    let at = 0;
+    try { at = Number(JSON.parse(props.getProperty(key) || '{}').at) || 0; } catch (e) { at = 0; }
+    if (nowMs - at > PENDING_KEEP_MS) props.deleteProperty(key);
+  }
+}
+
+/**
+ * Looks at a stored pending entry's cell: does the row hold what the save intended?
+ * @param {any} now what the row holds
+ * @param {any} intended what the save wrote (as written: a text may start with the apostrophe)
+ */
+function sameCell_(now, intended) {
+  /** @param {any} v */
+  const norm = (v) => (isDate_(v) ? v.getTime() : typeof v === 'string' ? v.replace(/^'/, '') : v === null || v === undefined ? '' : v);
+  return norm(now) === norm(intended);
+}
+
+/**
+ * A retry of a save that began writing (gate.pending) and left no `Activity` row: did its Sites side
+ * land? Yes: its `Activity` rows are appended now (the save is completed, once). No: the entry is
+ * deleted and the save runs normally. Can't tell (entry too big): unsure. Call under the lock, after
+ * the check for the save's own `Activity` rows.
+ * @param {Gate} gate
+ * @param {Tab} sites
+ * @param {Tab} activity
+ * @returns {{ row: Object<string, any> } | { unsure: true } | null}
+ */
+function resumePending_(gate, sites, activity) {
+  const p = /** @type {any} */ (gate.pending);
+  if (!p) return null;
+  if (p.big || typeof p.siteId !== 'string') return { unsure: true };
+  const row = sites.rows.find((r) => text_(r.site_id) === p.siteId);
+  let landed = false;
+  if (row) {
+    const cells = Object.entries(p.cells || {});
+    landed = p.kind === 'site'
+      || (typeof p.at === 'number' && isDate_(row.updated_at) && row.updated_at.getTime() === p.at)
+      || (cells.length > 0 && cells.every(([header, v]) => sameCell_(row[header], unpackCell_(v))));
+  }
+  if (!row || !landed) {
+    gate.clear();
+    gate.pending = null;
+    return null;
+  }
+  const rows = /** @type {any[][]} */ (p.rows || []).map((r) => r.map(unpackCell_));
+  if (rows.length) appendRows_(activity.sheet, rows);
+  return { row };
+}
+
+/**
+ * The reply of a save completed (or refused) from its pending entry, or null to go on normally.
+ * @param {Gate} gate
+ * @param {boolean} redo the 6-hour memory has this save: its pending entry is old news
+ * @param {Tab} sites
+ * @param {Tab} activity
+ * @param {(row: Object<string, any>) => any} reply
+ */
+function resumedReply_(gate, redo, sites, activity, reply) {
+  if (redo || !gate.pending) return null;
+  const r = resumePending_(gate, sites, activity);
+  if (!r) return null;
+  return 'unsure' in r ? { ok: false, message: NOT_SURE_MESSAGE } : reply(r.row);
+}
 
 /**
  * Runs a save inside the script lock, once per one-time save ID: if a save with this ID already
@@ -612,18 +742,35 @@ function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
       const changed = earlier.fingerprint !== undefined && !fingerprint.includes(earlier.fingerprint);
       if (!changed || ifChanged === 'report') return { repeat: true, changed, result: earlier.result };
     }
+    const props = PropertiesService.getScriptProperties();
     const pendingKey = saveId ? `pending:${rep}:${saveId}` : '';
+    /** @type {Object<string, any> | null} */
+    let pending = null;
+    if (pendingKey && !stored) {
+      const kept = props.getProperty(pendingKey);
+      if (kept) {
+        try { pending = JSON.parse(kept); } catch (e) { pending = { big: true }; }
+      }
+    }
+    /** @type {Gate} */
     const gate = {
-      pending: !stored && !!pendingKey && cache.get(pendingKey) !== null,
-      begin() { if (pendingKey) cache.put(pendingKey, '1', SAVE_ID_SECONDS); },
+      pending, began: false,
+      begin(plan) {
+        if (!pendingKey) return;
+        purgePending_(props, Date.now());
+        props.setProperty(pendingKey, pendingText_(plan));
+        gate.began = true;
+      },
+      clear() { if (pendingKey) props.deleteProperty(pendingKey); },
     };
     const result = work(!!stored, gate);
     // Remember the save only once the sheet has really taken it.
     if (cacheKey && !(result && result.ok === false)) SpreadsheetApp.flush();
     if (cacheKey && !(result && result.ok === false)) {
       cache.put(cacheKey, JSON.stringify({ fingerprint: fingerprint[0], result }), SAVE_ID_SECONDS);
-      if (pendingKey) cache.remove(pendingKey);
     }
+    // Done (or found already done): the durable entry goes.
+    if (pendingKey && (gate.began || pending) && !(result && result.ok === false)) props.deleteProperty(pendingKey);
     return { repeat: false, changed: false, result };
   });
 }
@@ -701,12 +848,12 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     const row = 'admin' in saver ? anySiteRow_(sites, siteId) : hisRow_(sites, siteId, saver.rep);
     const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, key, saveId);
     if (savedRow_(saved, key, saveId)) {
-      healV2_(diary, saved.rows, input);
       return { ok: true, site: replyCard_(saver, row), warning: noWarning_(), ...alreadyNotice_(saved, key, saveId, input) };
     }
     const rep = tidyCode_(row.rep);
     const before = currentSiteOf_(row);
-    if (gate.pending && !redo) return { ok: false, message: NOT_SURE_MESSAGE };
+    const resumed = resumedReply_(gate, redo, sites, activity, (r) => ({ ok: true, site: replyCard_(saver, r), warning: noWarning_() }));
+    if (resumed) return resumed;
     const merge = mergeTouched_(input, before, dayKey_(now));
     if (merge.conflict) {
       return { ok: false, changed: true, message: CHANGED_MESSAGE, site: replyCard_(saver, row) };
@@ -780,10 +927,6 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     // failure leaves the sheet as it was and the retry is a plain first try (spec 017 fix round 1).
     const [ids] = activityIds_(activity, (update.contactOnly ? 0 : 1) + (contactNote ? 1 : 0) + (v2 ? v2.extra : 0));
     const [firstId, secondId] = ids;
-    gate.begin();
-    if (v2) v2.writeFirst(text_(row.site_id));
-    writeRowPatch_(sites, row, textify_(cells), ['contact_phone']);
-
     const stageChanged = update.stage !== before.stage;
     // A stage change carries the Rs. at that stage; an `update` (same stage) only a changed Rs. or
     // Cash / Credit, so a revised price can be told from a plain note (spec 009, owner S9-13).
@@ -806,8 +949,12 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
       rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId, contactNote, saveId));
     }
     if (v2 && v2.extra) rows.push(...v2.extraRows(ids.slice(ids.length - v2.extra), admin ? ADMIN_ACTOR : rep, siteId));
-    appendRows_(activity.sheet, rows);
-    if (v2) v2.writeLast(text_(row.site_id)); // the order last: a cut-off save never leaves an order v17 wouldn't count
+    const written = textify_(cells);
+    gate.begin({ kind: 'patch', siteId: text_(row.site_id), at: now, cells: written, rows, unsure: !!(v2 && v2.multi) });
+    if (v2) v2.writeFirst(text_(row.site_id));
+    writeRowPatch_(sites, row, written, ['contact_phone']);
+    if (v2) v2.writeLast(text_(row.site_id));
+    appendRows_(activity.sheet, rows); // last: the marker (found = everything landed)
     return {
       ok: true, site: replyCard_(saver, { ...row, ...cells }), warning,
       ...(contactNote ? { contact: contactNote } : {}), ...(update.contactOnly ? { only: true } : {}),
@@ -873,7 +1020,8 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
       const edited = checked.ok && (checked.changes.length > 0 || checked.other.length > 0);
       return { ok: true, site: cardOf_(row), warning: noWarning_(), ...(edited ? { notice: ALREADY_SAVED_MESSAGE } : {}) };
     }
-    if (gate.pending && !redo) return { ok: false, message: NOT_SURE_MESSAGE };
+    const resumed = resumedReply_(gate, redo, sites, activity, (r) => ({ ok: true, site: cardOf_(r), warning: noWarning_() }));
+    if (resumed) return resumed;
     if (!checked.ok) return checked;
     const fields = checked.fields;
     const next = { name: fields.contactName, phone: fields.phone };
@@ -895,8 +1043,6 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     // IDs before any write, a new area included (see saveUpdate_).
     const [ids] = activityIds_(activity, (changes.length ? 1 : 0) + (newPerson ? 1 : 0) + (v2 ? v2.extra : 0));
     const [firstId, secondId] = ids;
-    gate.begin();
-    if (v2) v2.writeFirst(text_(row.site_id));
     const area = saveArea_(lists, salesman, fields.area, fields.newArea);
     /** @type {Object<string, any>} */
     const cells = {
@@ -910,7 +1056,6 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
       const earlier = earlierWithout_(row.earlier_contacts, fields.phone);
       if (earlier !== null) cells.earlier_contacts = earlier;
     }
-    writeRowPatch_(sites, row, textify_(cells), ['contact_phone']);
     const by = asText_(salesman.rep);
     const rows = changes.length ? [rowFor_(activity.columns, {
       activity_id: firstId, timestamp: now, rep: by, site_id: siteId, action: 'details', note: asText_(changes.join('; ')),
@@ -921,7 +1066,12 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
         contactNote_(next, main, false), saveId));
     }
     if (v2 && v2.extra) rows.push(...v2.extraRows(ids.slice(ids.length - v2.extra), salesman.rep, siteId));
-    appendRows_(activity.sheet, rows);
+    const written = textify_(cells);
+    gate.begin({ kind: 'patch', siteId: text_(row.site_id), at: now, cells: written, rows, unsure: !!(v2 && v2.multi) });
+    if (v2) v2.writeFirst(text_(row.site_id));
+    writeRowPatch_(sites, row, written, ['contact_phone']);
+    if (v2) v2.writeLast(text_(row.site_id));
+    appendRows_(activity.sheet, rows); // last: the marker
     return {
       ok: true, site: cardOf_({ ...row, ...cells }), warning,
       ...(fields.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}),
@@ -948,7 +1098,8 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     const activity = readActivityTail_(diary, Infinity);
     const row = hisRow_(sites, siteId, salesman.rep);
     if (!redo && savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
-    if (gate.pending && !redo) return { ok: false, message: NOT_SURE_MESSAGE };
+    const resumed = resumedReply_(gate, redo, sites, activity, (r) => ({ ok: true, site: cardOf_(r) }));
+    if (resumed) return resumed;
     const before = currentSiteOf_(row);
     const checked = checkSnooze_(input, before, dayKey_(now));
     if (!checked.ok) return checked;
@@ -963,14 +1114,16 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     const v2 = schemaV2_(diary) ? v2PlanParty_(diary, row, sites, activity, now, saveId || '') : null;
     if (schemaV2_(diary)) Object.assign(cells, v2 ? v2.siteCells : {}, v2PushCell_(row, countOf_(row.push_count) + 1));
     const [ids] = activityIds_(activity, 1 + (v2 ? v2.extra : 0)); // before any write (see saveUpdate_)
-    gate.begin();
-    if (v2) v2.writeFirst(text_(row.site_id));
-    writeRowPatch_(sites, row, cells);
-    appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
+    const snoozed = [rowFor_(activity.columns, textify_({
       activity_id: ids[0],
       timestamp: now, rep: salesman.rep, site_id: siteId, action: 'snooze', next_followup: followUp, save_id: saveId || '',
       ...(v2 ? v2.activity : {}),
-    }))].concat(v2 ? v2.extraRows(ids.slice(1), salesman.rep, siteId) : []));
+    }))].concat(v2 ? v2.extraRows(ids.slice(1), salesman.rep, siteId) : []);
+    gate.begin({ kind: 'patch', siteId, at: now, cells, rows: snoozed, unsure: !!(v2 && v2.multi) });
+    if (v2) v2.writeFirst(text_(row.site_id));
+    writeRowPatch_(sites, row, cells);
+    if (v2) v2.writeLast(text_(row.site_id));
+    appendRows_(activity.sheet, snoozed); // last: the marker
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });
 }
@@ -996,10 +1149,10 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
     const row = hisRow_(sites, siteId, salesman.rep);
     const saved = savedRows_(activity, salesman.rep, saveId);
     if (savedRow_(saved, salesman.rep, saveId)) {
-      healV2_(diary, saved.rows, input);
       return { ok: true, site: cardOf_(row), ...alreadyNotice_(saved, salesman.rep, saveId, input) };
     }
-    if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE };
+    const resumed = resumedReply_(gate, false, sites, activity, (r) => ({ ok: true, site: cardOf_(r) }));
+    if (resumed) return resumed;
     const checked = checkOrder_(input, currentSiteOf_(row));
     if (!checked.ok) return checked;
     /** @type {Object<string, any>} */
@@ -1015,15 +1168,17 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
     const v2 = schemaV2_(diary) ? v2PlanRepeat_(diary, salesman, row, checked, activity, now, saveId) : null;
     if (v2) Object.assign(cells, v2.siteCells);
     const [ids] = activityIds_(activity, 1 + (v2 ? v2.extra : 0)); // before any write (see saveUpdate_)
-    gate.begin();
-    if (v2) v2.writeFirst(text_(row.site_id));
-    writeRowPatch_(sites, row, textify_(cells));
-    appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
+    const ordered = [rowFor_(activity.columns, textify_({
       activity_id: ids[0], timestamp: now, rep: salesman.rep,
       site_id: siteId, action: 'order', value_rs: checked.value, payment_terms: checked.terms, note: checked.note,
       save_id: saveId || '', ...(v2 ? v2.activity : {}),
-    }))].concat(v2 ? v2.extraRows(ids.slice(1), salesman.rep, siteId) : []));
+    }))].concat(v2 ? v2.extraRows(ids.slice(1), salesman.rep, siteId) : []);
+    const written = textify_(cells);
+    gate.begin({ kind: 'patch', siteId, at: now, cells: written, rows: ordered, unsure: !!(v2 && v2.multi) });
+    if (v2) v2.writeFirst(text_(row.site_id));
+    writeRowPatch_(sites, row, written);
     if (v2) v2.writeLast(text_(row.site_id));
+    appendRows_(activity.sheet, ordered); // last: the marker
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });
 }

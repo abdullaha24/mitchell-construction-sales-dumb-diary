@@ -184,6 +184,8 @@ function build(options = {}) {
     // puts the old folder back and fails, so a failed build never leaves a missing or half-new dist/.
     const old = `${outDir}.old-${process.pid}`;
     const race = (/** @type {any} */ e) => !!e && ['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code);
+    // (a leftover of this same process id, e.g. from an earlier failed build, is ours to remove first)
+    fs.rmSync(old, { recursive: true, force: true });
     let moved = false;
     try { fs.renameSync(outDir, old); moved = true; } catch (e) { if (!race(e)) throw e; }
     try {

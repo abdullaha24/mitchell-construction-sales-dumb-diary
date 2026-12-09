@@ -248,16 +248,18 @@ function partyCreatedRow_(activity, id, now, by, siteId, party, saveId) {
 
 /**
  * What a v17-shaped save adds on the v2 sheet: the site's party, an order, extra `Activity` rows. Made before the
- * gate (every read and every ID, P and O too, is done in it); nothing is written until the save calls `writeFirst`
- * (a new party's row: harmless alone) and, **last of all**, `writeLast` (the order: after the site patch and the
- * `Activity` row, so a save cut off half way never leaves an order v17 wouldn't count; a resend finds the
- * `Activity` row and `healV2_` finishes it).
+ * gate (every read and every ID, P and O too, is done in it); nothing is written until the save has made its pending
+ * entry. Then, in this order: `writeFirst` (a new party's row; a lone site's number moving its customer's main
+ * number: idempotent), the site, `writeLast` (the order), and **the `Activity` rows last**: they are the marker, so
+ * "marker found" means everything landed, and a pending entry with no marker means "Not sure" (`multi` saves
+ * mark their entry `unsure`: nothing is guessed, nothing is completed). `multi`: the plan writes more than the
+ * site and `Activity`.
  * `siteCells`: cells to add to the site's row; `activity`: columns for the main `Activity` row; `extra`: how many
  * more `Activity` rows (party_created, order_edited) it writes.
  * @typedef {{
  *   ok: true, siteCells: Object<string, any>, activity: Object<string, any>, extra: number,
  *   extraRows: (ids: string[], by: string, siteId: string) => any[][], writeFirst: (siteId: string) => void,
- *   writeLast: (siteId: string) => void,
+ *   writeLast: (siteId: string) => void, multi: boolean,
  * }} V2Plan
  */
 
@@ -308,6 +310,7 @@ function v2PlanNewSite_(diary, salesman, site, activity, now, saveId) {
     ok: true, siteCells: { party_id: party.id }, activity: { party_id: party.id, ...(order ? { order_id: order.order_id } : {}) },
     extra: party.values ? 1 : 0,
     extraRows: (ids, by, siteId) => (party.values ? [partyCreatedRow_(activity, ids[0], now, by, siteId, party.values, saveId)] : []),
+    multi: !!(party.values || order),
     writeFirst() {
       if (party.values) appendParty_(parties, party.values);
     },
@@ -396,6 +399,7 @@ function v2PlanParty_(diary, row, sites, activity, now, saveId, phone = null) {
       if (sync && phone) writeRowPatch_(sync.tab, sync.row, textify_({ contact_phone: phone.now, updated_at: now }), ['contact_phone']);
     },
     writeLast() {},
+    multi: !!(values || sync),
   };
 }
 
@@ -488,6 +492,7 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
       if (editedNote) out.push(orderEditedRow_(activity, ids[i++], now, by, siteId, partyId, orderId, editedNote, saveId));
       return out;
     },
+    multi: !!(newParty || order || orderCells),
     writeFirst() {
       if (partiesTab && newParty) appendParty_(partiesTab, newParty);
     },
@@ -533,61 +538,12 @@ function v2PlanRepeat_(diary, salesman, row, checked, activity, now, saveId) {
     activity: { party_id: partyId, order_id: id },
     extra: newParty ? 1 : 0,
     extraRows: (ids, by, siteId) => (newParty ? [partyCreatedRow_(activity, ids[0], now, by, siteId, newParty, saveId)] : []),
+    multi: true,
     writeFirst() { if (parties && newParty) appendParty_(parties, newParty); },
-    writeLast() { appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]); },
-  };
-}
-
-/**
- * Finishes a v17-shaped save that was cut off after its `Activity` row (the order is written last): called when a
- * resend finds that row (`rows`: the save's own rows). An `Activity` row carrying an `order_id` says which order
- * it made or changed; if `Orders` lacks it the order is made now from the row (a win: `created` / `stage_change`
- * to Won; a repeat order: `order`), a move from Won not yet marked is marked `reopened`, a revised Rs. not yet
- * on its order is put there. Nothing else changes; a finished save is not touched (one `Orders` read).
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
- * @param {Array<Object<string, any>>} rows the save's `Activity` rows
- * @param {any} input what was sent (`orderDay`)
- */
-function healV2_(diary, rows, input) {
-  if (!schemaV2_(diary)) return;
-  const mine = rows.filter((r) => text_(r.order_id));
-  if (!mine.length) return;
-  const orders = readTab_(diary, DIARY_TABS.orders);
-  for (const r of mine) {
-    const orderId = text_(r.order_id);
-    const found = orders.rows.find((o) => text_(o.order_id) === orderId);
-    const action = text_(r.action);
-    const when = isDate_(r.timestamp) ? r.timestamp : new Date();
-    if (!found) {
-      const wonNow = text_(r.to_stage) === WON_STAGE;
-      if (!(action === 'order' || (wonNow && (action === 'created' || action === 'stage_change')))) continue;
-      const sites = readTab_(diary, DIARY_TABS.sites);
-      const site = sites.rows.find((s) => text_(s.site_id) === text_(r.site_id));
-      const party = text_(r.party_id) || (site ? text_(site.party_id) : '');
-      const day = checkOrderDay_(wonNow && action === 'stage_change' && input && typeof input === 'object' ? input.orderDay : undefined, dayKey_(when));
-      const by = actorOf_(r.rep);
-      const value = parseRs_(typeof r.value_rs === 'number' ? r.value_rs : text_(r.value_rs)) || 0;
-      /** @type {string} */
-      let source = action === 'created' ? 'direct' : wonNow ? 'pipeline' : 'repeat';
-      if (action === 'order' && !site) {
-        source = orders.rows.some((o) => text_(o.party_id) === party && looseText_(o.status || 'ok') !== 'cancelled') ? 'repeat' : 'direct';
-      }
-      const rep = site ? tidyCode_(site.rep) : by;
-      const region = site ? text_(site.region) : '';
-      const order = orderValues_({ id: orderId, party, site: site ? text_(site.site_id) : text_(r.site_id), rep, region,
-        day: day.ok ? day.day : dayKey_(when), value, terms: text_(r.payment_terms), products: site ? text_(site.products) : '',
-        note: action === 'order' ? text_(r.note) : '', source, now: when, saveId: text_(r.save_id), savedBy: by });
+    writeLast() {
       appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
-    } else if (action === 'stage_change' && text_(r.from_stage) === WON_STAGE && text_(r.to_stage) !== WON_STAGE && looseText_(found.status || 'ok') === 'ok') {
-      writeRowPatch_(orders, found, textify_({ status: 'reopened', cancelled_at: when, updated_at: when }));
-    } else if (action === 'update' && !isBlank_(r.value_rs) && looseText_(found.status || 'ok') === 'ok') {
-      const value = parseRs_(typeof r.value_rs === 'number' ? r.value_rs : text_(r.value_rs));
-      const cells = /** @type {Object<string, any>} */ ({});
-      if (value !== null && value !== orderFactOf_(found).value) cells.value_rs = value;
-      if (text_(r.payment_terms) && text_(r.payment_terms) !== text_(found.payment_terms)) cells.payment_terms = text_(r.payment_terms);
-      if (Object.keys(cells).length) writeRowPatch_(orders, found, textify_({ ...cells, updated_at: when }));
-    }
-  }
+    },
+  };
 }
 
 // ---- The order core (spec 017 §8.2, owner S17-10 to S17-12): add, fix, cancel ----
@@ -690,14 +646,13 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     const orders = readOrdersTail_(diary);
     const saved = savedRows_(activity, key, saveId);
     if (savedRow_(saved, key, saveId)) {
-      // Cut off after its Activity row (the order is written last): a resend finishes it.
-      healV2_(diary, saved.rows, input);
+      // The Activity row is written last: found, everything landed.
       const done = orderSaved_(readOrdersTail_(diary), key, saveId || '');
       return { ok: true, order: done ? orderCard_(orderFactOf_(done)) : null, repeat: true };
     }
+    if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE }; // began writing, no marker: nothing is guessed
     const doneOrder = orderSaved_(orders, key, saveId || '');
     if (doneOrder) return { ok: true, order: orderCard_(orderFactOf_(doneOrder)), repeat: true };
-    if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE };
     const partyRow = input && typeof input.partyId === 'string' ? parties.rows.find((r) => text_(r.party_id) === input.partyId) : undefined;
     if (!partyRow || (!admin && tidyCode_(partyRow.rep) !== saver.rep)) return fail_(NOT_YOUR_PARTY_MESSAGE);
     const partyId = text_(partyRow.party_id);
@@ -748,19 +703,21 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
       if (!admin && !isBlank_(siteRow.no_answer_at)) cells.no_answer_at = '';
       if (!text_(siteRow.party_id)) cells.party_id = partyId;
     }
-    gate.begin();
-    if (siteRow && cells) {
-      // A repeat order on a Won site: the v17 card's totals (orders, orders_rs) move with it.
-      if (!closing) Object.assign(cells, { orders: countOf_(siteRow.orders) + 1, orders_rs: countOf_(siteRow.orders_rs) + (checked.value || 0) });
-      writeRowPatch_(sites, siteRow, textify_(cells), ['contact_phone']);
+    // A repeat order on a Won site: the v17 card's totals (orders, orders_rs) move with it.
+    if (siteRow && cells && !closing) {
+      Object.assign(cells, { orders: countOf_(siteRow.orders) + 1, orders_rs: countOf_(siteRow.orders_rs) + (checked.value || 0) });
     }
-    appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
+    const written = cells ? textify_(cells) : {};
+    const ordered = [rowFor_(activity.columns, textify_({
       activity_id: ids[0], timestamp: now, rep: key, site_id: siteRow ? text_(siteRow.site_id) : '',
       action: closing ? 'stage_change' : 'order', from_stage: closing && before ? before.stage : '', to_stage: closing ? WON_STAGE : '',
       value_rs: checked.value, payment_terms: checked.terms, note: checked.note || '', save_id: saveId || '',
       party_id: partyId, order_id: orderId,
-    }))]);
-    appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]); // last: the Activity row is the marker
+    }))];
+    gate.begin({ kind: 'patch', siteId: siteRow ? text_(siteRow.site_id) : '', at: now, unsure: true });
+    if (siteRow && cells) writeRowPatch_(sites, siteRow, written, ['contact_phone']);
+    appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
+    appendRows_(activity.sheet, ordered); // last: the Activity row is the marker, found = everything landed
     return { ok: true, order: orderCard_(orderFactOf_({ ...order, _row: 0 })), ...(siteRow && cells ? { site: cardOf_({ ...siteRow, ...cells }) } : {}) };
   });
 }
@@ -834,14 +791,16 @@ function saveFixOrder_(diary, saver, orderId, input, now, saveId) {
     if (!said.length) return fail_('Nothing to save.');
     cells.updated_at = now;
     const [ids] = activityIds_(activity, 1); // before any write
-    gate.begin();
-    writeRowPatch_(orders, row, textify_(cells));
-    const after = orderFactOf_({ ...row, ...cells });
-    const siteCells = siteCopyAfterFix_(diary, orders, after, cells, now, saver);
-    appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
+    const written = textify_(cells);
+    const edited = [rowFor_(activity.columns, textify_({
       activity_id: ids[0], timestamp: now, rep: key, site_id: old.site, action: 'order_edited', note: said.join('; '),
       save_id: saveId || '', party_id: old.party, order_id: old.id,
-    }))]);
+    }))];
+    gate.begin({ kind: 'patch', siteId: '', at: now, unsure: true });
+    writeRowPatch_(orders, row, written);
+    const after = orderFactOf_({ ...row, ...cells });
+    const siteCells = siteCopyAfterFix_(diary, orders, after, cells, now, saver);
+    appendRows_(activity.sheet, edited);
     return { ok: true, order: orderCard_(after), ...(siteCells ? { site: siteCells } : {}) };
   });
 }
@@ -903,15 +862,17 @@ function saveCancelOrder_(diary, saver, orderId, input, now, saveId) {
     if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE };
     const cells = { status: 'cancelled', cancelled_at: now, updated_at: now };
     const [ids] = activityIds_(activity, 1); // before any write
-    gate.begin();
-    writeRowPatch_(orders, row, textify_(cells));
-    const after = orderFactOf_({ ...row, ...cells });
-    const siteCard = siteCopyAfterFix_(diary, orders, after, cells, now, saver);
-    appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
+    const written = textify_(cells);
+    const cancelled = [rowFor_(activity.columns, textify_({
       activity_id: ids[0], timestamp: now, rep: key, site_id: old.site, action: 'order_cancelled',
       note: [old.value ? formatRs_(old.value) : '', old.terms, old.day].filter(Boolean).join(' · '),
       save_id: saveId || '', party_id: old.party, order_id: old.id,
-    }))]);
+    }))];
+    gate.begin({ kind: 'patch', siteId: '', at: now, unsure: true });
+    writeRowPatch_(orders, row, written);
+    const after = orderFactOf_({ ...row, ...cells });
+    const siteCard = siteCopyAfterFix_(diary, orders, after, cells, now, saver);
+    appendRows_(activity.sheet, cancelled);
     return { ok: true, order: orderCard_(after), ...(siteCard ? { site: siteCard } : {}) };
   });
 }

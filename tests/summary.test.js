@@ -1150,7 +1150,7 @@ test('speed: each summary opens Sales Diary once, reads Sites once, never Activi
       const what = `${name} ${period}`;
       assert.deepEqual(w.opened, ['diary'], what);
       assert.deepEqual(tabs.map((t, i) => sheet(t)._reads - reads[i]), [1, 1, 0, 0], `${what}: Links, Sites once; Activity never whole; no Lists`);
-      assert.equal(sheet('Activity')._rowsRead - rows, 501, `${what}: the header and one block of 500 from the bottom`);
+      assert.equal(sheet('Activity')._rowsRead - rows, period === 'last-month' ? 1001 : 501, `${what}: the header and one block of 500 (the bottom block's newest row is already older than the period), or, for last month (whose rows are in the bottom block), two: the strict stop (fix round 3) reads on to a block wholly older`);
       assert.deepEqual(w.diary._writes(), [], what);
       assert.equal(JSON.stringify([...w.props._store]), props, `${what}: nothing kept`);
       assert.equal(w.cache._store.size, cache);
@@ -1172,7 +1172,7 @@ test('speed: a long period is read in blocks from the bottom until it reaches a 
   const before = sheet._rowsRead;
   const moves = w.s.activitySince_(w.diary, w.s.summaryPeriod_('last-month', now).start);
   assert.equal(moves.length, 1240);
-  assert.equal(sheet._rowsRead - before, 1501, 'the header and 3 blocks of 500');
+  assert.equal(sheet._rowsRead - before, 2001, 'the header and 4 blocks of 500 (strict stop, fix round 3)');
 });
 
 test('a row a few seconds out of time order at a block edge never hides a row of the period (skew margin)', () => {

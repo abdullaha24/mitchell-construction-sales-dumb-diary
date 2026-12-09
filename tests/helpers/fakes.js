@@ -497,6 +497,8 @@ function makePropertiesService() {
   const props = {
     getProperty: (key) => (store.has(key) ? store.get(key) : null),
     setProperty(key, value) { store.set(key, String(value)); return props; },
+    deleteProperty(key) { store.delete(key); return props; },
+    getKeys: () => [...store.keys()],
   };
   return { getScriptProperties: () => props, _store: store };
 }
