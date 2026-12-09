@@ -94,6 +94,10 @@ async function run(browser, view, shots) {
   assert.ok((await texts('#sites .srow mark')).some((m) => /^late$/i.test(m)), 'the matched text is marked');
   assert.match(await page.textContent('#sites .srow[data-site] .l2'), /^RIA/, 'a site row: salesman · customer');
   assert.ok(await page.locator('#sites .srow[data-site] .fu.late').count() > 0, 'a late follow-up is in red');
+  await type('00923001110001');
+  assert.ok((await texts('#sites .srow .nm')).includes('Late Quote'), '0092… finds the 03… number');
+  await type('+92 300 1110001');
+  assert.ok((await texts('#sites .srow .nm')).includes('Late Quote'), '+92… too');
   await type('0333 111 2222');
   assert.ok((await texts('#sites .srow .nm')).includes('Big Cold'), 'an earlier contact\'s number finds the site');
   assert.ok((await texts('#sites .srow .nm')).includes('Old Lead'));
@@ -144,6 +148,10 @@ async function run(browser, view, shots) {
   await page.click('#ahistBack');
   // Fix the repeat order: Rs. and Cash / Credit.
   await page.locator('#partyBody .card.order', { hasText: 'Rs. 40,000' }).locator('button:text-is("Fix")').click();
+  assert.equal(await page.getAttribute('#aff-value', 'inputmode'), 'numeric');
+  await page.fill('#aff-value', '');
+  await page.locator('#aff-value').pressSequentially('1250000');
+  assert.equal(await page.inputValue('#aff-value'), '1,250,000', 'thousands separators while typing');
   await page.fill('#aff-value', '45,000');
   await page.click('#aformBody .pill:text-is("Credit")');
   await shot('fix');

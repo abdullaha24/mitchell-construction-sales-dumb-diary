@@ -277,3 +277,78 @@ test("Today's feed is one list, newest first across everyone, whatever order the
   const feed = w.load().feed;
   assert.deepEqual(feed.map((f) => `${f.time} ${f.by}`), ['10:20 RIA', '10:18 AUR', '10:10 SH', '10:05 AUR', '10:00 RIA']);
 });
+
+// ---- Fix round 1: the Admin's Edit details sends what he touched and saw; Keep the old contact; a customer's number reaches its one site ----
+const SAW = (s) => ({ name: s.site_name, buyerType: s.buyer_type, area: s.area, products: String(s.products).split(' | '), contact: { name: s.contact_name, phone: s.contact_phone } });
+
+test("Admin Edit details never writes back a salesman's edit made meanwhile; a touched field someone changed is refused with the site as it is", () => {
+  const w = world();
+  const opened = w.rows('Sites').find((r) => r.site_id === 'S000002');
+  const seen = SAW(opened);
+  // the salesman renames the site and adds a product while the Admin's form is open
+  assert.equal(plain(w.s.saveDetails_(w.diary, { rep: 'RIA', region: 'North' }, 'S000002',
+    { name: 'F-11 Tower NEW', buyerType: 'Dealer', contactName: 'Asif', phone: '0300 7654321', products: ['Tile Adhesives', 'Tile Grouts'], area: 'DHA', saveId: 'salesman0001' }, NOW, 'salesman0001').result).ok, true);
+  // the Admin changes only the buyer type; his form still holds the old name and products
+  const r = plain(w.s.adminPageEditSite(ADMIN, 'S000002', { name: 'F-11 Tower', buyerType: 'Consultant', contactName: 'Asif', phone: '0300 7654321',
+    products: ['Tile Adhesives'], area: 'DHA', touched: ['buyerType'], seen, saveId: 'adminedit001' }));
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.site.name, r.site.buyerType, r.site.products], ['F-11 Tower NEW', 'Consultant', ['Tile Adhesives', 'Tile Grouts']]);
+  const row = w.rows('Sites').find((x) => x.site_id === 'S000002');
+  assert.deepEqual([row.site_name, row.buyer_type, row.products], ['F-11 Tower NEW', 'Consultant', 'Tile Adhesives | Tile Grouts']);
+  assert.deepEqual(w.rows('Activity').filter((x) => x.save_id === 'adminedit001').map((x) => x.note), ['Buyer type']);
+  // he touches the name the salesman changed: refused, the site as it is now, nothing written
+  const writes = w.diary._writes().length;
+  const c = plain(w.s.adminPageEditSite(ADMIN, 'S000002', { name: 'Admin Name', buyerType: 'Consultant', contactName: 'Asif', phone: '0300 7654321',
+    products: ['Tile Adhesives', 'Tile Grouts'], area: 'DHA', touched: ['name'], seen, saveId: 'adminedit002' }));
+  assert.deepEqual([c.ok, c.changed, c.site.name], [false, true, 'F-11 Tower NEW']);
+  assert.equal(w.diary._writes().length, writes);
+  // setting a touched field to what the sheet already has is no conflict
+  assert.equal(plain(w.s.adminPageEditSite(ADMIN, 'S000002', { name: 'F-11 Tower NEW', buyerType: 'Consultant', contactName: 'Asif', phone: '0300 7654321',
+    products: ['Tile Adhesives', 'Tile Grouts'], area: 'Bahria', touched: ['name', 'area'], seen, saveId: 'adminedit003' })).ok, true);
+});
+
+test("a salesman's own Edit details (no `touched`) still writes every field as before", () => {
+  const w = world();
+  const r = plain(w.s.saveDetails_(w.diary, { rep: 'RIA', region: 'North' }, 'S000002',
+    { name: 'Renamed', buyerType: 'Consultant', contactName: 'Asif', phone: '0300 7654321', products: ['Tile Grouts'], area: 'DHA', saveId: 'salesman0002' }, NOW, 'salesman0002').result);
+  assert.deepEqual([r.ok, r.site.name, r.site.buyerType, r.site.products], [true, 'Renamed', 'Consultant', ['Tile Grouts']]);
+});
+
+test('Admin Edit details: "keep the old one" (newPerson) puts the old contact in Earlier contacts; an untouched contact is never changed', () => {
+  const w = world();
+  const seen = SAW(w.rows('Sites').find((r) => r.site_id === 'S000002'));
+  const r = plain(w.s.adminPageEditSite(ADMIN, 'S000002', { name: 'F-11 Tower', buyerType: 'Dealer', contactName: 'Bilal', phone: '0300 5551111',
+    products: ['Tile Adhesives'], area: 'DHA', touched: ['contact'], newPerson: true, seen, saveId: 'adminedit010' }));
+  assert.equal(r.ok, true);
+  const row = w.rows('Sites').find((x) => x.site_id === 'S000002');
+  assert.deepEqual([row.contact_name, row.contact_phone], ['Bilal', '923005551111']);
+  assert.match(row.earlier_contacts, /923007654321 · Asif/);
+  assert.deepEqual(w.rows('Activity').filter((x) => x.save_id === 'adminedit010').map((x) => [x.rep, x.action]), [['admin', 'contact']]);
+  // an Admin who changes only the area leaves the contact alone, whatever his form held
+  const r2 = plain(w.s.adminPageEditSite(ADMIN, 'S000001', { name: 'Askari Homes', buyerType: 'Dealer', contactName: 'Someone Else', phone: '0300 9990000',
+    products: ['Tile Adhesives'], area: 'Bahria', touched: ['area'], seen: SAW(w.rows('Sites').find((x) => x.site_id === 'S000001')), saveId: 'adminedit011' }));
+  assert.equal(r2.ok, true);
+  const row1 = w.rows('Sites').find((x) => x.site_id === 'S000001');
+  assert.deepEqual([row1.contact_name, row1.contact_phone, row1.area], ['Asif', '923001234567', 'Bahria']);
+});
+
+test("Edit customer's number reaches a one-site customer's site (the old site number kept as earlier, ADR-0011); several sites keep their own", () => {
+  const w = world();
+  const party = w.rows('Parties').find((p) => p.party_name === 'F-11 Tower');
+  const input = (extra) => ({ name: party.party_name, buyerType: 'Dealer', contactName: party.contact_name, phone: '0300 5550000', area: party.default_area, keepOld: true, ...extra });
+  assert.equal(plain(w.s.adminPageEditParty(ADMIN, party.party_id, input({ saveId: 'editparty020' }))).ok, true);
+  const one = w.rows('Sites').find((s) => s.site_id === 'S000002');
+  assert.equal(one.contact_phone, '923005550000');
+  assert.match(one.earlier_contacts, /923007654321 · Asif/);
+  // "No": the old number is not kept
+  const p2 = w.rows('Parties').find((p) => p.party_name === 'Gulberg Mall');
+  assert.equal(plain(w.s.adminPageEditParty(ADMIN, p2.party_id, { ...input({ saveId: 'editparty021' }), name: p2.party_name, contactName: p2.contact_name, area: p2.default_area, keepOld: false })).ok, true);
+  const s3 = w.rows('Sites').find((s) => s.site_id === 'S000003');
+  assert.deepEqual([s3.contact_phone, s3.earlier_contacts], ['923005550000', '']);
+  // two sites of one customer: each keeps its own number
+  const m = world({ sites: [site('S000001', 'RIA', 'Mall A'), site('S000002', 'RIA', 'Mall B')] });
+  const mp = m.rows('Parties');
+  assert.equal(mp.length, 1);
+  assert.equal(plain(m.s.adminPageEditParty(ADMIN, mp[0].party_id, { name: mp[0].party_name, buyerType: 'Dealer', contactName: mp[0].contact_name, phone: '0300 6660000', area: mp[0].default_area, keepOld: true, saveId: 'editparty022' })).ok, true);
+  assert.deepEqual(m.rows('Sites').map((s) => s.contact_phone), ['923001234567', '923001234567']);
+});

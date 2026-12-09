@@ -51,6 +51,11 @@ function aFilterRow() {
     row.put(sel);
   });
 }
+// 0092 3001234567 is +92 3001234567: the words as the search makes them, with the international 00 dropped
+function aWords(q) {
+  var w = searchWords(q);
+  return w.length === 1 && /^0092\d{7,}$/.test(w[0]) ? [w[0].slice(2)] : w;
+}
 function aText(o, make) { return o._t || (o._t = make(o)); }
 function aPartyText(p) {
   return aText(p, () => [p.name, p.contactName, p.phone, showPhone(p.phone), p.area, p.buyerType].concat(p.earlier.map((e) => e.name + e.phone + showPhone(e.phone)))
@@ -63,7 +68,7 @@ function aHits(text, words) {
 }
 // What the words and the pills find: customers, sites and orders, each a list.
 function aSearchRun() {
-  var f = A.sf, words = searchWords(query), idx = A.idx, out = { parties: [], sites: [], orders: [] };
+  var f = A.sf, words = aWords(query), idx = A.idx, out = { parties: [], sites: [], orders: [] };
   var sites = idx.sites.map(aLive), pm = {}, ps = {}, ss = {};
   idx.parties.forEach((p) => { pm[p.id] = p; });
   sites.forEach((s) => { ss[s.id] = s; (ps[s.party] = ps[s.party] || []).push(s); });
@@ -209,7 +214,7 @@ function aSearch(frag, today) {
     return;
   }
   if (A.idxBad) frag.put(el('div', A.idxBad, 'banner'));
-  A.words = searchWords(query);
+  A.words = aWords(query);
   var r = aSearchRun(), n = r.parties.length + r.sites.length + r.orders.length;
   if (!n) {
     var asked = searchWords(query).length || A.sf.rep || A.sf.region || A.sf.stage || A.sf.buyer || A.sf.product;

@@ -298,6 +298,18 @@ test('a cancelled order counts nowhere; a reopened one only in a period that had
   assert.equal(w2.review('this-month').scopes.team.kpi.wonRs, 450000, 'not in a running period');
 });
 
+test('a win of a site handed over since keeps its site ID for the Admin (who may open any site); the salesman\'s own summary sends none', () => {
+  const w = scenario();
+  const sites = w.diary.getSheetByName('Sites');
+  const v = sites.getDataRange().getValues();
+  const at = v.findIndex((x) => x[0] === 'S0000002') + 1;
+  sites.getRange(at, v[0].indexOf('rep') + 1, 1, 1).setValues([['SH']]);
+  const l = w.review('this-week').lists;
+  assert.deepEqual(l.won.filter((x) => x[1] === 'RIA' && x[2] === 100000).map((x) => x[0]), ['S0000002']);
+  const mine = plain(w.s.repSummary(RIA, 'this-week'));
+  assert.ok(!JSON.stringify(mine).includes('S0000002'), 'RIA\'s own summary does not name a site that is no longer his');
+});
+
 test('the Review\'s code is served to the Admin only, as the built file', () => {
   const w = scenario();
   const r = plain(w.s.adminPageReviewCode(ADMIN));

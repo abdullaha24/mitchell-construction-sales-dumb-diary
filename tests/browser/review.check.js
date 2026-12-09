@@ -42,6 +42,9 @@ async function run(browser, view, shots) {
   assert.deepEqual(await texts('.rv-pills .pill'), ['Team', 'North', 'Center', 'South']);
   assert.deepEqual(await texts('.rv-tile .rv-cap'), ['Worked', 'New sites', 'Samples', 'Quoted', 'Won', 'Lost']);
   assert.deepEqual(await page.$$eval('.rv-card h3', (els) => els.map((e) => e.firstChild.textContent)), ['Salesmen', 'Conversion funnel', 'Product mix', 'Lost reasons']);
+  assert.equal((await page.textContent('#rvTable tr.region[data-row=North] td[data-col=days]')).trim(), '—', 'days worked of a region or the team is not a figure');
+  assert.equal((await page.textContent('#rvTable tr.rep[data-row=RIA] td[data-col=days]')).trim(), '1');
+  assert.ok(await page.locator('.rv-tile[data-kpi=lost] .rv-d.new.down').count() === 1, 'a new Lost is red, not green');
   assert.match(await page.textContent('#rvProducts'), /Orders with several products show under each\./);
   await page.waitForFunction(() => !document.getElementById('rvWa').hasAttribute('aria-disabled'));
   assert.match(await page.getAttribute('#rvWa', 'href'), /^https:\/\/wa\.me\/\?text=/);

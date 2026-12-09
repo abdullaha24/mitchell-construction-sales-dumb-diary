@@ -35,7 +35,7 @@
 .rv-d { font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--soft); }
 .rv-d.up { color: var(--green); }
 .rv-d.down { color: var(--red); }
-.rv-d.new { color: var(--green); font-style: italic; }
+.rv-d.new { font-style: italic; }
 .rv-d.sm { font-weight: 500; margin-left: 4px; }
 .rv-vs { font-size: 12px; color: var(--soft); margin: 0 2px 12px; }
 .rv-goal { background: #fff; border: 1px solid var(--line); border-radius: 2px; padding: 10px 14px; margin-bottom: 14px; display: flex; align-items: center; gap: 16px; font-size: 14px; }

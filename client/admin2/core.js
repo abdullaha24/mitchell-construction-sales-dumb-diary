@@ -179,7 +179,7 @@ function adminPickTab(name) {
     if (A.drill) back1();
     A.drill = null;
     // a wide screen: the Review (its code comes when it is first wanted); a phone: the Summary screen
-    return innerWidth >= 900 ? aReviewOpen() : $('summary').onclick();
+    return matchMedia('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches ? aReviewOpen() : $('summary').onclick();
   }
   if (A.drill) back1();
   A.tab = name; A.drill = null; shownCount = PAGE_SIZE; A.show = {};

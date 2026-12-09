@@ -60,7 +60,7 @@ function world(options = {}) {
 
 // ----------------------------------------------------------------------------------- Safety
 
-test('the only public functions are the 36 specs 002 to 017 list', () => {
+test('the only public functions are the 38 specs 002 to 017 list', () => {
   const { src } = world();
   const publicFunctions = Object.keys(src.sandbox)
     .filter((name) => !src.globalNamesBefore.has(name))

@@ -63,7 +63,7 @@ Node 22 or newer. All checks run locally with no Google account.
 | `npm run check:browser` | Builds, then drives the owner's Links window, the salesman's page, the admin's screen, both summary screens, the Daily message (also in 300 seeded random sequences) and spec 015's screens, with saves going again by themselves and the list kept on the phone in 120 seeded random sequences, in Chromium (the pages run against the real server code and fake sheets). Needs Playwright; skips if it isn't installed. Run it when anything in `client/` changes. |
 | `npm run guide` | Rebuilds the PDF user guides (`docs/guide/`: salesmen's and Admin's) from fresh screenshots on fake data. Needs Playwright. **Only when the owner asks** (2026-11-11: not wanted for now). |
 | `npm run push` | `npm run build`, then `clasp push --force`: sends **`dist/`** to Apps Script. Always use it (never a bare `clasp push`, which would send a stale `dist/`) and always `--force`: without it, in a non-interactive shell clasp **silently skips** the push. Git is the source of truth. |
-| `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the server `.js` files and the four built `.html` pages, all in `dist/`). Build first. |
+| `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the server `.js` files and the seven built `.html` files: `RepPage`, `AdminPage`, `AdminPage2`, `Page`, `Links`, `HandOver`, `ReviewCode`, all in `dist/`). Build first. |
 | `npx clasp create-deployment -d "<note>"` | Creates the web app. **Once only**: each run makes a new address. |
 | `npx clasp update-deployment <deploymentId> -d "<note>"` | Puts the latest pushed code live **at the same address**. Use this for every update after the first. The deployment ID is in `docs/plans/handoff.md`. |
 
@@ -137,7 +137,7 @@ and anything that touches Meta-Data still need his OK.
 | `docs/reports/` | Usage analyses of the live data for the owner. **The repo is public:** no customer names, phone numbers or Rs. amounts (use `site_id`s and counts). |
 | `src/` | Apps Script server code (plain JavaScript) and `appsscript.json`. Copied as it is into `dist/`. What each file holds: `src/README.md`. |
 | `client/` | The pages' readable sources (ADR-0017): `page.html` (the skeleton), `rep/` and `admin/` (each page's own markup, styles, script modules), `shared/` (script modules both pages share), `styles.css`, `links/` (the Links window), `error/` (the "doesn't work" page), `globals.txt`. Edit pages here, never in `dist/`. |
-| `dist/` | **Built, not in git** (`npm run build`): what clasp pushes (`.clasp.json` `rootDir`). The server `.js` as it is, and the four built pages. |
+| `dist/` | **Built, not in git** (`npm run build`): what clasp pushes (`.clasp.json` `rootDir`). The server `.js` as it is, the built pages and `ReviewCode.html`. |
 | `tests/` | Automated tests (no Google account needed) and browser checks; see `tests/README.md`. |
 | `scripts/` | `build.js` (the build) and helper scripts; `scripts/README.md` lists them (e.g. the user guide builder). |
 

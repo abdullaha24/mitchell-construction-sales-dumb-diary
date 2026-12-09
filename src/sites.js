@@ -1016,7 +1016,18 @@ function saveDetails_(diary, saver, siteId, input, now, saveId) {
     const salesman = 'admin' in saver ? { rep: tidyCode_(row.rep), region: text_(row.region) } : saver;
     const reply = (/** @type {Object<string, any>} */ r) => (admin ? adminReplyCard_(diary, saver, r, now) : cardOf_(r));
     const before = currentSiteOf_(row);
-    const checked = checkDetails_(input, before, choicesFor_(lists, salesman.region));
+    // The Admin's form (spec 017 M4 fix round 1) says which fields he TOUCHED (`touched`: name, buyerType, products, area, contact) and
+    // what he SAW (`seen`): the others are left as the sheet has them now, so a salesman's edit made meanwhile is never written back.
+    const touched = Array.isArray(input && input.touched) ? /** @type {string[]} */ (input.touched) : null;
+    const asked = touched ? {
+      ...input,
+      ...(touched.includes('name') ? {} : { name: before.name }),
+      ...(touched.includes('buyerType') ? {} : { buyerType: before.buyerType }),
+      ...(touched.includes('products') ? {} : { products: before.products }),
+      ...(touched.includes('area') ? {} : { area: before.area, newArea: '' }),
+      ...(touched.includes('contact') ? {} : { contactName: before.contactName, phone: before.phone }),
+    } : input;
+    const checked = checkDetails_(asked, before, choicesFor_(lists, salesman.region));
     const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, key, saveId);
     if (savedRow_(saved, key, saveId)) {
       // Fix round 2: sent again with fields that differ from the site now (he edited the retry): he is told.
@@ -1027,6 +1038,18 @@ function saveDetails_(diary, saver, siteId, input, now, saveId) {
     if (unsure) return unsure;
     if (!checked.ok) return checked;
     const fields = checked.fields;
+    if (touched && input.seen && typeof input.seen === 'object') {
+      // a field he touched that someone changed since his form opened (and that he is not setting to what it now is) is refused
+      const seen = input.seen;
+      const now1 = { name: before.name, buyerType: before.buyerType, area: before.area, products: before.products.join(PRODUCTS_SEPARATOR) };
+      const next1 = { name: fields.name, buyerType: fields.buyerType, area: fields.area, products: fields.products.join(PRODUCTS_SEPARATOR) };
+      for (const f of /** @type {const} */ (['name', 'buyerType', 'area', 'products'])) {
+        const was = f === 'products' ? (Array.isArray(seen.products) ? seen.products.join(PRODUCTS_SEPARATOR) : undefined) : seen[f];
+        if (touched.includes(f) && typeof was === 'string' && was !== now1[f] && next1[f] !== now1[f]) {
+          return { ok: false, changed: true, message: CHANGED_MESSAGE, site: reply(row) };
+        }
+      }
+    }
     const next = { name: fields.contactName, phone: fields.phone };
     const nowMain = { name: before.contactName, phone: before.phone };
     if (contactMovedUnder_(input.seen, nowMain) && !sameMain_(next, nowMain)) {

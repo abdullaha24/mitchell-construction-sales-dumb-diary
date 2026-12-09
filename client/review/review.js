@@ -150,8 +150,9 @@ function pill(text, on, tap) {
 function delta(dl, bad, small) {
   if (!dl || dl.k === 'same') return el('span', small ? '' : 'no change', 'rv-d');
   var up = dl.k === 'up', n = dl.k === 'new';
-  var good = n || (bad ? !up : up);
-  var s = el('span', n ? 'new' : (up ? '▲ ' : '▼ ') + dl.p + '%', 'rv-d ' + (n ? 'new' : good ? 'up' : 'down') + (small ? ' sm' : ''));
+  // for Lost (bad) more is red and fewer is green, "new" included
+  var good = n ? !bad : (bad ? !up : up);
+  var s = el('span', n ? 'new' : (up ? '▲ ' : '▼ ') + dl.p + '%', 'rv-d ' + (n ? 'new ' : '') + (good ? 'up' : 'down') + (small ? ' sm' : ''));
   s.title = n ? 'Nothing in ' + V.d.vs : (up ? 'Up ' : 'Down ') + dl.p + '% on ' + V.d.vs;
   return s;
 }
@@ -212,7 +213,7 @@ function scorecard(root) {
     var nm = put(tr, el('td', r.name, r.kind === 'team' ? '' : 'nm'));
     if (r.kind !== 'team') nm.onclick = () => { pickScope(r.name); };
     var scope = r.kind === 'team' ? 'team' : r.name;
-    [['days', r.days], ['worked', r.worked], ['pipe', r.pipe === null ? '—' : r.pipe + '%'], ['quotes', r.quotes], ['wonRs', r.wonRs ? rs(r.wonRs) : '0'],
+    [['days', r.kind === 'rep' ? r.days : '—'], ['worked', r.worked], ['pipe', r.pipe === null ? '—' : r.pipe + '%'], ['quotes', r.quotes], ['wonRs', r.wonRs ? rs(r.wonRs) : '0'],
       ['tgt', r.tgt === null ? '—' : r.tgt + '%'], ['zombies', r.zombies], ['snoozes', r.snoozes + ' / ' + r.real]].forEach((c, i) => {
       var td = put(tr, el('td', String(c[1])));
       td.dataset.col = c[0];

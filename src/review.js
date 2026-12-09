@@ -8,6 +8,9 @@
 // and the phone Summary agree to the rupee for the same period and scope. Nothing here counts on its own, except what the
 // summary has no number for (Pipe %, product mix, zombies, snoozes against real updates).
 //
+// A win or repeat order of a site now with another salesman (a hand-over) keeps its site ID here: the Admin may open any site
+// (the salesmen's summaries still send none, ADR-0004).
+//
 // SAFETY: adminPageReview and adminPageReviewCode are public, so ANYONE can call them with any arguments. Each one first checks
 // the Admin's link (requireAdminLink_); a salesman's code, a cancelled code or junk gets "This link doesn't work." and nothing
 // else (ADR-0010). Writes nothing. No link codes and no Dates in replies.
@@ -254,13 +257,14 @@ function reviewFor_(diary, periodKey, now) {
     if (!known.has(r.rep)) continue;
     if (r.sample) { lists.samples.push([r.site.id, r.rep]); known1(r.site.id); }
     if (r.quote !== null) { lists.quoted.push([r.site.id, r.rep, r.quote || 0]); known1(r.site.id); }
-    if (r.won) { lists.won.push([r.site.id, r.rep, r.won.value, r.won.terms, r.won.source || '', r.site.name]); known1(r.site.id); }
+    if (r.won) { const id = r.site.id || r.site.orderSite || ''; lists.won.push([id, r.rep, r.won.value, r.won.terms, r.won.source || '', r.site.name]); known1(id); }
     if (r.lost) { lists.lost.push([r.site.id, r.rep, r.lost.value, r.lost.reason || 'Other', r.site.name]); known1(r.site.id); }
   }
   for (const o of cur.orders) {
     if (!known.has(o.rep)) continue;
-    lists.repeats.push([o.site.id, o.rep, o.value, o.terms, o.day, o.site.name]);
-    known1(o.site.id);
+    const id = o.site.id || o.site.orderSite || '';
+    lists.repeats.push([id, o.rep, o.value, o.terms, o.day, o.site.name]);
+    known1(id);
   }
   for (const z of zombies) known1(z[0]);
   for (const o of counted) {

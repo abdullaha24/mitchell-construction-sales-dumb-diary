@@ -403,13 +403,35 @@ function saveEditParty_(diary, partyId, input, now, saveId) {
       }
     }
     cells.updated_at = now;
+    // A one-site customer's number is its site's number (the reverse of v2PlanParty_): the site follows, the site's old main number
+    // going to its Earlier contacts (ADR-0011) unless he says not. A customer with several sites leaves each site its own.
+    const sites = readTab_(diary, DIARY_TABS.sites);
+    const own = sites.rows.filter((r) => text_(r.party_id) === text_(row.party_id));
+    const siteRow = ('contact_phone' in cells || 'contact_name' in cells) && own.length === 1 && cur.phone && phoneText_(own[0].contact_phone) === cur.phone ? own[0] : null;
+    /** @type {Object<string, any>} */
+    const siteCells = {};
+    if (siteRow) {
+      const mainS = mainPerson_(siteRow);
+      const afterS = { name: next.contactName, phone: next.phone || cur.phone };
+      siteCells.contact_name = next.contactName;
+      siteCells.contact_phone = afterS.phone;
+      if (input.keepOld !== false && (mainS.name || mainS.phone) && !samePerson_(afterS, mainS)) {
+        siteCells.earlier_contacts = earlierAfter_(siteRow.earlier_contacts, mainS, afterS, dayKey_(now));
+      } else if (afterS.phone) {
+        const earlier = earlierWithout_(siteRow.earlier_contacts, afterS.phone);
+        if (earlier !== null) siteCells.earlier_contacts = earlier;
+      }
+      siteCells.updated_at = now;
+      changes.push('Its site follows');
+    }
     const [ids] = activityIds_(activity, 1); // before any write
     const edited = [rowFor_(activity.columns, textify_({
       activity_id: ids[0], timestamp: now, rep: ADMIN_ACTOR, site_id: '', action: 'party_edited', note: changes.join('; '),
       save_id: saveId || '', party_id: text_(row.party_id),
     }))];
-    gate.begin({ siteId: '', ids });
+    gate.begin({ siteId: siteRow ? text_(siteRow.site_id) : '', ids });
     writeRowPatch_(parties, row, textify_(cells), ['contact_phone']);
+    if (siteRow) writeRowPatch_(sites, siteRow, textify_(siteCells), ['contact_phone']);
     appendRows_(activity.sheet, edited); // last: the marker
     return { ok: true, party: partyCardOf_({ ...row, ...cells }) };
   });
