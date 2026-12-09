@@ -175,28 +175,37 @@ function orderSaved_(orders, who, saveId) {
 }
 /**
  * The rows of `Orders` whose `column` holds `value`, anywhere in the tab: a narrow read of that one column, then
- * only the matching rows (the tab is never read whole).
+ * only the matching rows (the tab is never read whole). With `only`, the rows carry just those columns (and
+ * `column`), each read narrow too, with no row read whole: for a caller that needs one or two cells.
  * @param {Tab} orders (readOrdersTail_: its sheet and columns)
  * @param {string} column
  * @param {string} value
+ * @param {string[]} [only] the other columns the caller reads
  * @returns {Array<Object<string, any>>}
  */
-function ordersWhere_(orders, column, value) {
+function ordersWhere_(orders, column, value, only) {
   const sheet = orders.sheet;
   const last = sheet.getLastRow();
   if (!value || last < 2) return [];
   const cells = sheet.getRange(2, orders.columns[column] + 1, last - 1, 1).getValues();
-  const width = Math.max(sheet.getLastColumn(), 1);
+  const hits = [];
+  for (let i = 0; i < cells.length; i++) if (text_(cells[i][0]) === value) hits.push(i);
+  if (!hits.length) return [];
   /** @type {Array<Object<string, any>>} */
-  const out = [];
-  for (let i = 0; i < cells.length; i++) {
-    if (text_(cells[i][0]) !== value) continue;
-    const line = sheet.getRange(i + 2, 1, 1, width).getValues()[0];
-    /** @type {Object<string, any>} */
-    const row = { _row: i + 2 };
-    for (const [name, index] of Object.entries(orders.columns)) row[name] = line[index];
-    out.push(row);
+  const out = hits.map((i) => ({ _row: i + 2, [column]: cells[i][0] }));
+  if (only) {
+    for (const name of only) {
+      if (name === column) continue;
+      const rest = sheet.getRange(2, orders.columns[name] + 1, last - 1, 1).getValues();
+      hits.forEach((i, n) => { out[n][name] = rest[i][0]; });
+    }
+    return out;
   }
+  const width = Math.max(sheet.getLastColumn(), 1);
+  hits.forEach((i, n) => {
+    const line = sheet.getRange(i + 2, 1, 1, width).getValues()[0];
+    for (const [name, index] of Object.entries(orders.columns)) out[n][name] = line[index];
+  });
   return out;
 }
 
@@ -717,7 +726,7 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     /** @type {string} */
     let source = closing ? 'pipeline' : 'repeat';
     if (!siteRow) {
-      source = ordersWhere_(orders, 'party_id', partyId).some((r) => looseText_(r.status || 'ok') !== 'cancelled') ? 'repeat' : 'direct';
+      source = ordersWhere_(orders, 'party_id', partyId, ['status']).some((r) => looseText_(r.status || 'ok') !== 'cancelled') ? 'repeat' : 'direct';
     }
     // A move to Won ends any open win of the site (however its stage was changed in between): it becomes `reopened`.
     const priors = closing && siteRow ? openWinsOf_(ordersWhere_(orders, 'site_id', text_(siteRow.site_id))) : [];

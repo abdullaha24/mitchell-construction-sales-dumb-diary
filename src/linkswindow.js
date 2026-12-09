@@ -25,10 +25,13 @@
  */
 /** @typedef {{ ok: true, rows: LinkListRow[] } | Failure} LinkList */
 
-/** Throws unless the signed-in owner is running this. */
-function requireOwner_() {
+/**
+ * Throws unless the signed-in owner is running this.
+ * @param {string} [what] the words after "Only the admin can": the Links functions keep v18's "manage links"
+ */
+function requireOwner_(what = 'manage links') {
   if (!isSignedInSelf_()) {
-    throw new Error('Only the admin can do this, from the Sales Diary menu.');
+    throw new Error(`Only the admin can ${what}, from the Sales Diary menu.`);
   }
 }
 

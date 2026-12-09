@@ -938,3 +938,151 @@ test('merge round: a party\'s cancelled orders do not make a siteless order a re
   assert.equal(plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: party, value: '8,000', terms: 'Cash' }, now, 'addord000023').result).ok, true);
   assert.equal(w.rows('Orders')[3].source, 'repeat', 'a reopened order before it counts');
 });
+
+// ---- M2 fix round 3
+
+const lead2 = () => world({
+  sites: [site('S000001', 'RIA', 'Askari Homes', { stage: LEAD }), site('S000002', 'RIA', 'B', { stage: LEAD, contact_phone: '923001112223' })],
+  activity: [act(pk(2026, 10, 5), 'RIA', 'S000001', 'created', { to_stage: LEAD }), act(pk(2026, 10, 5), 'RIA', 'S000002', 'created', { to_stage: LEAD })],
+});
+const win1 = (w) => assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '50,000', terms: 'Cash', saveId: 'upd00000001' })).ok, true);
+const statuses = (w) => w.rows('Orders').map((o) => [o.order_id, o.site_id, o.rep, o.value_rs, o.status]);
+const rerun = (w) => {
+  const now = new Date();
+  assert.deepEqual(plain(w.s.planMigration_(w.diary, now).differences), [], 'no unexplained difference');
+  const done = plain(w.s.runMigrationV2_(w.diary, now));
+  assert.equal(done.ok, true, done.message);
+  assert.equal(w.prop('schema_version'), '2');
+  return done;
+};
+
+test('round 3, should-fix 1(a): a v2 win moved back to Rate Quoted by a v17 save after a rollback: Move to v2 again reopens THAT order', () => {
+  const w = lead2();
+  win1(w);
+  rollback(w);
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: RQ, value: '50,000', terms: 'Cash', followUp: karachiDay(1), note: 'back', saveId: 'upd00000002' })).ok, true);
+  const done = rerun(w);
+  assert.equal(done.orders, 0, 'no second order');
+  assert.equal(done.reconciled, 1);
+  assert.deepEqual(statuses(w), [['O000001', 'S000001', 'RIA', 50000, 'reopened']]);
+  assert.ok(w.rows('Orders')[0].cancelled_at, 'ended at the move back');
+  const [fact] = w.s.readOrderFacts_(w.diary);
+  const month = w.s.currentMonthKey_(new Date());
+  const end = `${w.s.nextMonthKey_(month)}-01`;
+  assert.equal(w.s.orderCounts_(fact, `${month}-01`, end, w.s.dayStart_(end).getTime()), false, 'a reopened win of this month counts nowhere');
+});
+
+test('round 3, should-fix 1(e): moved back, then won again by a v17 save: the old order reopened, the new win gets its own order', () => {
+  const w = lead2();
+  win1(w);
+  rollback(w);
+  w.s.repUpdateSite(RIA, 'S000001', { stage: RQ, value: '50,000', terms: 'Cash', followUp: karachiDay(1), note: 'back', saveId: 'upd00000002' });
+  w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '70,000', terms: 'Cash', saveId: 'upd00000003' });
+  const done = rerun(w);
+  assert.equal(done.orders, 1);
+  assert.deepEqual(statuses(w), [['O000001', 'S000001', 'RIA', 50000, 'reopened'], ['O000002', 'S000001', 'RIA', 70000, 'ok']]);
+  assert.equal(plain(w.s.runMigrationV2_(w.diary, new Date())).already, true);
+});
+
+test('round 3, should-fix 1(d): a hand-over before the rollback: the win stays with the winner and Move to v2 again goes through, listing it', () => {
+  const w = lead2();
+  win1(w);
+  assert.equal(plain(w.s.handOverParties_(w.diary, 'RIA', { rep: 'AUR', region: 'South' }, null, new Date(), 'run000000001')).ok, true);
+  rollback(w);
+  const now = new Date();
+  const plan = plain(w.s.planMigration_(w.diary, now));
+  assert.deepEqual(plan.explained.map((e) => e.slice(0, 3)), [['O000001', 'S000001', 'ok']]);
+  assert.match(plan.explained[0][3], /handed over: v2 credits RIA, v17 credits AUR/);
+  const preview = plain(w.s.migrationPreviewRows_(w.s.planMigration_(w.diary, now))).map((r) => r.join(' | ')).join('\n');
+  assert.match(preview, /O000001 \(site S000001, ok\)/);
+  rerun(w);
+  assert.deepEqual(statuses(w), [['O000001', 'S000001', 'RIA', 50000, 'ok']]);
+  assert.equal(w.rows('Sites')[0].rep, 'AUR');
+});
+
+test('round 3, should-fix 1: a v2-era cancel (and a hand-over plus a move back) before the rollback: Move to v2 again goes through', () => {
+  const w = lead2();
+  win1(w);
+  assert.equal(plain(w.s.saveCancelOrder_(w.diary, RIA_SALER, 'O000001', {}, new Date(), 'cancel000001').result).ok, true);
+  rollback(w);
+  const plan = plain(w.s.planMigration_(w.diary, new Date()));
+  assert.match(plan.explained[0][3], /cancelled in v2/);
+  rerun(w);
+  assert.deepEqual(statuses(w), [['O000001', 'S000001', 'RIA', 50000, 'cancelled']], 'a cancel is never undone');
+  // hand-over, then moved back by a v17 save, then moved back again to Won
+  const x = lead2();
+  win1(x);
+  x.s.handOverParties_(x.diary, 'RIA', { rep: 'AUR', region: 'South' }, null, new Date(), 'run000000001');
+  rollback(x);
+  x.s.adminPageUpdateSite(ADMIN, 'S000001', { stage: RQ, value: '50,000', terms: 'Cash', followUp: karachiDay(1), note: 'back', saveId: 'admupd000009' });
+  rerun(x);
+  assert.deepEqual(statuses(x), [['O000001', 'S000001', 'RIA', 50000, 'reopened']]);
+});
+
+test('round 3, should-fix 1: a difference nothing explains still refuses (an order no Activity row names)', () => {
+  const w = lead2();
+  win1(w);
+  rollback(w);
+  const sheet = w.diary.getSheetByName('Orders');
+  const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const extra = { order_id: 'O000099', party_id: 'P000002', site_id: 'S000002', rep: 'RIA', region: 'North', order_date: dayStart(karachiDay(0)), value_rs: 9000,
+    payment_terms: 'Cash', source: 'repeat', status: 'ok', created_at: new Date(), updated_at: new Date(), save_id: 'by-hand', saved_by: 'RIA' };
+  addRow(w, 'Orders', header.map((h) => extra[h] ?? ''));
+  const plan = plain(w.s.planMigration_(w.diary, new Date()));
+  assert.equal(plan.differences.length, 1);
+  const done = plain(w.s.runMigrationV2_(w.diary, new Date()));
+  assert.equal(done.ok, false);
+  assert.match(done.message, /would change/);
+  assert.equal(w.prop('schema_version'), null);
+});
+
+test('round 3, nit 2: the Admin\'s reply card after saving a handed-over Won site is the page\'s card (the WIN\'s salesman)', () => {
+  const w = lead2();
+  win1(w);
+  w.s.handOverParties_(w.diary, 'RIA', { rep: 'AUR', region: 'South' }, null, new Date(), 'run000000001');
+  const loaded = plain(w.s.adminDataFor_(w.diary, [], new Date())).sites.find((c) => c.id === 'S000001');
+  const reply = plain(w.s.adminPageUpdateSite(ADMIN, 'S000001', { stage: WON, value: '50,000', terms: 'Cash', note: 'called', saveId: 'admupd000010' }));
+  assert.equal(reply.ok, true, reply.message);
+  assert.deepEqual([reply.site.rep, reply.site.region, reply.site.value, reply.site.terms], [loaded.rep, loaded.region, loaded.value, loaded.terms]);
+  assert.deepEqual([reply.site.rep, reply.site.region], ['RIA', 'North']);
+  // on the v17 sheet the card is the sheet's, as before
+  rollback(w);
+  const old = plain(w.s.adminPageUpdateSite(ADMIN, 'S000001', { stage: WON, value: '50,000', terms: 'Cash', note: 'again', saveId: 'admupd000011' }));
+  assert.equal(old.site.rep, 'AUR');
+});
+
+test('round 3, nit 3: writeColumnCells_ joins runs across BLANK cells only, never over a value or a formula', () => {
+  const w = world({ sites: [1, 2, 3, 4, 5, 6].map((n) => site(`S00000${n}`, 'RIA', `N${n}`, { contact_phone: `92300111222${n}` })) });
+  const tab = () => w.s.readTab_(w.diary, 'Sites');
+  const column = tab().columns.party_id + 1;
+  const count = (wanted) => {
+    const sheet = w.diary.getSheetByName('Sites');
+    const spans = [];
+    const real = sheet.getRange;
+    sheet.getRange = (r, c, nr, nc) => { const g = real(r, c, nr, nc); const set = g.setValues; g.setValues = (v) => { spans.push([r, nr]); return set(v); }; return g; };
+    w.s.writeColumnCells_(tab(), 'party_id', wanted);
+    sheet.getRange = real;
+    return spans;
+  };
+  for (let r = 2; r <= 7; r++) w.diary.getSheetByName('Sites').getRange(r, column).setValues([['']]);
+  assert.deepEqual(count(new Map([[2, 'P9'], [4, 'P8'], [7, 'P7']])), [[2, 6]], 'blank cells between: one write');
+  assert.deepEqual(w.rows('Sites').map((r) => r.party_id), ['P9', '', 'P8', '', '', 'P7']);
+  w.diary.getSheetByName('Sites').getRange(5, column).setValues([['P5']]); // a value in between
+  assert.deepEqual(count(new Map([[4, 'P8'], [7, 'P7']])), [[4, 1], [7, 1]], 'a value between keeps the runs apart');
+  assert.equal(w.rows('Sites')[3].party_id, 'P5', 'and is untouched');
+});
+
+test('round 3, nit 4: a salesman-side order check reads Orders by column, never a whole matching row', () => {
+  const w = world();
+  const sheet = w.diary.getSheetByName('Orders');
+  const orders = w.s.readOrdersTail_(w.diary);
+  const wide = [];
+  const real = sheet.getRange;
+  sheet.getRange = (r, c, nr, nc) => { if (nc > 1) wide.push([r, c, nr, nc]); return real(r, c, nr, nc); };
+  const party = w.rows('Orders')[0].party_id;
+  const found = w.s.ordersWhere_(orders, 'party_id', party, ['status']);
+  sheet.getRange = real;
+  assert.ok(found.length >= 1);
+  assert.deepEqual(wide, [], 'only one-column reads');
+  assert.ok(found.every((r) => 'status' in r));
+});

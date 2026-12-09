@@ -88,7 +88,7 @@ test('each kind of public function starts with its own check (spec 008)', () => 
     } else if (name.startsWith('rep')) {
       assert.match(first, /^return forSalesman_\(\(\) => \{ (const tidy = tidyPhone_\(phone\); )?const \{ [\w, ]+ \} = requireRep_\(k\);/, name);
     } else if (name.startsWith('owner') || name === 'menuLinks' || name === 'menuHandOver') {
-      assert.match(first, /^requireOwner_\(\);/, name);
+      assert.match(first, /^requireOwner_\((?:'do this')?\);/, name);
     } else if (name.startsWith('menu')) {
       assert.match(first, /^if \(!isSignedInSelf_\(\)\) \{/, name);
     } else {

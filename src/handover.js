@@ -126,7 +126,7 @@ function handOverParties_(diary, from, to, partyIds, now, saveId = '') {
  * Sales Diary → Hand over customers: opens the window.
  */
 function menuHandOver() {
-  requireOwner_();
+  requireOwner_('do this');
   const page = HtmlService.createHtmlOutputFromFile('HandOver').setWidth(760).setHeight(640);
   SpreadsheetApp.getUi().showModalDialog(page, 'Hand over customers');
 }
@@ -136,7 +136,7 @@ function menuHandOver() {
  * @returns {ReturnType<typeof handOverOptions_>}
  */
 function ownerHandOverOptions() {
-  requireOwner_();
+  requireOwner_('do this');
   return handOverOptions_(openSalesDiary_(), new Date());
 }
 
@@ -146,7 +146,7 @@ function ownerHandOverOptions() {
  * @returns {ReturnType<typeof handOverList_>}
  */
 function ownerHandOverList(from) {
-  requireOwner_();
+  requireOwner_('do this');
   return handOverList_(openSalesDiary_(), from);
 }
 
@@ -160,7 +160,7 @@ function ownerHandOverList(from) {
  * @returns {{ ok: true, parties: number, sites: number, message: string } | Failure}
  */
 function ownerHandOver(from, to, partyIds, saveId) {
-  requireOwner_();
+  requireOwner_('do this');
   const now = new Date();
   const diary = openSalesDiary_();
   if (typeof from !== 'string' || typeof to !== 'string' || (partyIds !== null && !Array.isArray(partyIds)) ||
