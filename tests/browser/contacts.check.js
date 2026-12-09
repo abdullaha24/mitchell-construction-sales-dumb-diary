@@ -87,7 +87,8 @@ function stub() {
           window.__calls.push({ fn: prop, args });
           const gate = window.__hold || Promise.resolve();
           gate.then(() => {
-            if (window.__drop > 0) {
+            // (only a save is dropped: a number check waiting on its timer must not use up the one-shot)
+            if (window.__drop > 0 && prop === 'repUpdateSite') {
               window.__drop--;
               return failure && failure({ message: 'NetworkError: Connection failure due to HTTP 0' });
             }
@@ -286,6 +287,12 @@ let browser;
   await page.fill('#u-cPhone', '0300 3334455');
   await page.click('#save');
   await page.waitForSelector('.card:has-text("F-11 Tower") .tag.saving');
+  // Regression: the number check typed just before Save (700 ms timer) must never fire after it: it asked Google while
+  // the gate was held and used up the one-shot drop meant for the save.
+  const checks = () => page.evaluate(() => window.__calls.filter((c) => c.fn === 'repCheckPhone').length);
+  const checksBefore = await checks();
+  await page.waitForTimeout(900);
+  assert.equal(await checks(), checksBefore, 'no number check after Save');
   await openSite(page, 'F-11 Tower');
   assert.equal(await page.inputValue('#u-cName'), 'Pervez');
   await page.click('#u-cX');

@@ -161,44 +161,46 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
     // He checks it and saves it himself.
     await page.click('#tab-all');
     await P.card(page, 'Due Two').locator('.name').click();
-    // (it is dead under its ID: the site screen opens as the sheet has it, and he saves again from there)
-    await page.waitForFunction(() => screen === 'site' && !queue.length);
-    await page.click('#u-follow .pill:has-text("3 days")');
-    await page.fill('#u-note', 'thirty-five days ago');
     await page.click('#save');
     await P.until('he saved it', () => P.site('Due Two').last_note === 'thirty-five days ago');
     await P.done();
   }
 
   if (want('halfmade')) {
-    // Spec 017 fix round 4: a save Google began and never finished (its pending entry is there, no Activity row) is never
-    // run again under that save ID: the page shows the site as the sheet has it, says "Not sure", and opening the card
-    // again gives the save a NEW save ID, which goes through.
+    // Spec 017 fix rounds 4-6: a save Google began and then failed (its pending entry is there, no Activity row) is never run
+    // again under that save ID. The page shows the SHEET's site (its note, not his unsaved one), "Not sure", and keeps what he
+    // typed in the Update form for the site screen. Both ways it is found: sent at once, or (older than 5 hours) asked about first.
     console.error('case halfmade');
-    const P = await phone();
-    let page = await P.tab(FAST);
-    await page.waitForFunction(() => window.fresh);
-    await page.evaluate(OFF);
-    await update(page, P, 'Due Today', 'half made note');
-    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
-    const oldId = await page.evaluate(() => queue[0].id);
-    P.world.props._store.set(`pending:RIA:${oldId}`, JSON.stringify({ at: Date.now(), siteId: 'S000001', ids: [] }));
-    await page.evaluate(() => { window.__offline = false; });
-    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed' && /^Not sure/.test(queue[0].message), null, { timeout: 15000 });
-    assert.equal(await page.evaluate(() => queue[0].dead), 1, 'that save ID is dead');
-    assert.equal(P.site('Due Today').last_note, 'first visit', 'never run again');
-    assert.equal(P.rowsOf(oldId), 0);
-    // Tapping it: the SITE screen as it is (no form), the dead save gone, the plain line; he saves again from there.
-    await P.card(page, 'Due Today').locator('.name').click();
-    await page.waitForFunction(() => screen === 'site');
-    assert.equal(await page.evaluate(() => queue.length), 0, 'the dead save is gone');
-    assert.equal(await page.textContent('#u-problem'), 'Not sure it was saved. Check the site, then save again if needed.');
-    assert.equal(await page.isHidden('#unsent'), true, 'no banner');
-    await page.click('#u-follow .pill:has-text("3 days")');
-    await page.fill('#u-note', 'half made note');
-    await page.click('#save');
-    await P.until('he saved it again', () => P.site('Due Today').last_note === 'half made note');
-    await P.done();
+    for (const aged of [false, true]) {
+      const P = await phone();
+      const page = await P.tab(FAST);
+      await page.waitForFunction(() => window.fresh);
+      await page.evaluate(OFF);
+      await update(page, P, 'Due Today', 'half made note');
+      await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
+      const oldId = await page.evaluate(() => queue[0].id);
+      if (aged) await page.evaluate(() => { queue[0].at -= 6 * 3600 * 1000; queue[0].first -= 6 * 3600 * 1000; saveQueue(); });
+      P.world.props._store.set(`pending:RIA:${oldId}`, JSON.stringify({ at: Date.now() - 10 * 60 * 1000, siteId: 'S000001', ids: [] }));
+      await page.evaluate(() => { window.__offline = false; });
+      await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed' && /^Not sure/.test(queue[0].message), null, { timeout: 15000 });
+      assert.equal(await page.evaluate(() => queue[0].dead), 1, 'that save ID is dead');
+      assert.equal(P.site('Due Today').last_note, 'first visit', 'never run again');
+      assert.equal(P.rowsOf(oldId), 0);
+      // Tapping it: the SITE screen as the sheet has it (no form), the dead save gone, the plain line.
+      await P.card(page, 'Due Today').locator('.name').click();
+      await page.waitForFunction(() => screen === 'site');
+      assert.equal(await page.evaluate(() => queue.length), 0, 'the dead save is gone');
+      assert.equal(await page.textContent('#u-problem'), 'Not sure it was saved. Check the site, then save again if needed.');
+      assert.equal(await page.isHidden('#unsent'), true, 'no banner');
+      const said = await page.textContent('#siteHead .said');
+      assert.ok(said.includes('first visit') && !said.includes('half made note'), `the screen shows the sheet's note: ${said}`);
+      assert.equal(await page.inputValue('#u-note'), 'half made note', 'his typing is in the Update form');
+      assert.notEqual(await page.evaluate(() => upd.saveId), oldId, 'under a new save ID');
+      await page.click('#u-follow .pill:has-text("3 days")');
+      await page.click('#save');
+      await P.until('he saved it again', () => P.site('Due Today').last_note === 'half made note');
+      await P.done();
+    }
   }
 
   if (want('halfsite')) {
@@ -239,7 +241,11 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
         await P.card(page, 'Never Landed').locator('.name').click();
         const renewed = await page.evaluate(() => queue[0].state.saveId);
         assert.notEqual(renewed, oldId, 'a new save ID');
-        assert.equal(await page.locator('#sites .card:has(.name:text-is("Never Landed"))').count(), 0, 'its temporary card is gone');
+        // Back (without saving): the list and the banner agree: one card, one "not saved"
+        await page.click('#cancel');
+        assert.equal(await page.locator('#sites .card:has(.name:text-is("Never Landed"))').count(), 1, 'its card stays, under the new ID');
+        assert.equal(await page.isHidden('#unsent'), false);
+        await P.card(page, 'Never Landed').locator('.name').click();
         await page.click('#save');
         await P.until('made once', () => P.sheet('Sites', SITES).filter((r) => r.site_name === 'Never Landed').length === 1);
         await page.waitForFunction(() => !queue.length);

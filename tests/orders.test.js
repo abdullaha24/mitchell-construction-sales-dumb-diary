@@ -920,3 +920,21 @@ test('round 2, nit: a re-run after a run cut off between Sites.party_id and Part
   assert.equal(sites.find((r) => r.site_id === 'S000004').party_id, 'P000001', 'it joined the customer the cut-off run had named');
   assert.equal(w.rows('Parties').filter((p) => p.party_id === 'P000001').length, 1);
 });
+
+test('merge round: a party\'s cancelled orders do not make a siteless order a repeat (ok and reopened ones do)', () => {
+  const w = world({ sites: [site('S000001', 'RIA', 'Askari Homes', { stage: LEAD })], activity: [act(pk(2026, 10, 5), 'RIA', 'S000001', 'created', { to_stage: LEAD })] });
+  const now = new Date();
+  const party = partyOf(w, 'S000001');
+  const first = plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: party, value: '5,000', terms: 'Cash' }, now, 'addord000020').result);
+  assert.equal(first.ok, true, first.message);
+  assert.equal(w.rows('Orders')[0].source, 'direct');
+  assert.equal(plain(w.s.saveCancelOrder_(w.diary, RIA_SALER, first.order.id, {}, now, 'cancel000020').result).ok, true);
+  assert.equal(plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: party, value: '6,000', terms: 'Cash' }, now, 'addord000021').result).ok, true);
+  assert.equal(w.rows('Orders')[1].source, 'direct', 'only a cancelled order before it: still a first order');
+  assert.equal(plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: party, value: '7,000', terms: 'Cash' }, now, 'addord000022').result).ok, true);
+  assert.equal(w.rows('Orders')[2].source, 'repeat', 'an ok order before it');
+  setCell(w, 'Orders', 3, 'status', 'reopened');
+  setCell(w, 'Orders', 4, 'status', 'cancelled');
+  assert.equal(plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: party, value: '8,000', terms: 'Cash' }, now, 'addord000023').result).ok, true);
+  assert.equal(w.rows('Orders')[3].source, 'repeat', 'a reopened order before it counts');
+});
