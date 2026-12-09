@@ -154,7 +154,7 @@ test('a No answer whose reply was lost, saved again from the Update form (its ke
   assert.equal(w.activity().length, 1, 'the same save: not run again');
 });
 
-test('repSaveStatus: the 6-hour memory first; with `since`, the whole save_id column (no age limit, any order), never anyone else\'s', () => {
+test('repSaveStatus: the 6-hour memory first; with `since`, the whole save_id column (any order; certain up to 29 days), never anyone else\'s', () => {
   const w = world();
   w.s.repUpdateSite(RIA, 'S000002', { stage: LEAD, followUp: '3days', note: 'a', saveId: 'statusA0001' });
   w.s.repUpdateSite(AUR, 'S000003', { stage: LEAD, followUp: '3days', note: 'b', saveId: 'statusB0001' });
@@ -166,7 +166,8 @@ test('repSaveStatus: the 6-hour memory first; with `since`, the whole save_id co
   assert.deepEqual(r.landed, ['statusA0001'], "AUR's save is not his");
   assert.equal(r.from, 0, 'searched for certain (fix round 3): from says so');
   const old = plain(w.s.repSaveStatus(RIA, ['neverSent01'], Date.now() - 40 * DAY));
-  assert.equal(old.from, 0, 'no 14-day limit any more: a save of any age is answered for certain');
+  assert.equal(old.from, undefined, 'older than the pending entries are kept (30 days): not claimed');
+  assert.equal(plain(w.s.repSaveStatus(RIA, ['neverSent01'], Date.now() - 20 * DAY)).from, 0, 'within it: searched for certain, any age up to there');
   assert.deepEqual(plain(w.s.repSaveStatus(RIA, ['neverSent01'], Date.now() + DAY)), { ok: true, landed: [] }, 'a time to come: no search');
   assert.equal(thrown(() => w.s.repSaveStatus('junk', ['statusA0001'], since)), NO_LINK);
   w.forget();

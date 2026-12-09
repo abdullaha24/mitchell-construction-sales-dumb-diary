@@ -69,9 +69,10 @@ function world({ metaTabs = metaDataTabs(), sites, activity, busyLock = false, d
   const lockService = makeLockService({ busy: busyLock });
   const app = makeSpreadsheetApp({ byId, onFlush: () => lockService._events.push('flush') });
   const cacheService = makeCacheService();
+  const propertiesService = makePropertiesService();
   const src = loadSrc({
-    PropertiesService: makePropertiesService(), SpreadsheetApp: app, Utilities: makeUtilities(), LockService: lockService, CacheService: cacheService });
-  return { s: src.sandbox, diary, lockService, cacheService };
+    PropertiesService: propertiesService, SpreadsheetApp: app, Utilities: makeUtilities(), LockService: lockService, CacheService: cacheService });
+  return { s: src.sandbox, diary, lockService, cacheService, propertiesService };
 }
 
 /** Today and tomorrow in Karachi, worked out without src/. */
@@ -383,6 +384,29 @@ test('a save is remembered (for repeats) only after the sheet has taken it', () 
   cache.put = (...args) => { events.push('remember'); put(...args); };
   w.s.repAddSite(RIA, { ...GOOD, saveId: 'ordered001' });
   assert.deepEqual(events, ['waitLock 10000', 'flush', 'remember', 'flush', 'releaseLock']);
+});
+
+test('spec 017 fix round 4: the pending entry is written before the first Sites write and deleted when the save is done; a first write that fails leaves none', () => {
+  const w = world();
+  const props = w.propertiesService.getScriptProperties();
+  const sites = w.diary.getSheetByName('Sites');
+  const setProp = props.setProperty.bind(props);
+  /** @type {string[]} */
+  const order = [];
+  props.setProperty = (key, value) => { if (key.startsWith('pending:')) order.push(`entry (${w.diary._writes().length} writes so far)`); return setProp(key, value); };
+  const delProp = props.deleteProperty.bind(props);
+  props.deleteProperty = (key) => { if (key.startsWith('pending:')) order.push(`deleted (${w.diary._writes().length} writes so far)`); return delProp(key); };
+  const before = w.diary._writes().length;
+  w.s.repAddSite(RIA, { ...GOOD, saveId: 'pendorder01' });
+  const after = w.diary._writes().length;
+  assert.deepEqual(order, [`entry (${before} writes so far)`, `deleted (${after} writes so far)`], 'entry before any write, deleted after the last');
+  assert.ok(after - before >= 2, 'the Sites row and the Activity row came between');
+  // The first write fails whole: no entry is left.
+  const real = sites.getRange.bind(sites);
+  sites.getRange = (...args) => { const r = real(...args); if (args.length >= 3) r.setValues = () => { throw new Error('Service error: Spreadsheets'); }; return r; };
+  assert.throws(() => w.s.repAddSite(RIA, { ...GOOD, name: 'Other', saveId: 'pendorder02' }));
+  sites.getRange = real;
+  assert.deepEqual([...w.propertiesService._store.keys()].filter((k) => k.startsWith('pending:')), []);
 });
 
 test('repAddSite straight to Lost: reason and note in Sites and in the created row', () => {

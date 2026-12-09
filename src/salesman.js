@@ -220,15 +220,17 @@ function repSaveStatus(k, saveIds, since) {
  * Which of up to 50 one-time save IDs were saved under `who` (a salesman's code, or the admin's
  * key): nobody can learn about anyone else's saves. The 6-hour memory first; then, only if `since`
  * is a time that has come and some ID is not found, `Activity`'s `save_id` column, wherever the rows are
- * (spec 017 fix round 3: narrow, order-independent, no age limit: `from` says 0, "searched for
- * certain"). An ID with a durable `pending:` entry (a save that began writing) that isn't found is
- * not claimed either way: `from` is left out, so the page says "Not sure" for an old one.
+ * (spec 017: narrow, order-independent). `from: 0` says "searched for certain", and is given only while
+ * `since` is no older than PENDING_KEEP_MS less a day (a save older than that may have left a pending
+ * entry that has since been purged: the page then says "Not sure"). An ID that isn't found but has a
+ * durable `pending:` entry (it began writing, fix round 4) is listed in `unsure`: only that ID is
+ * non-committal; the page says "Not sure" for it.
  * @param {string} who
  * @param {any} saveIds
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {any} since
  * @param {Date} now
- * @returns {{ landed: string[], from?: number }}
+ * @returns {{ landed: string[], from?: number, unsure?: string[] }}
  */
 function landedSaves_(who, saveIds, diary, since, now) {
   const ids = (Array.isArray(saveIds) ? saveIds.slice(0, 50) : [])
@@ -240,6 +242,11 @@ function landedSaves_(who, saveIds, diary, since, now) {
   }
   const found = landedIds_(diary, who, ids.filter((id) => !inCache.has(id)));
   const props = PropertiesService.getScriptProperties();
-  const unsure = ids.some((id) => !inCache.has(id) && !found.has(id) && props.getProperty(`pending:${who}:${id}`) !== null);
-  return { landed: ids.filter((id) => inCache.has(id) || found.has(id)), ...(unsure ? {} : { from: 0 }) };
+  const unsure = ids.filter((id) => !inCache.has(id) && !found.has(id) && props.getProperty(`pending:${who}:${id}`) !== null);
+  const certain = since >= now.getTime() - PENDING_KEEP_MS + 24 * 60 * 60 * 1000;
+  return {
+    landed: ids.filter((id) => inCache.has(id) || found.has(id)),
+    ...(certain ? { from: 0 } : {}),
+    ...(unsure.length ? { unsure } : {}),
+  };
 }

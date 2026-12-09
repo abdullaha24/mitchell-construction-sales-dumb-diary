@@ -543,7 +543,7 @@ const CUT_SHAPES = {
 const pendingKey = (w) => [...w.props._store.keys()].filter((k) => k.startsWith('pending:'));
 
 for (const [name, shape] of Object.entries(CUT_SHAPES)) {
-  test(`finding 4: ${name} cut off at every write: the Activity row is last (found = all landed), a pending entry with none says Not sure, nothing twice`, () => {
+  test(`finding 4: ${name} cut off at every write: one rule (first write failed whole: entry gone, resend runs once; later: Not sure, nothing more written, a new save ID works)`, () => {
     const total = (() => {
       const t = world();
       const start = t.diary._writes().length;
@@ -552,32 +552,44 @@ for (const [name, shape] of Object.entries(CUT_SHAPES)) {
       return t.diary._writes().length - start;
     })();
     assert.ok(total >= 3, `${name}: writes ${total}`);
+    let kept = 0;
     for (let cut = 0; cut < total; cut++) {
       const w = world();
-      const sheets = () => [w.rows('Orders').length, w.rows('Parties').length, w.rows('Activity').length, w.rows('Sites').length];
+      const sheets = () => [w.rows('Orders').length, w.rows('Parties').length, w.rows('Activity').length, w.rows('Sites').length,
+        JSON.stringify(w.rows('Sites')), JSON.stringify(w.rows('Orders'))];
       w.diary._failAfterWrites(cut);
       try { shape.run(w, 'cutorder001'); } catch (e) { /* cut off */ }
       w.diary._failAfterWrites(Infinity);
       const written = w.rows('Activity').some((a) => a.save_id === 'cutorder001');
       if (written) assert.ok(shape.done(w, 'cutorder001'), `${name}: cut ${cut}: its Activity row is there, so everything landed`);
-      else {
-        const keys = pendingKey(w);
-        assert.ok(keys.length <= 1, `${name}: cut ${cut}: at most its pending entry`);
-        for (const k of keys) assert.ok(String(w.props._store.get(k)).length < 8000, `${name}: the pending entry is under its limit`);
-        if (!keys.length) { // cut before it began (a new area is written first): nothing landed, the resend is a plain first try
-          shape.run(w, 'cutorder001');
-          assert.ok(shape.done(w, 'cutorder001'), `${name}: cut ${cut}: the resend did it, once`);
-          assert.deepEqual(pendingKey(w), [], `${name}: and left no entry`);
-          continue;
-        }
+      const keys = pendingKey(w);
+      assert.ok(keys.length <= 1, `${name}: cut ${cut}: at most its pending entry`);
+      for (const k of keys) assert.ok(String(w.props._store.get(k)).length < 8000, `${name}: the pending entry is under its limit`);
+      if (!keys.length) { // the first write failed whole (or the save had not begun): a plain first try
+        const before = sheets();
+        shape.run(w, 'cutorder001');
+        assert.ok(shape.done(w, 'cutorder001'), `${name}: cut ${cut}: the resend did it`);
+        assert.deepEqual(pendingKey(w), [], `${name}: and left no entry`);
+        if (cut === 0 || written) continue;
+        assert.notDeepEqual(sheets(), before, `${name}: cut ${cut}: the resend wrote it`);
+        continue;
       }
+      if (written) continue;
+      kept++;
       const before = sheets();
       for (const clear of [false, true]) {
         if (clear) w.cache._clear();
-        shape.run(w, 'cutorder001'); // the page sends it again (also with the 6-hour memory gone)
-        assert.deepEqual(sheets(), before, `${name}: cut ${cut}${clear ? ' cache cleared' : ''}: a resend adds no party, order, site or Activity row`);
+        const reply = shape.run(w, 'cutorder001'); // the page sends it again (also with the 6-hour memory gone)
+        assert.ok(!reply || reply.unsure === true, `${name}: cut ${cut}: Not sure`);
+        assert.deepEqual(sheets(), before, `${name}: cut ${cut}${clear ? ' cache cleared' : ''}: nothing more written`);
       }
+      shape.run(w, 'cutorder002'); // the page then uses a new save ID: it works
+      const after = sheets();
+      shape.run(w, 'cutorder002');
+      assert.deepEqual(sheets(), after, `${name}: cut ${cut}: the new save ID is done once`);
+      assert.deepEqual(pendingKey(w).filter((k) => k.endsWith('cutorder002')), [], `${name}: the new save leaves no entry`);
     }
+    assert.ok(kept >= 1, `${name}: some cut leaves a pending entry`);
   });
 }
 
