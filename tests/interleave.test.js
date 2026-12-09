@@ -49,15 +49,16 @@ const ADMIN = 'c'.repeat(64);
 const SITE = 'S000001';
 const SEEDS = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: Number(process.env.SEEDS || 1500) }, (_, i) => i + 1);
 
-// ---- The page's own update rules, loaded from App.html ----
-const APP = fs.readFileSync(path.join(SRC_DIR, 'App.html'), 'utf8');
+// ---- The page's own update rules, loaded from the page's shared client source (client/shared/, ADR-0017) ----
+const APP = require('../scripts/build').sharedScript();
 function pageFunction(name) {
-  const start = APP.indexOf(`      function ${name}(`);
-  assert.ok(start >= 0, name);
+  const at = APP.indexOf(`\nfunction ${name}(`);
+  assert.ok(at >= 0, name);
+  const start = at + 1;
   const firstLine = APP.slice(start, APP.indexOf('\n', start));
   if (firstLine.trimEnd().endsWith('}')) return firstLine;
-  const end = APP.indexOf('\n      }\n', start);
-  return APP.slice(start, end + 8);
+  const end = APP.indexOf('\n}\n', start);
+  return APP.slice(start, end + 2);
 }
 const block = APP.slice(APP.indexOf('// ---- BEGIN update rules'), APP.indexOf('// ---- END update rules'));
 
@@ -504,8 +505,8 @@ test("spec 011 review: his own queued Edit details' contact is in via (no false 
 
 // The page's queue and card helpers, loaded as they are (spec 011 review: the admin's summary cards).
 const APP_QUEUE = ['clone', 'entryFor', 'removeEntry', 'showCard', 'enqueue', 'dropEarlier'].map(pageFunction).join('\n');
-const ADMIN_HTML = fs.readFileSync(path.join(SRC_DIR, 'Admin.html'), 'utf8');
-const aSumCardsSource = ADMIN_HTML.slice(ADMIN_HTML.indexOf('  function aSumCards('), ADMIN_HTML.indexOf('\n  }\n', ADMIN_HTML.indexOf('  function aSumCards(')) + 4);
+const ADMIN_JS = require('../scripts/build').clientScript('AdminPage');
+const aSumCardsSource = ADMIN_JS.slice(ADMIN_JS.indexOf('function aSumCards('), ADMIN_JS.indexOf('\n}\n', ADMIN_JS.indexOf('function aSumCards(')) + 3);
 function queuePage() {
   const world = { data: { sites: [{ id: 'S000001', name: 'On the page' }] }, sum: { c: {} }, queue: [] };
   const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', 'clockGap', 'gone', 'dead', `${APP_QUEUE}\n${aSumCardsSource}\n` +

@@ -41,14 +41,22 @@ function requireRep_(k) {
 /** @typedef {{ rep: string, region: string, target: MonthTarget | null }} HisSelf */
 
 /**
- * Everything his page needs: his sites, the pick-lists, his own target this month (spec 006)
- * and Google's clock, so his page knows "today" even if the phone's clock is wrong.
+ * Everything his page needs: his sites, the pick-lists, his own target this month (spec 006),
+ * Google's clock, so his page knows "today" even if the phone's clock is wrong, and (spec 017 M1) his
+ * scoreboard, worked out from the same `Sites` read (the page used to ask for it in a second trip).
+ * A scoreboard that can't be worked out is left out: it never stops his list from opening.
  * @param {HisSelf} salesman
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  */
 function loadFor_(salesman, diary) {
   const lists = readTab_(diary, DIARY_TABS.lists);
+  const sitesTab = readTab_(diary, DIARY_TABS.sites);
   const now = new Date();
+  /** @type {ReturnType<typeof scoreboardFor_> | undefined} */
+  let scoreboard;
+  try {
+    scoreboard = scoreboardFor_(diary, salesman, now, sitesTab);
+  } catch (e) { /* left out */ }
   return {
     ok: true,
     rep: salesman.rep,
@@ -56,9 +64,10 @@ function loadFor_(salesman, diary) {
     today: dayKey_(now),
     now: now.getTime(),
     target: salesman.target,
-    sites: sitesOf_(readTab_(diary, DIARY_TABS.sites), salesman.rep),
+    sites: sitesOf_(sitesTab, salesman.rep),
     ...choicesFor_(lists, salesman.region),
     rules: pageRules_(),
+    ...(scoreboard ? { scoreboard } : {}),
   };
 }
 

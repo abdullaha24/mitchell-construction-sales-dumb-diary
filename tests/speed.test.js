@@ -19,17 +19,18 @@ const ACTIVITY = ['activity_id', 'timestamp', 'rep', 'site_id', 'action', 'from_
   'value_rs', 'payment_terms', 'lost_reason', 'note', 'next_followup', 'save_id'];
 const RIA = 'a'.repeat(64);
 const D = new Date('2026-10-01T05:00:00Z');
+const HOUR = 3600 * 1000;
 const OWNER = 'owner@example.com';
 
-function world({ activeEmail = OWNER, metaTabs = metaDataTabs() } = {}) {
+function world({ activeEmail = OWNER, metaTabs = metaDataTabs(), activity = [], sites = [] } = {}) {
   const lists = [['list', 'value', 'region', 'added_by', 'active', 'sort']];
   ['Tile Adhesives'].forEach((v, i) => lists.push(['product_category', v, '', 'owner', true, (i + 1) * 10]));
   ['Dealer'].forEach((v, i) => lists.push(['buyer_type', v, '', 'owner', true, (i + 1) * 10]));
   ['Other'].forEach((v, i) => lists.push(['lost_reason', v, '', 'owner', true, (i + 1) * 10]));
   const diary = makeSpreadsheet({
     Sites: [SITES, SITES.map((h) => ({ site_id: 'S000001', rep: 'RIA', region: 'North', site_name: 'F-11', buyer_type: 'Dealer',
-      contact_phone: '923001234567', stage: 'Visited / Lead', next_followup: D, created_at: D, updated_at: D })[h] ?? '')],
-    Activity: [ACTIVITY],
+      contact_phone: '923001234567', stage: 'Visited / Lead', next_followup: D, created_at: D, updated_at: D })[h] ?? ''), ...sites],
+    Activity: [ACTIVITY, ...activity],
     Lists: lists,
     Links: [['role', 'rep', 'token', 'active', 'issued_at'], ['rep', 'RIA', RIA, true, D]],
   }, { name: 'Sales Diary' });
@@ -39,9 +40,10 @@ function world({ activeEmail = OWNER, metaTabs = metaDataTabs() } = {}) {
   const app = makeSpreadsheetApp({ byId, active: diary });
   const opened = [];
   const props = makePropertiesService();
+  const cacheService = makeCacheService();
   const src = loadSrc({
     SpreadsheetApp: { ...app, openById(id) { opened.push(id === SALES_DIARY_ID ? 'diary' : 'meta'); return app.openById(id); } },
-    Utilities: makeUtilities(), LockService: makeLockService(), CacheService: makeCacheService(),
+    Utilities: makeUtilities(), LockService: makeLockService(), CacheService: cacheService,
     PropertiesService: props, HtmlService: makeHtmlService(),
     Session: makeSession({ activeEmail, effectiveEmail: OWNER }),
   });
@@ -57,36 +59,37 @@ function world({ activeEmail = OWNER, metaTabs = metaDataTabs() } = {}) {
       reads: Object.fromEntries(tabs.map((t) => [t, diary.getSheetByName(t)._reads - before[t]]).filter(([, n]) => n > 0)),
     };
   }
-  return { s: src.sandbox, diary, props, cost, ui: app._ui };
+  return { s: src.sandbox, diary, props, cost, ui: app._ui, cache: cacheService };
 }
 
 const kept = (w) => JSON.parse(w.props._store.get('salesmen'));
 
 // ------------------------------------------------------------------------- Cost per call
 
-test('a save opens Sales Diary once, not Meta-Data, and reads each tab once', () => {
+// Spec 017 M1: Activity is read only at its bottom (a few rows, by range), never whole: its whole-tab reads stay 0.
+test('a save opens Sales Diary once, not Meta-Data, and reads each tab once (Activity only at its bottom)', () => {
   const w = world();
   w.s.repLoad(RIA); // the first call of the day reads Rep_Mapping and keeps it
   const add = w.cost(() => w.s.repAddSite(RIA, { name: 'X', buyerType: 'Dealer', followUp: 'tomorrow' }));
   assert.equal(add.result.ok, true);
   assert.deepEqual(add.opens, ['diary']);
-  assert.deepEqual(add.reads, { Links: 1, Sites: 1, Activity: 1, Lists: 1 });
+  assert.deepEqual(add.reads, { Links: 1, Sites: 1, Lists: 1 });
 
   const update = w.cost(() => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x' }));
   assert.equal(update.result.ok, true);
   assert.deepEqual(update.opens, ['diary']);
-  assert.deepEqual(update.reads, { Links: 1, Sites: 1, Activity: 1, Lists: 1 });
+  assert.deepEqual(update.reads, { Links: 1, Sites: 1, Lists: 1 });
 
   const snooze = w.cost(() => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week' }));
   assert.equal(snooze.result.ok, true);
   assert.equal(snooze.result.notice, undefined, 'it really moved the date');
   assert.deepEqual(snooze.opens, ['diary']);
-  assert.deepEqual(snooze.reads, { Links: 1, Sites: 1, Activity: 1 }, 'a snooze needs no pick-lists (spec 007)');
+  assert.deepEqual(snooze.reads, { Links: 1, Sites: 1 }, 'a snooze needs no pick-lists (spec 007)');
 
   const edit = w.cost(() => w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', phone: '923001234567' }));
   assert.equal(edit.result.ok, true, edit.result.message);
   assert.deepEqual(edit.opens, ['diary']);
-  assert.deepEqual(edit.reads, { Links: 1, Sites: 1, Activity: 1, Lists: 1 });
+  assert.deepEqual(edit.reads, { Links: 1, Sites: 1, Lists: 1 });
 
   const check = w.cost(() => w.s.repCheckPhone(RIA, '0300 1234567'));
   assert.deepEqual(check.opens, ['diary']);
@@ -102,14 +105,14 @@ test('a contact change (spec 011) costs the same: one open, each tab read once, 
     contact: { name: 'Bilal', phone: '0300 7654321' } }));
   assert.equal(update.result.ok, true, update.result.message);
   assert.deepEqual(update.opens, ['diary']);
-  assert.deepEqual(update.reads, { Links: 1, Sites: 1, Activity: 1, Lists: 1 });
+  assert.deepEqual(update.reads, { Links: 1, Sites: 1, Lists: 1 });
   assert.equal(writes() - before, 1, 'the update row and the contact row in one write');
   before = writes();
   const edit = w.cost(() => w.s.repEditSite(RIA, 'S000001', { name: 'F-11', buyerType: 'Dealer', contactName: 'Asif',
     phone: '0300 1112222', newPerson: true }));
   assert.equal(edit.result.ok, true, edit.result.message);
   assert.deepEqual(edit.opens, ['diary']);
-  assert.deepEqual(edit.reads, { Links: 1, Sites: 1, Activity: 1, Lists: 1 });
+  assert.deepEqual(edit.reads, { Links: 1, Sites: 1, Lists: 1 });
   assert.equal(writes() - before, 1);
   const check = w.cost(() => w.s.repCheckPhone(RIA, '0300 7654321', 'S000001'));
   assert.deepEqual(check.reads, { Links: 1, Sites: 1 });
@@ -125,7 +128,9 @@ test('opening his page: the light page (spec 015) reads only Links; repLoad one 
   // Spec 007: going cold and the last-spoken line come from Sites; Activity only grows.
   const load = w.cost(() => w.s.repLoad(RIA));
   assert.deepEqual(load.opens, ['diary']);
-  assert.deepEqual(load.reads, { Links: 1, Sites: 1, Lists: 1 }, 'opening the app never reads Activity');
+  // Spec 017 M1: his scoreboard comes with his list (one trip): Activity is read at its bottom, never whole.
+  assert.deepEqual(load.reads, { Links: 1, Sites: 1, Lists: 1 }, 'Sites read once, Activity never whole');
+  assert.equal(load.result.scoreboard.ok, true);
 });
 
 test('junk codes cost nothing: no sheet is opened', () => {
@@ -238,4 +243,283 @@ test('repSaveStatus: which of his saves landed; never anyone else\'s; nothing wr
   assert.deepEqual(plain(w.s.repSaveStatus(RIA, 'landed0001')), { ok: true, landed: [] }, 'not a list: nothing');
   assert.equal(w.diary._writes().length, writes);
   assert.throws(() => w.s.repSaveStatus('junk', ['landed0001']), /This link doesn't work/);
+});
+
+// ============================================================ Spec 017 M1: the backend speed unlock
+
+const ago = (ms) => new Date(Date.now() - ms);
+/** An `Activity` row, as the sheet holds it (columns as ACTIVITY). */
+const activityRow = (id, when, site, action, saveId = '', rep = 'RIA') => ACTIVITY.map((h) => ({
+  activity_id: id, timestamp: when, rep, site_id: site, action, save_id: saveId })[h] ?? '');
+/** `n` old `Activity` rows A0000001…, 20 days back, all for site S000001 (a made-up busy tab). */
+const oldRows = (n) => Array.from({ length: n }, (_, i) => activityRow(`A${String(i + 1).padStart(7, '0')}`, ago((20 * 24 - n / 60 + i / 60) * HOUR), 'S000001', 'update'));
+const activityOf = (w) => w.diary.getSheetByName('Activity');
+const sitesOf = (w) => w.diary.getSheetByName('Sites');
+/** How many rows of a tab hold something (header excluded). */
+const rowsIn = (sheet) => sheet.getLastRow() - 1;
+const counters = (w) => JSON.parse(w.props._store.get('id_counters'));
+
+test('spec 017: no save ever reads Activity whole: only a few rows at its bottom (the one-time ID column read that starts a counter aside)', () => {
+  const w = world({ activity: oldRows(1200) });
+  w.s.repLoad(RIA);
+  const first = w.cost(() => w.s.repAddSite(RIA, { name: 'First', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'first00001' }));
+  assert.equal(first.result.ok, true);
+  assert.equal(first.reads.Activity, undefined, 'no whole-tab read, even for the save that starts the counters');
+  // From then on a save reads one small block at the bottom and the header.
+  const saves = [
+    ['add', () => w.s.repAddSite(RIA, { name: 'X', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'add0000001' })],
+    ['update', () => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x', saveId: 'upd0000001' })],
+    ['snooze', () => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'snz0000001' })],
+    ['edit', () => w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', phone: '923001234567', saveId: 'edt0000001' })],
+    ['order', () => {
+      w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
+      return w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'ord0000001' });
+    }],
+  ];
+  for (const [what, call] of saves) {
+    const before = activityOf(w)._rowsRead;
+    const c = w.cost(call);
+    assert.equal(c.result.ok, true, `${what}: ${c.result.message}`);
+    assert.equal(c.reads.Activity, undefined, `${what}: Activity never read whole`);
+    const rows = activityOf(w)._rowsRead - before;
+    assert.ok(rows <= 2 * 61, `${what}: ${rows} Activity rows read (of ${activityOf(w).getLastRow() - 1})`);
+  }
+});
+
+test('spec 017: a save writes the site row once and appends once: at most 2 writes (and one format call for a phone)', () => {
+  const w = world({ activity: oldRows(20) });
+  w.s.repLoad(RIA);
+  const counts = (call) => {
+    const before = w.diary._writes().length;
+    const result = call();
+    assert.equal(result.ok, true, result.message);
+    const writes = w.diary._writes().slice(before);
+    const n = (what) => writes.filter((x) => x === what).length;
+    return { sitesSet: n('setValues on Sites'), activitySet: n('setValues on Activity'), formats: writes.filter((x) => x.startsWith('setNumberFormat')).length,
+      other: writes.filter((x) => !/^(setValues|setNumberFormat)/.test(x)).length };
+  };
+  // A wide update: the stage, Rs., Cash / Credit, the follow-up and note, plus the times: seven cells apart, one write.
+  assert.deepEqual(counts(() => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'quoted', saveId: 'wide000001' })),
+    { sitesSet: 1, activitySet: 1, formats: 0, other: 0 });
+  assert.deepEqual(counts(() => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'snz0000001' })), { sitesSet: 1, activitySet: 1, formats: 0, other: 0 });
+  assert.deepEqual(counts(() => w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', contactName: 'Asif', phone: '0300 1112222', saveId: 'edt0000001' })).sitesSet, 1);
+  // A phone written: one plain-text format call more.
+  const phone = counts(() => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '1week', note: 'n', phone: '0300 7654321', saveId: 'phn0000001' }));
+  assert.ok(phone.sitesSet <= 1 && phone.activitySet === 1 && phone.formats <= 1 && phone.other === 0, JSON.stringify(phone));
+  // A new site: its row (with the plain-text phone format), the created row, and nothing else.
+  const added = counts(() => w.s.repAddSite(RIA, { name: 'New', buyerType: 'Dealer', phone: '0300 9998887', followUp: 'tomorrow', saveId: 'add0000001' }));
+  assert.deepEqual(added, { sitesSet: 1, activitySet: 1, formats: 1, other: 0 });
+  // Won, then a repeat order.
+  w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
+  assert.deepEqual(counts(() => w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'ord0000001' })),
+    { sitesSet: 1, activitySet: 1, formats: 0, other: 0 });
+});
+
+test('spec 017: opening his page is one Sales Diary open, with his scoreboard in it (the same numbers repScoreboard gives)', () => {
+  const day = 24 * HOUR;
+  const w = world({
+    activity: [
+      activityRow('A0000001', ago(2 * day), 'S000001', 'update'), activityRow('A0000002', ago(day), 'S000001', 'update'),
+      activityRow('A0000003', ago(HOUR), 'S000001', 'stage_change'),
+    ],
+  });
+  w.s.repLoad(RIA); // the first call of the day keeps the salesmen list
+  const load = w.cost(() => plain(w.s.repLoad(RIA)));
+  assert.deepEqual(load.opens, ['diary']);
+  assert.deepEqual(load.reads, { Links: 1, Sites: 1, Lists: 1 });
+  assert.equal(load.result.scoreboard.ok, true);
+  const alone = w.cost(() => plain(w.s.repScoreboard(RIA)));
+  assert.deepEqual(load.result.scoreboard, alone.result, 'repLoad carries exactly what repScoreboard answers');
+  assert.deepEqual(Object.keys(load.result.scoreboard).sort(), ['month', 'ok', 'plus', 'streak', 'target', 'today', 'won']);
+  assert.throws(() => w.s.repScoreboard('junk'), /This link doesn't work/);
+});
+
+test('spec 017: a scoreboard that cannot be worked out never stops his list from opening', () => {
+  const w = world();
+  activityOf(w).getRange(1, 5).setValues([['what']]); // the Activity tab has lost its `action` header
+  const load = plain(w.s.repLoad(RIA));
+  assert.equal(load.ok, true);
+  assert.equal(load.scoreboard, undefined);
+  assert.equal(load.sites.length, 1);
+});
+
+// ------------------------------------------------------------------------------------ ID counters
+
+test('spec 017: IDs come from counters in Script Properties, started once from the ID columns, never lower than the rows at the bottom', () => {
+  const w = world({ activity: [activityRow('A0000041', ago(HOUR), 'S000300', 'update')] });
+  assert.equal(w.props._store.get('id_counters'), undefined);
+  const a = w.s.repAddSite(RIA, { name: 'A', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'idsave0001' });
+  assert.equal(a.site.id, 'S000301', 'above every site ID Sites and Activity mention (S000300 is only in Activity)');
+  assert.deepEqual(counters(w), { S: 301, A: 42 });
+  const b = w.s.repAddSite(RIA, { name: 'B', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'idsave0002' });
+  assert.equal(b.site.id, 'S000302');
+  assert.deepEqual(activityOf(w).getRange(2, 1, rowsIn(activityOf(w)), 1).getValues().map((x) => x[0]), ['A0000041', 'A0000042', 'A0000043']);
+  assert.deepEqual(counters(w), { S: 302, A: 43 });
+  // A save that writes a contact row too takes two IDs.
+  w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x', contact: { name: 'Bilal', phone: '0300 7654321' }, saveId: 'idsave0003' });
+  assert.deepEqual(counters(w), { S: 302, A: 45 });
+});
+
+test('spec 017: a row somebody added by hand at the bottom with a higher ID is never reused', () => {
+  const w = world();
+  w.s.repAddSite(RIA, { name: 'A', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'idsave0001' }); // counters now exist: S 2, A 1
+  assert.deepEqual(counters(w), { S: 2, A: 1 });
+  // The owner types a site and an activity row by hand at the bottom.
+  const sites = sitesOf(w);
+  const handSite = SITES.map((h) => ({ site_id: 'S000050', rep: 'RIA', region: 'North', site_name: 'By hand', stage: 'Visited / Lead' })[h] ?? '');
+  sites.getRange(sites.getLastRow() + 1, 1, 1, handSite.length).setValues([handSite]);
+  const activity = activityOf(w);
+  activity.getRange(activity.getLastRow() + 1, 1, 1, ACTIVITY.length).setValues([activityRow('A0000500', ago(HOUR), 'S000050', 'created')]);
+  const b = w.s.repAddSite(RIA, { name: 'B', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'idsave0002' });
+  assert.equal(b.site.id, 'S000051');
+  const ids = activity.getRange(2, 1, rowsIn(activity), 1).getValues().map((x) => x[0]);
+  assert.deepEqual(ids, ['A0000001', 'A0000500', 'A0000501']);
+  assert.deepEqual(counters(w), { S: 51, A: 501 });
+});
+
+test('spec 017: a damaged or lost counter is made again from the sheet, and 40 saves in a row never repeat an ID', () => {
+  const w = world({ activity: oldRows(5) });
+  w.props._store.set('id_counters', 'not json');
+  const first = w.s.repAddSite(RIA, { name: 'First', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'idsave0000' });
+  assert.equal(first.site.id, 'S000002');
+  assert.deepEqual(counters(w), { S: 2, A: 6 });
+  for (let i = 1; i <= 40; i++) {
+    const r = i % 2 ? w.s.repAddSite(RIA, { name: `S${i}`, buyerType: 'Dealer', followUp: 'tomorrow', saveId: `many${String(i).padStart(6, '0')}` })
+      : w.s.repSnoozeSite(RIA, 'S000001', { followUp: i % 4 ? '1week' : '3days', saveId: `many${String(i).padStart(6, '0')}` });
+    assert.equal(r.ok, true, r.message);
+    if (i === 20) w.props._store.delete('id_counters'); // lost half way
+  }
+  const activityIds = activityOf(w).getRange(2, 1, rowsIn(activityOf(w)), 1).getValues().map((x) => x[0]);
+  assert.equal(new Set(activityIds).size, activityIds.length, 'no activity ID twice');
+  const siteIds = sitesOf(w).getRange(2, 1, rowsIn(sitesOf(w)), 1).getValues().map((x) => x[0]);
+  assert.equal(new Set(siteIds).size, siteIds.length, 'no site ID twice');
+});
+
+// ------------------------------------------------------- One-time save IDs when Google forgets them
+
+test('spec 017: Google drops its memory of a save: sent again, it is still never saved twice (each kind of save)', () => {
+  const w = world({ activity: oldRows(30) });
+  w.s.repLoad(RIA);
+  const kinds = [
+    ['repAddSite', () => w.s.repAddSite(RIA, { name: 'X', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'forget0001' })],
+    ['repUpdateSite', () => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'quoted', saveId: 'forget0002' })],
+    ['repSnoozeSite', () => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'forget0003' })],
+    ['repEditSite', () => w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', phone: '923001234567', saveId: 'forget0004' })],
+    ['order', () => {
+      w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'forget0005' });
+      w.cache._clear();
+      return w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'forget0006' });
+    }],
+  ];
+  for (const [kind, call] of kinds) {
+    const first = call();
+    assert.equal(first.ok, true, `${kind}: ${first.message}`);
+    const rows = [rowsIn(sitesOf(w)), rowsIn(activityOf(w))];
+    const snapshot = JSON.stringify(w.diary._snapshot().sheets.filter((x) => ['Sites', 'Activity'].includes(x.name)).map((x) => x.values));
+    w.cache._clear(); // the cache is gone: only the sheet remembers
+    const again = call();
+    assert.equal(again.ok, true, `${kind} again: ${again.message}`);
+    assert.deepEqual([rowsIn(sitesOf(w)), rowsIn(activityOf(w))], rows, `${kind}: no row added by the second send`);
+    assert.equal(JSON.stringify(w.diary._snapshot().sheets.filter((x) => ['Sites', 'Activity'].includes(x.name)).map((x) => x.values)), snapshot, `${kind}: nothing changed`);
+  }
+});
+
+test('spec 017: a save the page kept for more than 5 hours says so (lateRetry): found in the last 14 days; a plain one only in the last 6 hours', () => {
+  // The save landed 30 hours ago; 70 rows of 12 hours ago come after it (the tab's bottom).
+  const rows = () => [activityRow('A0000100', ago(30 * HOUR), 'S000001', 'update', 'late000001'),
+    ...Array.from({ length: 70 }, (_, i) => activityRow(`A${String(101 + i).padStart(7, '0')}`, ago(12 * HOUR - i * 1000), 'S000001', 'update'))];
+  const send = (w, input) => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x', saveId: 'late000001', ...input });
+  const w = world({ activity: rows() });
+  w.s.repLoad(RIA);
+  assert.equal(send(w, { lateRetry: true }).ok, true);
+  assert.equal(rowsIn(activityOf(w)), 71, 'marked late: found 30 hours back, not saved again');
+  assert.deepEqual(w.s.repSaveStatus(RIA, ['late000001'], Date.now() - 31 * HOUR).landed, ['late000001'], 'and the status question finds it');
+  // lateRetry is not part of what was sent (a repeat that says it is late is the same save)
+  assert.deepEqual(plain(w.s.fingerprintOf_('S000001', { stage: 'X', saveId: 'a', lateRetry: true })), plain(w.s.fingerprintOf_('S000001', { stage: 'X', saveId: 'a' })));
+  // Without the mark the sheet is searched only 6 hours back (Google's cache covers a save that is newer): the page marks any save it kept 5 hours.
+  const w2 = world({ activity: rows() });
+  w2.s.repLoad(RIA);
+  assert.equal(send(w2, {}).ok, true);
+  assert.equal(rowsIn(activityOf(w2)), 72, 'not marked, 30 hours old, memory gone: run again (this is why the page marks it)');
+});
+
+// ------------------------------------------------------------------------------- writeRowPatch_
+
+/** A Sites tab with the app's columns plus two the owner added in between, and one row. */
+function patchWorld(headers, row) {
+  const diary = makeSpreadsheet({ Sites: [headers, row] }, { name: 'Sales Diary' });
+  const src = loadSrc({ SpreadsheetApp: makeSpreadsheetApp({ byId: {} }), Utilities: makeUtilities() });
+  const s = src.sandbox;
+  const tab = { sheet: diary.getSheetByName('Sites'), ...(() => {
+    const read = s.readTab_.call(null, diary, 'Sites');
+    return { columns: read.columns, rows: read.rows };
+  })() };
+  return { s, diary, tab, row: tab.rows[0], values: () => diary.getSheetByName('Sites').getRange(2, 1, 1, headers.length).getValues()[0], writes: () => diary._writes() };
+}
+const patchHeaders = (extra = {}) => {
+  const list = SITES.slice();
+  for (const [after, name] of Object.entries(extra)) list.splice(list.indexOf(after) + 1, 0, name);
+  return list;
+};
+
+test('spec 017: writeRowPatch_ writes cells next to each other in one call, and cells apart in one call when what is between is plain', () => {
+  const headers = SITES;
+  const row = headers.map((h) => ({ site_id: 'S000001', rep: 'RIA', site_name: 'F-11', stage: 'Visited / Lead', last_note: 'old note', created_at: D, updated_at: D, value_rs: '' })[h] ?? '');
+  const w = patchWorld(headers, row);
+  w.s.writeRowPatch_(w.tab, w.row, { site_name: "'New", buyer_type: "'Dealer" });
+  assert.deepEqual(w.writes(), ['setValues on Sites'], 'two neighbours: one write, nothing read for it');
+  const w2 = patchWorld(headers, row);
+  w2.s.writeRowPatch_(w2.tab, w2.row, { site_name: "'New", stage: "'Rate Quoted", updated_at: new Date('2026-12-09T05:00:00Z'), worked_at: new Date('2026-12-09T05:00:00Z') });
+  assert.deepEqual(w2.writes(), ['setValues on Sites'], 'four cells apart: still one write');
+  const after = w2.values();
+  assert.equal(after[3], 'New');
+  assert.equal(after[9], 'Rate Quoted');
+  assert.equal(after[headers.indexOf('created_at')].getTime(), D.getTime(), 'a date between is written back as it was');
+  assert.equal(after[headers.indexOf('last_note')], 'old note', 'a text between is written back as it was');
+  assert.equal(after[headers.indexOf('site_id')], 'S000001');
+});
+
+test('spec 017: writeRowPatch_ never touches what it did not change: a formula or a text of an unknown column between goes round it', () => {
+  const headers = patchHeaders({ buyer_type: 'owner_formula', stage: 'owner_text' });
+  const row = headers.map((h) => ({ site_id: 'S000001', rep: 'RIA', site_name: 'F-11', stage: 'Visited / Lead', value_rs: '' })[h] ?? '');
+  const w = patchWorld(headers, row);
+  const sheet = w.diary.getSheetByName('Sites');
+  sheet.getRange(2, headers.indexOf('owner_formula') + 1).setValues([['=1+1']]);
+  sheet.getRange(2, headers.indexOf('owner_text') + 1).setValues([["'by hand"]]);
+  assert.equal(sheet.getRange(2, headers.indexOf('owner_formula') + 1).getFormulas()[0][0], '=1+1', 'a formula, in the fake');
+  const w1 = { ...w, tab: { ...w.tab, ...w.s.readTab_(w.diary, 'Sites') } };
+  w1.s.writeRowPatch_(w1.tab, w1.tab.rows[0], { site_name: "'New", area: "'DHA" });
+  // site_name and area are apart, and a formula sits between them: two writes, the formula is intact.
+  assert.deepEqual(w.writes().filter((x) => x === 'setValues on Sites').length, 2 + 2, 'the two I made for the test, then one per run');
+  assert.equal(sheet.getRange(2, headers.indexOf('owner_formula') + 1).getFormulas()[0][0], '=1+1');
+  assert.equal(sheet.getRange(2, headers.indexOf('site_name') + 1).getValues()[0][0], 'New');
+  assert.equal(sheet.getRange(2, headers.indexOf('area') + 1).getValues()[0][0], 'DHA');
+  // A text of a column the app doesn't know, between two cells it changes: also left alone, never written back.
+  const before = w.writes().length;
+  const read = w.s.readTab_(w.diary, 'Sites');
+  w.s.writeRowPatch_(read, read.rows[0], { buyer_type: "'Dealer", value_rs: 5000 });
+  assert.equal(w.writes().slice(before).filter((x) => x === 'setValues on Sites').length, 2, 'the unknown text and formula sit between: one write per run');
+  assert.equal(sheet.getRange(2, headers.indexOf('owner_text') + 1).getValues()[0][0], 'by hand');
+  assert.equal(sheet.getRange(2, headers.indexOf('owner_formula') + 1).getFormulas()[0][0], '=1+1');
+});
+
+test('spec 017: writeRowPatch_ writes a text it carries back as plain text (no formula is ever made), and the phone cell as plain text without an apostrophe', () => {
+  const headers = SITES;
+  const row = headers.map((h) => ({ site_id: 'S000001', rep: 'RIA', site_name: 'F-11', contact_phone: '923001234567', stage: 'Visited / Lead', last_note: '=HYPERLINK("x")', products: 'Tile Adhesives' })[h] ?? '');
+  const w = patchWorld(headers, row);
+  const sheet = w.diary.getSheetByName('Sites');
+  sheet.getRange(2, headers.indexOf('last_note') + 1).setValues([["'=HYPERLINK(\"x\")"]]); // a text, as the app writes one
+  const read = w.s.readTab_(w.diary, 'Sites');
+  // stage and note_at change; last_note, a text that looks like a formula, is between them.
+  w.s.writeRowPatch_(read, read.rows[0], { contact_name: "'Bilal", stage: "'Rate Quoted", note_at: new Date('2026-12-09T05:00:00Z') });
+  const after = sheet.getRange(2, 1, 1, headers.length).getValues()[0];
+  assert.equal(after[headers.indexOf('last_note')], '=HYPERLINK("x")', 'still the same text, never a formula');
+  assert.equal(after[headers.indexOf('products')], 'Tile Adhesives');
+  // A phone written: its cell becomes plain text first (one call), then the number goes in as it is.
+  const w2 = patchWorld(headers, row);
+  const read2 = w2.s.readTab_(w2.diary, 'Sites');
+  w2.s.writeRowPatch_(read2, read2.rows[0], { contact_phone: '923007654321', updated_at: new Date('2026-12-09T05:00:00Z') }, ['contact_phone']);
+  assert.equal(w2.writes().filter((x) => x === 'setNumberFormat on Sites').length, 1);
+  assert.equal(w2.diary.getSheetByName('Sites').getRange(2, headers.indexOf('contact_phone') + 1).getValues()[0][0], '923007654321');
+  assert.equal(w2.diary.getSheetByName('Sites')._numberFormat(2, headers.indexOf('contact_phone') + 1), '@');
 });

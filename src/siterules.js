@@ -273,20 +273,30 @@ function checkNewSite_(input, choices, todayKey) {
 }
 
 /**
- * The next ID after every one already used, e.g. S000123 → S000124. IDs are never reused, so
- * the caller passes IDs from every tab that mentions them.
+ * The highest number among IDs of one kind (S000123 → 123; anything else is ignored).
  * @param {any[]} used
  * @param {string} prefix 'S' or 'A'
- * @param {number} digits
  */
-function nextId_(used, prefix, digits) {
+function highestId_(used, prefix) {
   const pattern = new RegExp(`^${prefix}(\\d+)$`);
   let highest = 0;
   for (const id of used) {
     const match = pattern.exec(String(id).trim());
     if (match) highest = Math.max(highest, Number(match[1]));
   }
-  return `${prefix}${String(highest + 1).padStart(digits, '0')}`;
+  return highest;
+}
+
+/**
+ * The next ID after every one already used, e.g. S000123 → S000124. IDs are never reused, so
+ * the caller passes IDs from every tab that mentions them. (Saves use allocateIds_, ids.js, which
+ * keeps a high-water mark instead of reading every ID each time.)
+ * @param {any[]} used
+ * @param {string} prefix 'S' or 'A'
+ * @param {number} digits
+ */
+function nextId_(used, prefix, digits) {
+  return `${prefix}${String(highestId_(used, prefix) + 1).padStart(digits, '0')}`;
 }
 
 /**

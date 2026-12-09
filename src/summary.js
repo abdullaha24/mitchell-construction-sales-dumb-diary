@@ -939,17 +939,20 @@ const STREAK_MAX = 30;
  * nobody in the team saved work (holidays) are skipped and never break it; today counts once he has
  * worked today, otherwise it runs to yesterday; at most STREAK_MAX (`plus`: more). Only his own
  * numbers (ADR-0004: the team's days are read, never sent). Reads `Sites` once and `Activity` from
- * the earlier of the month's start and STREAK_READ_DAYS ago, bottom up. Writes nothing.
+ * the earlier of the month's start and STREAK_READ_DAYS ago, bottom up. Writes nothing. Spec 017 M1:
+ * repLoad brings it with his list, passing the `Sites` it has just read (`sitesTab`), so opening the
+ * app is one trip and reads `Sites` once.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {HisSelf} salesman
  * @param {Date} now
+ * @param {Tab} [sitesTab] `Sites` as already read by the caller
  */
-function scoreboardFor_(diary, salesman, now) {
+function scoreboardFor_(diary, salesman, now, sitesTab) {
   const period = summaryPeriod_('this-month', now);
   const today = period.today;
   const from = Math.min(period.start, dayStart_(addDays_(today, -STREAK_READ_DAYS)).getTime());
   const moves = activitySince_(diary, from);
-  const facts = summaryFacts_(readTab_(diary, DIARY_TABS.sites).rows, moves, period);
+  const facts = summaryFacts_((sitesTab || readTab_(diary, DIARY_TABS.sites)).rows, moves, period);
   const won = summaryNumbers_(facts, new Set([salesman.rep])).wonRs;
   /** @type {Map<string, Set<string>>} day → who saved work that day */
   const workers = new Map();
@@ -974,8 +977,9 @@ function scoreboardFor_(diary, salesman, now) {
 }
 
 /**
- * His scoreboard (spec 015): fetched right after his list shows, and again after a save that adds
- * won Rs. Only his own figures (ADR-0004). Writes nothing.
+ * His scoreboard (spec 015): since spec 017 M1 it comes with repLoad (`scoreboard`), so his page no
+ * longer asks on opening; this stays for a page still open from before (and the page asks it again
+ * after a save that adds won Rs.). The same figures as repLoad's. Only his own (ADR-0004). Writes nothing.
  * @param {any} k his link code
  */
 function repScoreboard(k) {

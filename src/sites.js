@@ -44,9 +44,73 @@ function readTab_(diary, tabName) {
     /** @type {Object<string, any>} */
     const row = { _row: i + 1 };
     for (const [name, index] of Object.entries(columns)) row[name] = values[i][index];
+    // The whole row as read, every column (a hidden property: writeRowPatch_ writes back what it didn't change).
+    Object.defineProperty(row, '_raw', { value: values[i] });
     rows.push(row);
   }
   return { sheet, columns, rows };
+}
+
+/** Rows read per block of an `Activity` tail, from the bottom: a small first one (a save needs the last hours), then larger. */
+const TAIL_BLOCKS = [60, 200, 500];
+/** A tail never reads more rows than this, whatever the rows' times say (hand-typed times can't make it a whole-tab read). */
+const TAIL_MAX_ROWS = 1500;
+
+/**
+ * The bottom of `Activity` as a Tab (spec 017 M1, §8.2.1): rows read **from the bottom up** in blocks
+ * (the first small), until a block holds a row from more than ACTIVITY_SKEW_MS before `fromMs` (the
+ * rule activitySince_ uses), so every row from `fromMs` on is in it, oldest first, plus the rows of its
+ * last block. Never the whole tab. A save checks its one-time ID here (savedRow_) and takes the highest
+ * activity ID for allocateIds_ from it; its `sheet` and `columns` are the tab's, to append to.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {number} fromMs
+ * @returns {Tab}
+ */
+function readActivityTail_(diary, fromMs) {
+  const tabName = DIARY_TABS.activity;
+  const sheet = diary.getSheetByName(tabName);
+  if (!sheet) throw new Error(`The Sales Diary sheet has no '${tabName}' tab. Run Check setup.`);
+  const width = Math.max(sheet.getLastColumn(), 1);
+  const found = findColumns_(sheet.getRange(1, 1, 1, width).getValues(), DIARY_HEADERS[tabName], tabName);
+  if (!found.ok) throw new Error(found.message);
+  const columns = found.columns;
+  /** @type {Array<Object<string, any>>} */
+  let rows = [];
+  let readRows = 0;
+  for (let bottom = sheet.getLastRow(), block = 0; bottom >= 2; block++) {
+    const top = Math.max(2, bottom - TAIL_BLOCKS[Math.min(block, TAIL_BLOCKS.length - 1)] + 1);
+    const values = sheet.getRange(top, 1, bottom - top + 1, width).getValues();
+    /** @type {Array<Object<string, any>>} */
+    const part = [];
+    let older = false;
+    for (let i = 0; i < values.length; i++) {
+      const line = values[i];
+      if (line.every(isBlank_)) continue;
+      /** @type {Object<string, any>} */
+      const row = { _row: top + i };
+      for (const [name, index] of Object.entries(columns)) row[name] = line[index];
+      part.push(row);
+      const when = line[columns.timestamp];
+      if (isDate_(when) && !isNaN(when.getTime()) && when.getTime() < fromMs - ACTIVITY_SKEW_MS) older = true;
+    }
+    rows = part.concat(rows);
+    readRows += values.length;
+    if (older || readRows >= TAIL_MAX_ROWS) break;
+    bottom = top - 1;
+  }
+  return { sheet, columns, rows };
+}
+
+/**
+ * Where a save's check of its one-time ID looks in `Activity` (spec 017 §8.2.1): the last 6 hours (what
+ * Google's cache may have lost), or SAVE_LOOKBACK_DAYS when the page says this is a save it kept for
+ * more than 5 hours (`lateRetry`).
+ * @param {any} input what the page sent
+ * @param {Date} now
+ */
+function saveLookFrom_(input, now) {
+  const late = !!input && typeof input === 'object' && input.lateRetry === true;
+  return now.getTime() - (late ? SAVE_LOOKBACK_DAYS * 24 * 60 * 60 : SAVE_ID_SECONDS) * 1000;
 }
 
 /**
@@ -138,18 +202,62 @@ function findHisRow_(sites, siteId, rep) {
 }
 
 /**
- * Writes only the given cells of one row (never the whole row: the owner may have added
- * columns). Columns in `textHeaders` are set to plain text first.
+ * Writes only the given cells of one row (never the whole row: the owner may have added columns,
+ * and may have put a formula in a cell). Columns in `textHeaders` (the phone) are set to plain text
+ * first (one call). Cells next to each other go in one `setValues`; so does a row whose changed
+ * cells are apart (spec 017 §2.2.3: one write instead of one per cell), when the cells between them
+ * can be written back exactly as they were: none holds a formula (one read of the span's formulas),
+ * and each is a number, a date, blank, or a text of a known column (made plain text again with
+ * asText_, as the app wrote it; the phone's cell is plain text already). A text in a column the app
+ * doesn't know, or any formula between, and the cells go in separate runs: nothing the app didn't
+ * change is ever touched then.
  * @param {Tab} tab
- * @param {number} rowNumber
+ * @param {Object<string, any>} row the row as read (readTab_)
  * @param {Object<string, any>} values { header: value }
  * @param {string[]} [textHeaders]
  */
-function setCells_(tab, rowNumber, values, textHeaders = []) {
-  for (const [header, value] of Object.entries(values)) {
-    const range = tab.sheet.getRange(rowNumber, tab.columns[header] + 1);
-    if (textHeaders.includes(header)) range.setNumberFormat('@');
-    range.setValues([[value]]);
+function writeRowPatch_(tab, row, values, textHeaders = []) {
+  const sheet = tab.sheet;
+  const at = /** @type {number} */ (row._row);
+  const changed = Object.keys(values).map((header) => ({ header, column: tab.columns[header] })).sort((a, b) => a.column - b.column);
+  if (changed.length === 0) return;
+  for (const { header, column } of changed) {
+    if (textHeaders.includes(header)) sheet.getRange(at, column + 1).setNumberFormat('@');
+  }
+  /** @type {Array<{ start: number, end: number }>} */
+  const runs = [];
+  for (const { column } of changed) {
+    const last = runs[runs.length - 1];
+    if (last && column === last.end + 1) last.end = column;
+    else runs.push({ start: column, end: column });
+  }
+  const mine = new Map(changed.map((c) => [c.column, values[c.header]]));
+  if (runs.length > 1) {
+    const lo = runs[0].start;
+    const hi = runs[runs.length - 1].end;
+    const formulas = sheet.getRange(at, lo + 1, 1, hi - lo + 1).getFormulas()[0];
+    const known = new Map(Object.entries(tab.columns).map(([header, column]) => [column, header]));
+    const raw = /** @type {any[]} */ (row._raw || []);
+    /** @type {any[]} */
+    const span = [];
+    let safe = true;
+    for (let c = lo; c <= hi && safe; c++) {
+      if (mine.has(c)) { span.push(mine.get(c)); continue; }
+      const was = raw[c] === undefined || raw[c] === null ? '' : raw[c];
+      if (formulas[c - lo] !== '') safe = false;
+      else if (typeof was !== 'string' || was === '') span.push(was);
+      else if (!known.has(c)) safe = false;
+      else span.push(known.get(c) === 'contact_phone' ? was : asText_(was));
+    }
+    if (safe) {
+      sheet.getRange(at, lo + 1, 1, hi - lo + 1).setValues([span]);
+      return;
+    }
+  }
+  for (const run of runs) {
+    const line = [];
+    for (let c = run.start; c <= run.end; c++) line.push(mine.get(c));
+    sheet.getRange(at, run.start + 1, 1, line.length).setValues([line]);
   }
 }
 
@@ -343,7 +451,7 @@ const SAVE_ID_SECONDS = 21600;
 function saveNewSite_(diary, salesman, input, now, saveId) {
   return oncePerSave_(salesman.rep, saveId, fingerprintOf_('', input), 'report', () => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readTab_(diary, DIARY_TABS.activity);
+    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
     const lists = readTab_(diary, DIARY_TABS.lists);
     const done = savedRow_(activity, salesman.rep, saveId);
     if (done) return { ok: true, site: cardOf_(hisRow_(sites, text_(done.site_id), salesman.rep)), warning: noWarning_() };
@@ -353,7 +461,12 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     const warning = site.phone ? phoneOwners_(sites, site.phone, salesman.rep) : { team: false, mine: [] };
 
     const area = saveArea_(lists, salesman, site.area, site.newArea);
-    const siteId = nextId_(sites.rows.map((r) => r.site_id).concat(activity.rows.map((r) => r.site_id)), 'S', 6);
+    const [[siteId], [activityId]] = allocateIds_([
+      { prefix: 'S', digits: 6, count: 1, nearby: sites.rows.map((r) => r.site_id).concat(activity.rows.map((r) => r.site_id)),
+        seed: () => columnValues_(activity.sheet, activity.columns.site_id) },
+      { prefix: 'A', digits: 7, count: 1, nearby: activity.rows.map((r) => r.activity_id),
+        seed: () => columnValues_(activity.sheet, activity.columns.activity_id) },
+    ]);
     const followUp = site.followUp ? dayStart_(site.followUp) : '';
     const valueStage = VALUE_STAGES.includes(site.stage);
     const row = {
@@ -366,7 +479,7 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     };
     appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]);
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
-      activity_id: nextId_(activity.rows.map((r) => r.activity_id), 'A', 7), timestamp: now,
+      activity_id: activityId, timestamp: now,
       rep: salesman.rep, site_id: siteId, action: 'created', to_stage: site.stage,
       value_rs: row.value_rs, payment_terms: row.payment_terms, lost_reason: site.lostReason,
       note: site.note, next_followup: followUp, save_id: saveId || '',
@@ -501,7 +614,7 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
   const key = 'admin' in saver ? ADMIN_ACTOR : saver.rep;
   return oncePerSave_(key, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readTab_(diary, DIARY_TABS.activity);
+    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
     const row = 'admin' in saver ? anySiteRow_(sites, siteId) : hisRow_(sites, siteId, saver.rep);
     if (!redo && savedRow_(activity, key, saveId)) {
       return { ok: true, site: replyCard_(saver, row), warning: noWarning_(), ...alreadyNotice_(activity, key, saveId, input) };
@@ -572,14 +685,14 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
       cells.contact_phone = next.phone;
       cells.earlier_contacts = earlierAfter_(row.earlier_contacts, main, next, dayKey_(now));
     }
-    setCells_(sites, row._row, textify_(cells), ['contact_phone']);
+    writeRowPatch_(sites, row, textify_(cells), ['contact_phone']);
 
     const stageChanged = update.stage !== before.stage;
     // A stage change carries the Rs. at that stage; an `update` (same stage) only a changed Rs. or
     // Cash / Credit, so a revised price can be told from a plain note (spec 009, owner S9-13).
     const money = valueStage && (stageChanged || moneyChanged);
     const by = asText_(admin ? ADMIN_ACTOR : rep);
-    const firstId = nextId_(activity.rows.map((r) => r.activity_id), 'A', 7);
+    const [[firstId, secondId]] = activityIds_(activity, (update.contactOnly ? 0 : 1) + (contactNote ? 1 : 0));
     // The update row first, then the contact row (its ID one more), in one write (spec 011).
     const rows = update.contactOnly ? [] : [rowFor_(activity.columns, {
       activity_id: firstId,
@@ -594,7 +707,7 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
       next_followup: followUp, save_id: asText_(saveId || ''),
     })];
     if (contactNote) {
-      rows.push(contactRow_(activity, rows.length ? nextId_([firstId], 'A', 7) : firstId, now, by, siteId, contactNote, saveId));
+      rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId, contactNote, saveId));
     }
     appendRows_(activity.sheet, rows);
     return {
@@ -602,6 +715,19 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
       ...(contactNote ? { contact: contactNote } : {}), ...(update.contactOnly ? { only: true } : {}),
     };
   });
+}
+
+/**
+ * The next `count` activity IDs (allocateIds_), seeded from the one ID column if there is no counter yet and
+ * guarded by the highest ID among the rows at the bottom that the save read (a row added by hand).
+ * @param {Tab} activity the tail (readActivityTail_)
+ * @param {number} count
+ * @returns {string[][]} [ids]; empty when count is 0
+ */
+function activityIds_(activity, count) {
+  if (count < 1) return [[]];
+  return allocateIds_([{ prefix: 'A', digits: 7, count, nearby: activity.rows.map((r) => r.activity_id),
+    seed: () => columnValues_(activity.sheet, activity.columns.activity_id) }]);
 }
 
 /**
@@ -638,7 +764,7 @@ function contactRow_(activity, id, now, by, siteId, note, saveId) {
 function saveDetails_(diary, salesman, siteId, input, now, saveId) {
   return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readTab_(diary, DIARY_TABS.activity);
+    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
     const lists = readTab_(diary, DIARY_TABS.lists);
     const row = hisRow_(sites, siteId, salesman.rep);
     const before = currentSiteOf_(row);
@@ -673,16 +799,16 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
       const earlier = earlierWithout_(row.earlier_contacts, fields.phone);
       if (earlier !== null) cells.earlier_contacts = earlier;
     }
-    setCells_(sites, row._row, textify_(cells), ['contact_phone']);
-    const firstId = nextId_(activity.rows.map((r) => r.activity_id), 'A', 7);
+    writeRowPatch_(sites, row, textify_(cells), ['contact_phone']);
     const by = asText_(salesman.rep);
     const changes = newPerson ? checked.other : checked.changes;
+    const [[firstId, secondId]] = activityIds_(activity, (changes.length ? 1 : 0) + (newPerson ? 1 : 0));
     const rows = changes.length ? [rowFor_(activity.columns, {
       activity_id: firstId, timestamp: now, rep: by, site_id: siteId, action: 'details', note: asText_(changes.join('; ')),
       save_id: asText_(saveId || ''),
     })] : [];
     if (newPerson) {
-      rows.push(contactRow_(activity, rows.length ? nextId_([firstId], 'A', 7) : firstId, now, by, siteId,
+      rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId,
         contactNote_(next, main, false), saveId));
     }
     appendRows_(activity.sheet, rows);
@@ -709,7 +835,7 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
 function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
   return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readTab_(diary, DIARY_TABS.activity);
+    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
     const row = hisRow_(sites, siteId, salesman.rep);
     if (!redo && savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
     const before = currentSiteOf_(row);
@@ -721,9 +847,9 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     }
     const followUp = dayStart_(checked.followUp);
     const cells = { next_followup: followUp, updated_at: now };
-    setCells_(sites, row._row, cells);
+    writeRowPatch_(sites, row, cells);
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
-      activity_id: nextId_(activity.rows.map((r) => r.activity_id), 'A', 7),
+      activity_id: activityIds_(activity, 1)[0][0],
       timestamp: now, rep: salesman.rep, site_id: siteId, action: 'snooze', next_followup: followUp, save_id: saveId || '',
     }))]);
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
@@ -747,7 +873,7 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
 function saveOrder_(diary, salesman, siteId, input, now, saveId) {
   return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'report', () => {
     const sites = readTab_(diary, DIARY_TABS.sites);
-    const activity = readTab_(diary, DIARY_TABS.activity);
+    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
     const row = hisRow_(sites, siteId, salesman.rep);
     if (savedRow_(activity, salesman.rep, saveId)) return { ok: true, site: cardOf_(row), ...alreadyNotice_(activity, salesman.rep, saveId, input) };
     const checked = checkOrder_(input, currentSiteOf_(row));
@@ -761,9 +887,9 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
       cells.note_at = now;
     }
     if (!isBlank_(row.no_answer_at)) cells.no_answer_at = '';
-    setCells_(sites, row._row, textify_(cells));
+    writeRowPatch_(sites, row, textify_(cells));
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
-      activity_id: nextId_(activity.rows.map((r) => r.activity_id), 'A', 7), timestamp: now, rep: salesman.rep,
+      activity_id: activityIds_(activity, 1)[0][0], timestamp: now, rep: salesman.rep,
       site_id: siteId, action: 'order', value_rs: checked.value, payment_terms: checked.terms, note: checked.note,
       save_id: saveId || '',
     }))]);
@@ -784,7 +910,7 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
  * @returns {string[]}
  */
 function fingerprintOf_(siteId, input) {
-  const { saveId, seen, ...rest } = input && typeof input === 'object' ? input : { saveId: '', seen: null };
+  const { saveId, seen, lateRetry, ...rest } = input && typeof input === 'object' ? input : { saveId: '', seen: null, lateRetry: false };
   /** @param {any} x @returns {any} */
   const sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === 'object'
     ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, sorted(x[key])])) : x);

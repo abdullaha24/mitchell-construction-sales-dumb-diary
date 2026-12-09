@@ -178,7 +178,7 @@ test("a salesman's page is unchanged: his sites and his target only, no region o
   const w = world();
   const page = plain(w.s.repLoad(RIA));
   assert.deepEqual(Object.keys(page).sort(), ['areas', 'buyerTypes', 'categories', 'links', 'lostReasons', 'now', 'ok', 'region',
-    'rep', 'rules', 'sites', 'target', 'today'].sort());
+    'rep', 'rules', 'scoreboard', 'sites', 'target', 'today'].sort()); // spec 017 M1: his scoreboard comes with his list
   assert.ok(page.sites.every((c) => !('rep' in c)), 'his cards are as before');
   assert.ok(!page.sites.some((c) => ['Won In October', 'Won Twice', 'Admin Won', 'Former Salesman Lead'].includes(c.name)));
   assert.ok(!JSON.stringify(page).includes('UNASSIGNED'));
@@ -508,7 +508,8 @@ test('an admin save opens Sales Diary once and reads each tab once (inside the l
   const r = w.s.adminPageUpdateSite(ADMIN, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x' });
   assert.equal(r.ok, true);
   assert.deepEqual(w.opened, ['diary']);
-  assert.deepEqual(tabs.map((t, i) => w.diary.getSheetByName(t)._reads - reads[i]), [1, 1, 1, 1]);
+  // Spec 017 M1: Activity is read only at its bottom (a few rows), never whole: no getDataRange on it.
+  assert.deepEqual(tabs.map((t, i) => w.diary.getSheetByName(t)._reads - reads[i]), [1, 1, 0, 1]);
 });
 
 test('page size: 1,000 open sites (long names and notes) stay under 500 KB of page data', () => {
