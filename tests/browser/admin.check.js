@@ -433,6 +433,11 @@ let browser;
   await noSideways('after saves');
 
   assert.deepEqual([...new Set(await calls())].sort(), ['adminPageLoad', 'adminPageUpdateSite'], 'only the admin functions');
+  // spec 017 fix round 2 (#6): the v17 Admin page also gets the "New version — tap to reload" bar (a tap reloads, nothing by itself)
+  assert.equal(await page.locator('#newVer:not([hidden])').count(), 0);
+  await page.evaluate(() => { verSeen({ appVersion: '99.9', appUrl: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxx/exec' }); });
+  await page.waitForSelector('#newVer:not([hidden])');
+  assert.match(await page.getAttribute('#newVer', 'href'), /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=/);
   await browser.close();
   console.log("PASS: the admin's screen behaves as spec 008 says.");
 })().catch(async (error) => {

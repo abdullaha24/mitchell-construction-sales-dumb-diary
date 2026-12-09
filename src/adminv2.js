@@ -35,7 +35,7 @@ const ADMIN_HISTORY_PAGE = 15;
  */
 function withVersion_(diary, reply) {
   return reply && typeof reply === 'object' && !Array.isArray(reply) && schemaV2_(diary)
-    ? { ...reply, appVersion: APP_VERSION } : reply;
+    ? { ...reply, appVersion: APP_VERSION, appUrl: WEB_APP_URL } : reply;
 }
 
 /**

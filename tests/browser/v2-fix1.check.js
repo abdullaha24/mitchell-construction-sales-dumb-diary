@@ -258,17 +258,17 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
-  // ---- 10. The v18 page reloads by itself once its queue is empty (the bar for the v2 page stays a bar) ----
+  // ---- 10. A page that is old shows the bar and reloads ONLY on a tap (top navigation without a tap is blocked in Google's frame) ----
   {
     const { page, context } = await start();
-    const url = await page.evaluate(() => {
-      window.__reloaded = '';
-      verReload = (u) => { window.__reloaded = u; };
+    await page.evaluate(() => {
       APP_VERSION = '18';
       verSeen({ appVersion: '99.9', appUrl: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxx/exec' });
-      return window.__reloaded;
     });
-    assert.match(url, /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=/);
+    await page.waitForSelector('#newVer:not([hidden])');
+    assert.match(await page.getAttribute('#newVer', 'href'), /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=/);
+    await page.waitForTimeout(6000);
+    assert.equal(page.url().startsWith('file:'), true, 'nothing navigated by itself');
     await context.close();
   }
 

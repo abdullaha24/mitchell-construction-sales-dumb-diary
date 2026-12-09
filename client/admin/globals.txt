@@ -3,3 +3,4 @@ A
 DM
 aDailyGo
 aSumCards
+verSeen

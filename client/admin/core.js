@@ -30,6 +30,7 @@ function aBack() {
 function aPlural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
 function adminStart() {
+  verStart();
   $('who').textContent = 'Admin';
   var refresh = el('button', 'Refresh', 'plain');
   refresh.id = 'refresh';

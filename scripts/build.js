@@ -64,7 +64,8 @@ const VARIANTS = {
   },
   AdminPage: {
     dir: 'admin',
-    js: ['core', 'summary', 'cards', 'drawing', 'today', 'daily', 'plan', 'team', 'late', 'month'].map((n) => `admin/${n}.js`),
+    version: () => '18',
+    js: ['shared/version.js', ...['core', 'summary', 'cards', 'drawing', 'today', 'daily', 'plan', 'team', 'late', 'month'].map((n) => `admin/${n}.js`)],
   },
   // Spec 017 M4: the Admin's v2 screen (served for the owner's link only once the sheet is on v2); the Daily message is the
   // v17 admin's own module, as it is.
