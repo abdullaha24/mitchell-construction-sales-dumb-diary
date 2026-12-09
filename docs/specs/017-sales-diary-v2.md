@@ -361,10 +361,10 @@ All existing security invariants remain enforced by `tests/menu.test.js` and `te
   - **Sheet menu / Owner (signed-in check):** `onOpen`, `menuCheckSetup`, `menuRefreshSalesmen`, `menuLinks`,
     `menuPreviewV2`, `menuMigrateV2`, `menuHandOver`, `ownerListLinks`, `ownerNewLink`, `ownerCancelLink`,
     `ownerHandOverOptions`, `ownerHandOverList`, `ownerHandOver`. (After M2 the list in `tests/menu.test.js` is 29:
-    the 23 of spec 015 plus these six; **M3 (built) makes it 35** with `repAddParty`, `repEditParty`, `repAddOrder`, `repFixOrder`,
+    the 23 of spec 015 plus these six; **M3 (built) makes it 34** with `repEditParty`, `repAddOrder`, `repFixOrder`,
     `repCancelOrder`, `repPartyHistory`; M4 adds the `adminPage…` ones below.)
   - **Salesman (`requireRep_` inside `forSalesman_`):** `repLoad` (includes scoreboard), `repCheckPhone`,
-    `repAddParty`, `repEditParty`, `repAddSite`, `repUpdateSite`, `repEditSite`, `repSnoozeSite`,
+    `repEditParty`, `repAddSite`, `repUpdateSite`, `repEditSite`, `repSnoozeSite`,
     `repAddOrder`, `repSiteHistory`, `repPartyHistory`, `repSaveStatus`, `repSummary`.
   - **Admin (`requireAdminLink_` inside `forAdminPage_`):** `adminPageLoad`, `adminPageUpdateSite`,
     `adminPageEditSite`, `adminPageEditParty`, `adminPageSiteHistory`, `adminPagePartyHistory`,
@@ -488,10 +488,10 @@ to `client/rep2/` that must reach open phones.**
 
 **Public functions (35 in all):** `repLoad` (v2 payload: `parties`, `sites` (cards with `party`, `pushes`, `tag`), `orders` (his
 own, and his customers' while they are his: `mine` marks the ones he can fix; newest first, 600 at most), `outcomeTags`, `rules`
-with `zombiePushes` / `orderDaysBack`, scoreboard), `repUpdateSite` with `input.outcome` (Log outcome), `repSnoozeSite` (`v2: true`
-makes a zombie refuse), `repAddSite` (+ `partyId` or `partyName`: his customer, or a new one in the same save; the reply carries
-`party`), `repAddOrder` (`partyId` or `party`, optional `siteId`, `orderDay`), `repFixOrder`, `repCancelOrder`, `repAddParty`,
-`repEditParty`, `repPartyHistory`. The v17 shapes keep working (old pages, saves waiting at cutover).
+with `zombiePushes` / `orderDaysBack`, scoreboard), `repUpdateSite` with `input.outcome` (Log outcome), `repSnoozeSite` (a 3rd empty push is refused
+whatever page sends it), `repAddSite` (+ `partyId` or `partyName`: his customer, or a new one in the same save; the reply carries
+`party`), `repAddOrder` (`partyId` or `party`, optional `siteId`, `orderDay`), `repFixOrder`, `repCancelOrder`,
+`repEditParty`, `repPartyHistory` (a customer on its own is saved inside `repAddSite` / `repAddOrder`; no `repAddParty`, M3 fix round 1). The v17 shapes keep working (old pages, saves waiting at cutover).
 
 **Rules on the server (`src/outcome.js`), never trusted to the page:** the stage comes from the outcome (`met`, `noanswer` stay;
 `sample`, `quote`, `won`, `lost` move). Real work = a stage move, a changed quote Rs., a note, a context tag (`Lists.outcome_tag`), a

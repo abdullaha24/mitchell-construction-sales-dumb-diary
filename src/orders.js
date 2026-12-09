@@ -91,14 +91,16 @@ function orderFacts_(diary) {
 /**
  * Every order in `Orders`, whatever the schema flag says (the migration's own check reads it before the flag is set).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {Tab} [ordersTab] the tabs when the caller has read them already (once per call)
+ * @param {Tab} [partiesTab]
  * @returns {OrderFact[]}
  */
-function readOrderFacts_(diary) {
-  const facts = readTab_(diary, DIARY_TABS.orders).rows.map(orderFactOf_).filter((o) => o.id);
+function readOrderFacts_(diary, ordersTab, partiesTab) {
+  const facts = (ordersTab || readTab_(diary, DIARY_TABS.orders)).rows.map(orderFactOf_).filter((o) => o.id);
   if (facts.some((o) => !o.site && o.party)) {
     /** @type {Map<string, string>} */
     const names = new Map();
-    for (const p of readTab_(diary, DIARY_TABS.parties).rows) names.set(text_(p.party_id), text_(p.party_name));
+    for (const p of (partiesTab || readTab_(diary, DIARY_TABS.parties)).rows) names.set(text_(p.party_id), text_(p.party_name));
     for (const o of facts) o.partyName = names.get(o.party) || '';
   }
   return facts;
@@ -530,7 +532,7 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
   const extra = (newParty ? 1 : 0) + (editedNote ? 1 : 0);
   // push_count (S17-3): a stage change, a closed site or any real work resets it; an empty same-stage update is one more push.
   const moneyChanged = VALUE_STAGES.includes(update.stage) && (update.value !== before.value || update.terms !== before.terms);
-  const real = update.stage !== before.stage || CLOSED_STAGES.includes(update.stage) || !!update.note || !!update.phone ||
+  const real = update.stage !== before.stage || !!update.note || !!update.phone ||
     !!update.contact || moneyChanged || !!(input && typeof input === 'object' && (input.noAnswer === true || input.tag));
   const pushCell = actor === ADMIN_ACTOR || update.contactOnly ? {} : v2PushCell_(row, real ? 0 : countOf_(row.push_count) + 1);
   return {

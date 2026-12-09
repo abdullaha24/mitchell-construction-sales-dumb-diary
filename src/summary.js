@@ -989,13 +989,14 @@ const STREAK_MAX = 30;
  * @param {HisSelf} salesman
  * @param {Date} now
  * @param {Tab} [sitesTab] `Sites` as already read by the caller
+ * @param {OrderFact[] | null} [orderFactsIn] every order, as already read by the caller (repLoad on a v2 sheet)
  */
-function scoreboardFor_(diary, salesman, now, sitesTab) {
+function scoreboardFor_(diary, salesman, now, sitesTab, orderFactsIn) {
   const period = summaryPeriod_('this-month', now);
   const today = period.today;
   const from = Math.min(period.start, dayStart_(addDays_(today, -STREAK_READ_DAYS)).getTime());
   const moves = activitySince_(diary, from);
-  const facts = summaryFacts_((sitesTab || readTab_(diary, DIARY_TABS.sites)).rows, moves, period, orderFacts_(diary));
+  const facts = summaryFacts_((sitesTab || readTab_(diary, DIARY_TABS.sites)).rows, moves, period, orderFactsIn || orderFacts_(diary));
   const won = summaryNumbers_(facts, new Set([salesman.rep])).wonRs;
   /** @type {Map<string, Set<string>>} day → who saved work that day */
   const workers = new Map();

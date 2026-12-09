@@ -9,7 +9,9 @@ var ADMIN = !!data.admin;
 // under the code itself.
 var KEY = ADMIN ? 'admin' : data.kh;
 var DRAFT_KEY = 'salesdiary.draft.' + KEY;
-var QUEUE_KEY = 'salesdiary.queue.' + KEY;
+// (spec 017 M3 fix round 1: the v2 page keeps its saves under its own key, 'queue2', so an old page open before the
+// deploy never reads the new kinds of save and sends them as something else; it adopts the v18 queue once)
+var QUEUE_KEY = 'salesdiary.queue' + (typeof APP_VERSION !== 'undefined' && APP_VERSION !== '18' ? '2' : '') + '.' + KEY;
 // Written when Google says this link no longer works (fix round 2): every open tab of it forgets
 // what it kept and writes nothing more.
 var DEAD_KEY = 'salesdiary.dead.' + KEY;

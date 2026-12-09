@@ -198,6 +198,12 @@ function repUpdateSite(k, siteId, input) {
 function repEditSite(k, siteId, input) {
   return forSalesman_(() => {
     const { salesman, diary } = requireRep_(k);
+    // Only Edit details' own shape: a save of another kind (an order, a customer) that reached here by mistake (a page
+    // from before the new kinds) is refused, never taken for a site edit (spec 017 M3 fix round 1).
+    if (!input || typeof input !== 'object' || typeof input.name !== 'string' ||
+      ['outcome', 'orderDay', 'value', 'terms', 'partyId', 'order', 'stage', 'followUp', 'lostReason', 'buyer'].some((key) => key in input)) {
+      return fail_('This save does not belong here. Reload the page and do it again.');
+    }
     return saveDetails_(diary, salesman, siteId, input, new Date(), saveIdOf_(input)).result;
   });
 }

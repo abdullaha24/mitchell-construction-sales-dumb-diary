@@ -96,9 +96,10 @@ test('a zombie (pushed 3 times) needs "still alive" and a tag; Snooze is refused
   assert.match(r.message, /tag/);
   r = plain(w.s.repSnoozeSite(W.RIA, 'S000007', { followUp: 'tomorrow', v2: true, saveId: sid() }));
   assert.deepEqual([r.ok, r.zombie], [false, true]);
-  // a v17-shaped snooze (no v2 flag) still goes
+  // M3 fix round 1 (#4): a v17-shaped snooze (an old page, no v2 flag) gets the zombie check too
   r = plain(w.s.repSnoozeSite(W.RIA, 'S000007', { followUp: 'tomorrow', saveId: sid() }));
-  assert.equal(r.ok, true);
+  assert.deepEqual([r.ok, r.zombie], [false, true]);
+  assert.equal(site(w, 'S000007').push_count, 3, 'nothing written');
   r = plain(w.s.repUpdateSite(W.RIA, 'S000007', { ...input, alive: true, tag: 'Decision pending', followUp: day(3), saveId: sid() }));
   assert.equal(r.ok, true);
   assert.ok([0, ''].includes(site(w, 'S000007').push_count));
@@ -212,9 +213,10 @@ test('+ Site: for one of his customers or a new one; never another salesman\'s c
 test('customers: add, edit (the sites with the old number follow), a number is not removed, never another salesman\'s', () => {
   const w = world();
   const party = w.partyOf('S000001');
-  let r = plain(w.s.repAddParty(W.RIA, { name: 'Solo Customer', buyerType: 'Dealer', contactName: 'Q', phone: '0300 7770001', saveId: sid() }));
+  const addParty = (input) => plain(w.s.forSalesman_(() => w.s.saveAddParty_(w.diary, { rep: 'RIA', region: 'North' }, input, new Date(), input.saveId).result));
+  let r = addParty({ name: 'Solo Customer', buyerType: 'Dealer', contactName: 'Q', phone: '0300 7770001', saveId: sid() });
   assert.equal(r.ok, true);
-  r = plain(w.s.repAddParty(W.RIA, { name: 'Solo Again', buyerType: 'Dealer', phone: '0300 7770001', saveId: sid() }));
+  r = addParty({ name: 'Solo Again', buyerType: 'Dealer', phone: '0300 7770001', saveId: sid() });
   assert.equal(r.existing, true);
   r = plain(w.s.repEditParty(W.RIA, party, { name: 'Renamed', buyerType: 'Dealer', contactName: 'Asif', phone: '0300 1234999', saveId: sid() }));
   assert.equal(r.ok, true);
@@ -258,4 +260,59 @@ test('v17-shaped saves still work on the migrated sheet (old pages and waiting s
   // an outcome save on a sheet that is not on v2 is refused (a page that is too new)
   const v17 = W.buildWorld();
   assert.equal(plain(v17.s.repUpdateSite(W.RIA, 'S000001', { outcome: 'met', tag: 'x', followUp: day(3), saveId: sid() })).ok, false);
+});
+
+test('M3 fix round 1 (#4): on a v2 sheet an old page\'s Update that is not real work is a Snooze, never work', () => {
+  const w = world();
+  const before = site(w, 'S000001');
+  const fu = (n) => day(n);
+  // the exact note 'Met' and a new date: an empty push (a v17 page's ✓ Met)
+  let r = plain(w.s.repUpdateSite(W.RIA, 'S000001', { stage: before.stage, note: 'Met', followUp: fu(3), saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(r.demoted, true);
+  let row = site(w, 'S000001');
+  assert.equal(row.push_count, 1);
+  assert.equal(row.worked_at.getTime(), before.worked_at.getTime(), 'worked_at never moves');
+  assert.equal(row.last_note, before.last_note, "'Met' is not written as a note");
+  assert.equal(acts(w).slice(-1)[0].action, 'snooze');
+  // the same date again: nothing to save
+  const n = acts(w).length;
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000001', { stage: before.stage, note: 'Met', followUp: fu(3), saveId: sid() }));
+  assert.deepEqual([r.ok, r.nothing], [true, true]);
+  assert.equal(acts(w).length, n);
+  // a real note, a stage move, No answer, a new number are work, as ever
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000001', { stage: before.stage, note: 'rate shared with the engineer', followUp: fu(5), saveId: sid() }));
+  assert.equal(r.demoted, undefined);
+  assert.ok(site(w, 'S000001').worked_at.getTime() > before.worked_at.getTime());
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000002', { stage: 'Sample / Trial', followUp: fu(5), saveId: sid() }));
+  assert.equal(r.demoted, undefined);
+  // a zombie's old-page empty push is refused
+  w.setCells('Sites', 'site_id', 'S000005', { push_count: 3 });
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000005', { stage: site(w, 'S000005').stage, note: 'Met', followUp: fu(4), saveId: sid() }));
+  assert.deepEqual([r.ok, r.zombie], [false, true]);
+});
+
+test('M3 fix round 1 (#1, ADR-0004): a customer\'s History never shows the notes of a site that is someone else\'s now', () => {
+  const w = world();
+  const party = w.partyOf('S000003');
+  w.setCells('Sites', 'site_id', 'S000009', { rep: 'BOB', party_id: party });
+  w.addRow('Activity', { activity_id: 'A9999999', timestamp: new Date(), rep: 'BOB', site_id: 'S000009', action: 'update',
+    note: 'BOB PRIVATE NOTE', party_id: party, save_id: 'bobsave001' });
+  w.addRow('Activity', { activity_id: 'A9999998', timestamp: new Date(), rep: 'RIA', site_id: '', action: 'order',
+    value_rs: 1234, party_id: party, save_id: 'ownorder01' });
+  const r = plain(w.s.repPartyHistory(W.RIA, party));
+  const text = JSON.stringify(r.rows);
+  assert.ok(!text.includes('BOB PRIVATE'), 'another salesman\'s note stays private');
+  assert.ok(text.includes('Order'), 'his own site-less rows (an order, the customer\'s details) still show');
+});
+
+test('M3 fix round 1 (#7): Edit details refuses a save of another kind (an old page sending a v2 save as repEditSite)', () => {
+  const w = world();
+  const before = site(w, 'S000001');
+  for (const input of [{ value: '25000', terms: 'Cash', saveId: sid() }, { outcome: 'met', followUp: day(3), saveId: sid() }, { partyId: 'P000001', name: 'X', saveId: sid() }, null]) {
+    const r = plain(w.s.repEditSite(W.RIA, 'S000001', input));
+    assert.equal(r.ok, false);
+    assert.match(r.message, /does not belong here/);
+  }
+  assert.deepEqual(site(w, 'S000001'), before, 'nothing written');
 });

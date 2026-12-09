@@ -901,6 +901,29 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     // ✓ Met / No answer are for open sites only (spec 015).
     if (noAnswer && CLOSED_STAGES.includes(update.stage)) return fail_('Won and Lost sites have no follow-up.');
 
+    // Spec 017 §4.2 on the v2 sheet: an old page's Update (the v17 shape) that is not real work (a date only, or the exact
+    // note 'Met' and nothing else) is an empty push, never work: saved as a Snooze (push_count + 1, no worked_at), and a
+    // 3rd one is refused like any snooze. (Contact people and the admin are not pushes.)
+    if (!admin && !update.contactOnly && !moves && !noAnswer && schemaV2_(diary) && update.stage === before.stage && !update.phone &&
+      !(valueStage && (update.value !== before.value || update.terms !== before.terms)) && (!update.note || update.note === 'Met')) {
+      const pushes = countOf_(row.push_count);
+      if (pushes >= ZOMBIE_PUSHES) return zombieReply_(row);
+      if (update.followUp === before.followUp) return { ok: true, site: reply(row), warning: { team: false, mine: [] }, nothing: true, notice: NOTHING_NOTICE };
+      /** @type {Object<string, any>} */
+      const pushCells = { next_followup: followUp, updated_at: now };
+      const plan = v2PlanParty_(diary, row, sites, activity, now, saveId || '');
+      Object.assign(pushCells, plan ? plan.siteCells : {}, v2PushCell_(row, pushes + 1));
+      const [pids] = activityIds_(activity, 1 + (plan ? plan.extra : 0));
+      const pushRows = [rowFor_(activity.columns, textify_({
+        activity_id: pids[0], timestamp: now, rep: key, site_id: text_(row.site_id), action: 'snooze', next_followup: followUp,
+        save_id: saveId || '', ...(plan ? plan.activity : {}),
+      }))].concat(plan ? plan.extraRows(pids.slice(1), key, text_(row.site_id)) : []);
+      gate.begin({ siteId: text_(row.site_id), ids: pids });
+      writesV2_(plan, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(pushCells)));
+      appendRows_(activity.sheet, pushRows);
+      return { ok: true, site: reply({ ...row, ...pushCells }), warning, demoted: true, notice: SNOOZED_NOTICE };
+    }
+
     // Only what changes: a value or reason the owner typed by hand is never overwritten by an
     // unrelated update. A salesman's Update is work on the site: it resets going cold (spec 007,
     // P6-2); the admin's never does (P7-5).
@@ -1112,8 +1135,8 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     const before = currentSiteOf_(row);
     const checked = checkSnooze_(input, before, dayKey_(now));
     if (!checked.ok) return checked;
-    // Spec 017 M3 (S17-3): the v2 page asks before a 3rd empty push (it sends `v2`); a snooze never gets past that here.
-    if (input.v2 === true && schemaV2_(diary) && countOf_(row.push_count) >= ZOMBIE_PUSHES) return zombieReply_(row);
+    // Spec 017 M3 (S17-3): a 3rd empty push is refused on the v2 sheet whatever page it comes from; the v2 page asks "Still alive?".
+    if (schemaV2_(diary) && countOf_(row.push_count) >= ZOMBIE_PUSHES) return zombieReply_(row);
     if (checked.already) {
       // Nothing to write (e.g. he snoozed it on another phone): he gets the card as it is.
       return { ok: true, site: repCardOf_(row), notice: `Follow-up is already ${shortDay_(before.followUp)}.` };

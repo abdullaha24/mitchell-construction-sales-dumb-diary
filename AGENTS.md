@@ -70,7 +70,7 @@ Node 22 or newer. All checks run locally with no Google account.
 
 Code rules that tests enforce (the tests are the source of truth; keep this list short):
 - **Public functions** (any page can call them, with any arguments) are an allow-list in
-  `tests/menu.test.js` (35: the 23 of spec 015 plus `menuPreviewV2`, `menuMigrateV2`, `menuHandOver`, the three `ownerHandOver…` of its window, and M3's `repAddParty`, `repEditParty`, `repAddOrder`, `repFixOrder`, `repCancelOrder`, `repPartyHistory`). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
+  `tests/menu.test.js` (34: the 23 of spec 015 plus `menuPreviewV2`, `menuMigrateV2`, `menuHandOver`, the three `ownerHandOver…` of its window, and M3's `repEditParty`, `repAddOrder`, `repFixOrder`, `repCancelOrder`, `repPartyHistory`). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
   sheet) starts with the signed-in-owner check; every `rep…` function with `requireRep_(k)` inside
   `forSalesman_`, and returns only that salesman's data: his own sites and their activity (ADR-0004,
   ADR-0015); every `adminPage…` function

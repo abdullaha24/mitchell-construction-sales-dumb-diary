@@ -97,7 +97,10 @@ function scanHistory_(diary, siteIds, partyId, createdMs, rep, before) {
       if (!isDate_(when) || isNaN(when.getTime()) || !/^A\d+$/.test(activityId)) continue;
       if (when.getTime() < stop) past = true;
       if (Number(activityId.slice(1)) >= below) continue;
-      if (siteIds.has(text_(lines[i][c.site_id - from])) || (wantParty && text_(lines[i][c.party_id - from]) === partyId)) hits.push(top + i);
+      // A row matched by the party only counts when it has no site (an order with no site, the customer's details): a site of
+      // the party that is someone else's now (moved by hand) keeps its notes private (ADR-0004).
+      const rowSite = text_(lines[i][c.site_id - from]);
+      if (siteIds.has(rowSite) || (wantParty && rowSite === '' && text_(lines[i][c.party_id - from]) === partyId)) hits.push(top + i);
     }
     if (past) { done = true; break; }
     bottom = top - 1;

@@ -13,6 +13,7 @@ function repStart() {
   verStart();
   var kept = fetchStored(listKey());
   if (kept && kept.d && kept.d.v2 && kept.d.sites) { data = kept.d; data.k = k; clockGap = kept.g || 0; }
+  adoptOld();
   wire();
 }
 // Google's data came: keep it, take his scoreboard; the first time, move here, once, what was kept under an earlier link
@@ -25,6 +26,18 @@ function repFresh(first) {
   adopt(data.rep);
   eachKey((x, p) => { if (p[1] === 'list' && !(data.links || [KEY]).includes(p[2]) && ((fetchStored(x) || {}).d || {}).rep === data.rep) adopt(p[2], 1); });
   saveQueue();
+}
+// The v18 page's waiting saves (kept under 'queue.<kh>', the v17 shapes the server still takes) join this page's queue
+// ('queue2.<kh>') ONCE: its key is emptied, so an old tab left open can never send them a second time.
+function adoptOld() {
+  var old = 'salesdiary.queue.' + KEY, list = fetchStored(old);
+  if (!Array.isArray(list)) return;
+  list.forEach((e) => {
+    if (e && /doesn't work/.test(e.message)) Object.assign(e, { status: 'checking', refused: 0, failed: 0 });
+    addStored(e);
+  });
+  keep();
+  store(old, null);
 }
 function eachKey(f) { try { Object.keys(localStorage).forEach((x) => f(x, x.split('.'))); } catch (e) {} }
 function adopt(from, link) {

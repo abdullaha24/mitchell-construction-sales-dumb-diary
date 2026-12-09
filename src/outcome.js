@@ -18,7 +18,38 @@ function outcomeStage_(/** @type {string} */ outcome) {
   return Object.prototype.hasOwnProperty.call(stages, outcome) ? stages[outcome] : null;
 }
 
+/**
+ * THE honest-work rule of Log outcome (spec 017 §4.2), as one pure function. The page has a twin (`workVerdict` in
+ * client/shared/work-rule.js, between its BEGIN / END markers); tests/workrule.test.js runs both over a table of inputs and
+ * through saveOutcome_ itself, so the page shows what the server will do. A blank Rs. (`w.value` null) on the stage a site
+ * is at means "unchanged", never 0.
+ * @param {{ valueStages: string[], closedStages: string[], zombiePushes: number }} r
+ * @param {{ stage: string, value: number | null, terms: string, followUp: string, pushes: number }} b the site now
+ * @param {{ outcome: string, stage: string, value: number | null, terms: string, followUp: string, tag: string, note: string, phone: string, alive: boolean }} w what he sends
+ * @returns {{ stageChanged: boolean, money: boolean, real: boolean, zombie: boolean, nothing: boolean }}
+ */
+function workVerdict_(r, b, w) {
+  const valued = r.valueStages.includes(w.stage);
+  const same = w.stage === b.stage;
+  const unchanged = valued && same && w.value === null;
+  const value = unchanged ? b.value : w.value;
+  const terms = unchanged ? b.terms : w.terms;
+  const stageChanged = !same;
+  const money = valued && (value !== b.value || terms !== b.terms);
+  const real = stageChanged || money || !!w.tag || !!w.note || w.outcome === 'noanswer' || !!w.phone;
+  // pushed 3 times with no progress: a ✓ Met or an empty push that moves nothing, unless he said it is still alive
+  const zombie = b.pushes >= r.zombiePushes && !stageChanged && (w.outcome === 'met' || !real) && !w.alive;
+  return { stageChanged, money, real, zombie, nothing: !real && w.followUp === b.followUp };
+}
+
+/** The rule's stage lists, from the server's constants. */
+function workRules_() { return { valueStages: VALUE_STAGES, closedStages: CLOSED_STAGES, zombiePushes: ZOMBIE_PUSHES }; }
+
+/** A context tag as the Lists have it: spaces tidied the same way on both sides, so a tag never fails on its spacing. */
+function tagKey_(/** @type {any} */ v) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''; }
+
 const SNOOZED_NOTICE = 'Saved as Snooze — add a note or tag to count it as work.';
+const NOTHING_NOTICE = 'Nothing to save. Add a note or tag, or pick a new date.';
 const ZOMBIE_MESSAGE = 'Pushed 3 times with no progress. Still alive?';
 const TAG_MESSAGE = 'That tag is not in the list. Reload and try again.';
 
@@ -30,7 +61,7 @@ const TAG_MESSAGE = 'That tag is not in the list. Reload and try again.';
 function outcomeTagsOf_(lists) {
   return lists.rows
     .filter((r) => looseText_(r.list) === 'outcome_tag' && isActiveCell_(r.active) && !isBlank_(r.value))
-    .map((r, i) => ({ value: String(r.value).trim(), sort: Number(r.sort), i }))
+    .map((r, i) => ({ value: tagKey_(String(r.value)), sort: Number(r.sort), i }))
     .sort((a, b) => (isFinite(a.sort) ? a.sort : Infinity) - (isFinite(b.sort) ? b.sort : Infinity) || a.i - b.i)
     .map((r) => r.value)
     .filter((v, i, all) => all.indexOf(v) === i);
@@ -81,9 +112,9 @@ function saveOutcome_(diary, salesman, siteId, input, now, saveId) {
     const stage = target || before.stage;
     const noAnswer = outcome === 'noanswer';
     if ((outcome === 'met' || noAnswer) && CLOSED_STAGES.includes(before.stage)) return fail_('Won and Lost sites have no follow-up.');
-    const tagText = tidyText_(input.tag, 40);
-    if (tagText === null || (tagText && !outcomeTagsOf_(lists).includes(tagText))) return fail_(TAG_MESSAGE);
-    const tag = tagText;
+    if (input.tag !== undefined && input.tag !== null && typeof input.tag !== 'string') return fail_(TAG_MESSAGE);
+    const tag = tagKey_(input.tag);
+    if (tag && !outcomeTagsOf_(lists).includes(tag)) return fail_(TAG_MESSAGE);
     const note = tidyText_(input.note, LIMITS.note);
     if (note === null) return fail_(`The note is too long (${LIMITS.note} letters at most).`);
     // Staying at a Rs. stage (Met on a quote): the Rs. stay unless he sent new ones.
@@ -96,19 +127,21 @@ function saveOutcome_(diary, salesman, siteId, input, now, saveId) {
     }, before, choices, today);
     if (!checked.ok) return checked;
     const update = { ...checked.update, note };
-    const stageChanged = update.stage !== before.stage;
-    const closing = CLOSED_STAGES.includes(update.stage);
-    const moneyChanged = VALUE_STAGES.includes(update.stage) && (update.value !== before.value || update.terms !== before.terms);
-    const real = stageChanged || closing || moneyChanged || !!tag || !!note || noAnswer || !!update.phone;
     const pushes = countOf_(row.push_count);
+    const verdict = workVerdict_(workRules_(), { stage: before.stage, value: before.value, terms: before.terms, followUp: before.followUp, pushes }, {
+      outcome, stage: update.stage, value: isBlank_(input.value) ? null : update.value, terms: update.terms, followUp: update.followUp, tag, note,
+      phone: update.phone, alive: input.alive === true,
+    });
+    const { stageChanged, real } = verdict;
+    const moneyChanged = verdict.money;
     // The zombie rule (S17-3), on the server: a ✓ Met (or an empty push) with no stage move on a site pushed 3 times.
-    if (pushes >= ZOMBIE_PUSHES && !stageChanged && !closing && (outcome === 'met' || !real)) {
-      if (input.alive !== true) return zombieReply_(row);
-      if (!tag) return fail_('Tap a tag to show it is still alive.');
-    }
+    if (verdict.zombie) return zombieReply_(row);
+    if (pushes >= ZOMBIE_PUSHES && !stageChanged && (outcome === 'met' || !real) && !tag) return fail_('Tap a tag to show it is still alive.');
     const followUp = update.followUp ? dayStart_(update.followUp) : '';
     const warning = update.phone ? phoneOwners_(sites, update.phone, tidyCode_(row.rep), text_(row.site_id)) : noWarning_();
 
+    // Nothing to save: an empty push that keeps the follow-up he already has is not a push either.
+    if (verdict.nothing) return { ok: true, site: repCardOf_(row), warning, nothing: true, notice: NOTHING_NOTICE };
     // An empty date push: a snooze (never work, never resets going cold, one more push).
     if (!real) {
       const v2 = v2PlanParty_(diary, row, sites, activity, now, saveId || '');

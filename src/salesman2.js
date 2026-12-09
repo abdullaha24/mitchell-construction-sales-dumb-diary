@@ -21,14 +21,20 @@ function loadV2_(salesman, diary) {
   const partiesTab = readTab_(diary, DIARY_TABS.parties);
   const ordersTab = readTab_(diary, DIARY_TABS.orders);
   const now = new Date();
+  // Orders are read ONCE: the scoreboard counts from the same read (the month's total is the header's too).
+  const allFacts = readOrderFacts_(diary, ordersTab, partiesTab);
   /** @type {ReturnType<typeof scoreboardFor_> | undefined} */
   let scoreboard;
   try {
-    scoreboard = scoreboardFor_(diary, salesman, now, sitesTab);
+    scoreboard = scoreboardFor_(diary, salesman, now, sitesTab, allFacts);
   } catch (e) { /* left out */ }
   const mine = partiesTab.rows.filter((r) => text_(r.party_id) && tidyCode_(r.rep) === salesman.rep);
   const ids = new Set(mine.map((r) => text_(r.party_id)));
-  const facts = ordersTab.rows.map(orderFactOf_).filter((o) => o.id && o.status === 'ok' && (o.rep === salesman.rep || ids.has(o.party)));
+  const his = allFacts.filter((o) => o.rep === salesman.rep || ids.has(o.party));
+  const facts = his.filter((o) => o.status === 'ok');
+  // Orders whose Won site was moved back since (`reopened`) still count in a month that had already ended when it happened
+  // (S9-14): the page counts them there only (`rc` = when), never in the customer's own totals.
+  const reopened = his.filter((o) => o.status === 'reopened' && o.cancelledAt !== null);
   facts.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : b.createdAt - a.createdAt || b.row - a.row));
   /** @type {Object<string, { n: number, rs: number, last: string }>} */
   const totals = {};
@@ -50,6 +56,7 @@ function loadV2_(salesman, diary) {
     parties: mine.map((r) => ({ ...partyCoreOf_(r), ...(totals[text_(r.party_id)] || { n: 0, rs: 0, last: '' }) })),
     sites: sitesOf_(sitesTab, salesman.rep),
     orders: facts.slice(0, ORDERS_SENT).map((o) => ({ ...orderCard_(o), mine: o.rep === salesman.rep })),
+    reopened: reopened.map((o) => ({ ...orderCard_(o), mine: o.rep === salesman.rep, rc: o.cancelledAt })),
     ...(facts.length > ORDERS_SENT ? { more: true } : {}),
     ...choicesFor_(lists, salesman.region),
     outcomeTags: outcomeTagsOf_(lists),
@@ -65,19 +72,6 @@ function loadV2_(salesman, diary) {
  */
 function replyOf_(outcome) {
   return outcome.repeat && outcome.changed && outcome.result && outcome.result.ok ? { ...outcome.result, notice: ALREADY_SAVED_MESSAGE } : outcome.result;
-}
-
-/**
- * Adds a customer on its own (spec 017 §4.3).
- * @param {any} k his link code
- * @param {any} input { name, buyerType, contactName, phone, area, saveId }
- */
-function repAddParty(k, input) {
-  return forSalesman_(() => {
-    const { salesman, diary } = requireRep_(k);
-    if (!schemaV2_(diary)) return fail_(OLD_DIARY_MESSAGE);
-    return replyOf_(saveAddParty_(diary, salesman, input, new Date(), saveIdOf_(input)));
-  });
 }
 
 /**
