@@ -984,32 +984,35 @@ test('round 3, should-fix 1(e): moved back, then won again by a v17 save: the ol
   assert.equal(plain(w.s.runMigrationV2_(w.diary, new Date())).already, true);
 });
 
-test('round 3, should-fix 1(d): a hand-over before the rollback: the win stays with the winner and Move to v2 again goes through, listing it', () => {
+const refused = (w, pattern) => {
+  const plan = plain(w.s.planMigration_(w.diary, new Date()));
+  assert.ok(plan.differences.length >= 1, 'a difference is found');
+  const done = plain(w.s.runMigrationV2_(w.diary, new Date()));
+  assert.equal(done.ok, false);
+  assert.match(done.message, pattern);
+  assert.equal(w.prop('schema_version'), null, 'the flag stays off');
+  const preview = plain(w.s.migrationPreviewRows_(w.s.planMigration_(w.diary, new Date()))).map((r) => r.join(' | ')).join('\n');
+  assert.match(preview, pattern, 'the preview lists it too');
+};
+
+test('round 4, d: a hand-over before the rollback changes the figures: Move to v2 again refuses and says why', () => {
   const w = lead2();
   win1(w);
   assert.equal(plain(w.s.handOverParties_(w.diary, 'RIA', { rep: 'AUR', region: 'South' }, null, new Date(), 'run000000001')).ok, true);
   rollback(w);
-  const now = new Date();
-  const plan = plain(w.s.planMigration_(w.diary, now));
-  assert.deepEqual(plan.explained.map((e) => e.slice(0, 3)), [['O000001', 'S000001', 'ok']]);
-  assert.match(plan.explained[0][3], /handed over: v2 credits RIA, v17 credits AUR/);
-  const preview = plain(w.s.migrationPreviewRows_(w.s.planMigration_(w.diary, now))).map((r) => r.join(' | ')).join('\n');
-  assert.match(preview, /O000001 \(site S000001, ok\)/);
-  rerun(w);
-  assert.deepEqual(statuses(w), [['O000001', 'S000001', 'RIA', 50000, 'ok']]);
-  assert.equal(w.rows('Sites')[0].rep, 'AUR');
+  refused(w, /site S000001, order O000001: the site was handed over: the order credits RIA, the old rows credit AUR/);
 });
 
-test('round 3, should-fix 1: a v2-era cancel (and a hand-over plus a move back) before the rollback: Move to v2 again goes through', () => {
+test('round 4, cancel: a v2 cancel before the rollback refuses with its cause, and nothing is undone', () => {
   const w = lead2();
   win1(w);
   assert.equal(plain(w.s.saveCancelOrder_(w.diary, RIA_SALER, 'O000001', {}, new Date(), 'cancel000001').result).ok, true);
   rollback(w);
-  const plan = plain(w.s.planMigration_(w.diary, new Date()));
-  assert.match(plan.explained[0][3], /cancelled in v2/);
-  rerun(w);
-  assert.deepEqual(statuses(w), [['O000001', 'S000001', 'RIA', 50000, 'cancelled']], 'a cancel is never undone');
-  // hand-over, then moved back by a v17 save, then moved back again to Won
+  refused(w, /order O000001: the order was cancelled in v2/);
+  assert.deepEqual(statuses(w), [['O000001', 'S000001', 'RIA', 50000, 'cancelled']]);
+});
+
+test('round 4: hand-over, then the Admin moves it back after the rollback: nothing differs, the order is reopened', () => {
   const x = lead2();
   win1(x);
   x.s.handOverParties_(x.diary, 'RIA', { rep: 'AUR', region: 'South' }, null, new Date(), 'run000000001');
@@ -1017,6 +1020,68 @@ test('round 3, should-fix 1: a v2-era cancel (and a hand-over plus a move back) 
   x.s.adminPageUpdateSite(ADMIN, 'S000001', { stage: RQ, value: '50,000', terms: 'Cash', followUp: karachiDay(1), note: 'back', saveId: 'admupd000009' });
   rerun(x);
   assert.deepEqual(statuses(x), [['O000001', 'S000001', 'RIA', 50000, 'reopened']]);
+});
+
+test('round 4, R1: Rs. changed by a v17 save after the rollback refuses with that cause', () => {
+  const w = lead2();
+  win1(w);
+  rollback(w);
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '70,000', terms: 'Cash', note: 'more', saveId: 'upd00000002' })).ok, true);
+  refused(w, /Rs\. changed after the rollback: the order says 50000, the old rows say 70000/);
+});
+
+test('round 4, R2: a site removed after the rollback refuses with that cause', () => {
+  const w = lead2();
+  win1(w);
+  rollback(w);
+  const sh = w.diary.getSheetByName('Sites');
+  const n = sh.getLastColumn();
+  sh.getRange(2, 1, 1, n).setValues([Array(n).fill('')]);
+  refused(w, /the site was removed from Sites/);
+});
+
+test('round 4, R3: moved back then won again in the running month (v2), then a rollback: it goes through', () => {
+  const w = world({
+    then: new Date(Date.now() - 2 * 3600e3),
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 50000, payment_terms: 'Cash', next_followup: '' }), site('S000002', 'RIA', 'B', { stage: LEAD, contact_phone: '923001112223' })],
+    activity: [act(pk(2026, 10, 5), 'RIA', 'S000001', 'created', { to_stage: LEAD }), act(new Date(Date.now() - 3 * 3600e3), 'RIA', 'S000001', 'stage_change', { from_stage: LEAD, to_stage: WON, value_rs: 50000, payment_terms: 'Cash' }),
+      act(pk(2026, 10, 5), 'RIA', 'S000002', 'created', { to_stage: LEAD })],
+  });
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: RQ, value: '50,000', terms: 'Cash', followUp: karachiDay(1), note: 'back', saveId: 'upd00000002' })).ok, true);
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '50,000', terms: 'Cash', saveId: 'upd00000003' })).ok, true);
+  const before = statuses(w);
+  rollback(w);
+  rerun(w);
+  assert.deepEqual(statuses(w), before, 'the orders are as v2 left them');
+});
+
+test('round 4, R4: an order_id pasted onto another site\'s row ties nothing: that win is planned from its own row', () => {
+  const w = lead2();
+  win1(w);
+  rollback(w);
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000002', { stage: WON, value: '30,000', terms: 'Cash', saveId: 'upd00000005' })).ok, true);
+  const sheet = w.diary.getSheetByName('Activity');
+  const vals = sheet.getDataRange().getValues();
+  sheet.getRange(vals.length, vals[0].indexOf('order_id') + 1).setValues([['O000001']]);
+  rerun(w);
+  assert.deepEqual(statuses(w).map((r) => [r[1], r[3], r[4]]), [['S000001', 50000, 'ok'], ['S000002', 30000, 'ok']]);
+});
+
+test('round 4, R5: a migration order fixed or cancelled in v2 is never put back by a re-run; the figures differ and it refuses', () => {
+  const mk = () => world({
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 50000, payment_terms: 'Cash', next_followup: '' })],
+    activity: [act(pk(2026, 10, 5), 'RIA', 'S000001', 'created', { to_stage: LEAD }), act(pk(2026, 11, 10), 'RIA', 'S000001', 'stage_change', { from_stage: LEAD, to_stage: WON, value_rs: 50000, payment_terms: 'Cash' })],
+  });
+  const fixed = mk();
+  assert.equal(plain(fixed.s.saveFixOrder_(fixed.diary, { admin: true }, 'O000001', { value: '60,000' }, new Date(), 'fix000000001')).result.ok, true);
+  rollback(fixed);
+  refused(fixed, /order O000001: the order was fixed in v2: it says Rs\. 60000 now/);
+  assert.equal(fixed.rows('Orders')[0].value_rs, 60000, 'not put back');
+  const cancelled = mk();
+  assert.equal(plain(cancelled.s.saveCancelOrder_(cancelled.diary, RIA_SALER, 'O000001', {}, new Date(), 'cancel000001').result).ok, true);
+  rollback(cancelled);
+  refused(cancelled, /order O000001: the order was cancelled in v2/);
+  assert.equal(cancelled.rows('Orders')[0].status, 'cancelled', 'not put back');
 });
 
 test('round 3, should-fix 1: a difference nothing explains still refuses (an order no Activity row names)', () => {

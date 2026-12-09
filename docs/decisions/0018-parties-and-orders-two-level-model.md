@@ -69,13 +69,17 @@ migrated **in place**, and every figure the salesmen and the Admin saw must stay
    **Rollback:** before the flag is set nothing changes for anyone, so stopping is free. After it: delete the Script
    Property `schema_version` (the code counts the v17 way again at once; the new tabs and columns stay, unused), and
    if `Sites` / `Activity` themselves must go back, copy the `Backup_Sites_v1` / `Backup_Activity_v1` tabs over them
-   (they are the tabs as they were before the migration; saves made since are not in them). Run Move to v2 again later
-   and it puts everything in line (finding 1): an order a v2 save made is never made again; if a v17 save moved its site
-   back meanwhile, **that same order** is set to `reopened` at that move (a site won again after it gets its own new
-   order); a cancelled one stays cancelled. The check leaves out of **both** sides every order an `Activity` row names
-   (`order_id`) and those rows (v17 credits a site's salesman now and ignores a cancel; v2 credits the winner), so a
-   hand-over, a v2 cancel or a move back never stops the run; they are listed in `Migration_Preview` for information.
-   Any other difference still stops it.
+   (they are the tabs as they were before the migration; saves made since are not in them).
+   **Rollback is an emergency step, not a routine one.** Move to v2 again goes through only when nothing has changed the
+   figures meanwhile; it never hides a difference. An order a v2 save made is never made again; if a v17 save moved its
+   site back meanwhile, **that same order** is set to `reopened` at that move (a site won again after it gets its own
+   new order). An `Activity` row is tied to an order only on the SAME site that made it (or with its `save_id`): an
+   `order_id` pasted onto another site's row ties nothing. A migration-made order that a v2 save worked on (fixed,
+   cancelled, moved back, its customer handed over) is left exactly as it is, never put back. The full check then
+   runs as always; if the figures differ (Rs. changed after the rollback, a site removed, an order fixed or cancelled
+   in v2, a site handed over) it **refuses**, writes nothing, and lists each difference in plain words (month,
+   salesman, Rs. before / after, the site and order IDs, the likely cause) in the message and in `Migration_Preview`.
+   The developer then resolves those rows by hand and runs it again.
 8. **Saves keep their old shapes.** After the migration `repAddSite`, `repUpdateSite` (a stage,
    `+ New order`) and `adminPageUpdateSite` still work, and make parties and orders underneath: a new
    site finds a party of the salesman by number or makes one (`party_created` in `Activity`); a move
