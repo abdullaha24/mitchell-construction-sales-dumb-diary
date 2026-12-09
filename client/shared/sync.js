@@ -48,7 +48,7 @@ function loadState(err) {
 function sendNext() {
   if (sending || !fresh) return;
   var entry = null;
-  for (var i = 0; i < queue.length; i++) if (queue[i].status === 'saving') { entry = queue[i]; break; }
+  for (var i = 0; i < queue.length; i++) if (queue[i].status === 'saving' && !(hooks.wait && hooks.wait(queue[i]))) { entry = queue[i]; break; }
   if (!entry) return;
   sending = true;
   entry.slow = false;

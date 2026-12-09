@@ -38,8 +38,10 @@ function workVerdict_(r, b, w) {
   const money = valued && (value !== b.value || terms !== b.terms);
   const real = stageChanged || money || !!w.tag || !!w.note || w.outcome === 'noanswer' || !!w.phone;
   // pushed 3 times with no progress: a ✓ Met or an empty push that moves nothing, unless he said it is still alive
-  const zombie = b.pushes >= r.zombiePushes && !stageChanged && (w.outcome === 'met' || !real) && !w.alive;
-  return { stageChanged, money, real, zombie, nothing: !real && w.followUp === b.followUp };
+  // (a push that keeps its date is "nothing to save" first: checkUpdate_ says so before anything else is asked)
+  const nothing = !real && w.followUp === b.followUp;
+  const zombie = !nothing && b.pushes >= r.zombiePushes && !stageChanged && (w.outcome === 'met' || !real) && !w.alive;
+  return { stageChanged, money, real, zombie, nothing };
 }
 
 /** The rule's stage lists, from the server's constants. */

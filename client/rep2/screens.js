@@ -51,14 +51,26 @@ function monthOf(today, back) {
   var p = today.split('-').map(Number), d = new Date(Date.UTC(p[0], p[1] - 1 - back, 1));
   return d.toISOString().slice(0, 7);
 }
-function ordersShown(today) {
-  var words = searchWords(query), from = monthPick === 'all' ? '' : monthOf(today, monthPick === 'last' ? 1 : 0);
-  return data.orders.filter((x) => {
-    if (from && x.day.slice(0, 7) !== from) return false;
+// The orders of a month (or all): his own and his customers' from before it was his; an order of a Won site that was moved back
+// since (`data.reopened`) still counts in a month that had already ended when it happened (S9-14), as Google's summary counts it.
+function ordersShown(today, pick, words) {
+  var from = pick === 'all' ? '' : monthOf(today, pick === 'last' ? 1 : 0), list = data.orders;
+  if (from) {
+    var p = from.split('-').map(Number), end = Date.UTC(p[0], p[1], 1) - PK_OFFSET_MS;
+    list = list.concat((data.reopened || []).filter((x) => x.rc >= end)).filter((x) => x.day.slice(0, 7) === from);
+    list.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+  }
+  return list.filter((x) => {
     if (!words.length) return true;
     var p = IX.p[x.party], s = x.site && siteById(x.site);
     return matches([p ? p.name : '', s ? s.name : '', x.products, x.note, x.terms].join(' '), words);
   });
+}
+// His own orders' count and Rs. (the header's and the summary's figure for the month); the others are only listed
+function ordersTotal(list) {
+  var n = 0, total = 0;
+  list.forEach((x) => { if (x.mine) { n++; total += x.value; } });
+  return { n: n, rs: total, other: list.length - n };
 }
 function leadLine(text, small) {
   var l = $('lead');
@@ -88,7 +100,7 @@ function renderList() {
   setTab('chase', chase.length, late.length > 0);
   setTab('hot', hot.length, false);
   setTab('parties', data.parties.length, false);
-  setTab('orders', data.orders.filter((x) => x.day.slice(0, 7) === thisMonth).length, false);
+  setTab('orders', ordersTotal(ordersShown(today, 'this', [])).n, false);
   var searching = tab === 'parties' || tab === 'orders';
   $('searchBox').hidden = !searching;
   $('search').placeholder = tab === 'orders' ? 'Search party, site, product…' : 'Search name, phone, area, product…';
@@ -125,9 +137,8 @@ function renderList() {
     n = list.length;
   } else {
     chipRow([['this', 'This month'], ['last', 'Last month'], ['all', 'All']], monthPick, (x) => { monthPick = x; shownCount = PAGE_SIZE; renderList(); });
-    var os = ordersShown(today), total = 0;
-    os.forEach((x) => { total += x.value; });
-    leadLine(os.length + (os.length === 1 ? ' order' : ' orders') + ' · ' + rs(total));
+    var os = ordersShown(today, monthPick, words), tot = ordersTotal(os);
+    leadLine(tot.n + (tot.n === 1 ? ' order' : ' orders') + ' · ' + rs(tot.rs), tot.other ? tot.other + ' more from before it was yours, not counted' : '');
     os.slice(0, shownCount).forEach((x) => { frag.put(orderCard(x, 0)); });
     if (!os.length) frag.put(el('div', words.length ? 'No order matches "' + query.trim() + '".' : 'No orders here yet.', 'empty'));
     n = os.length;
@@ -293,6 +304,11 @@ function drawHist() {
   $('histMore').textContent = retry ? 'Try again' : 'More';
   $('histMore').hidden = HS.busy || !(retry || HS.more);
 }
+// The temporary customer ("p-<save id>") an entry's card or input still points to, or ''
+function tempPartyOf(q) {
+  var c = q.card || {}, id = c.x ? (c.party || {}).id : c.party;
+  return /^p-/.test(id || '') ? id : /^p-/.test((q.input || {}).partyId || '') ? q.input.partyId : '';
+}
 // ---- A saved item that was tapped in the red banner (queue.js `retry`) ----
 function retryEntry(entry, wasDead) {
   var fn = entry.fn, msg = entry.message, id = entry.siteId, v = entry.input || {};
@@ -301,7 +317,21 @@ function retryEntry(entry, wasDead) {
   // Google began this save and then failed: it is never run again under its ID; he is shown the thing as the sheet has it
   if (wasDead) {
     removeEntry(entry);
+    // what he saw meanwhile goes: the temporary order and customer (so no list, total or kept copy still counts them); his
+    // lists come again from Google. What he TYPED stays as a draft with a new save ID (never the Rs. of an order: it could count twice).
+    var xo = entry.card.order && entry.card.order.id;
+    if (xo) data.orders = data.orders.filter((x) => x.id !== xo);
+    var tp = entry.card.x ? (entry.card.party || {}).id : entry.card.party;
+    if (/^p-/.test(tp || '') && !queue.some((q) => tempPartyOf(q) === tp)) data.parties = data.parties.filter((p) => p.id !== tp);
+    reindex();
+    if (fn === 'repAddOrder' && entry.state) {
+      var keepOrder = clone(entry.state);
+      keepOrder.value = ''; keepOrder.saveId = newSaveId();
+      if (!fetchStored(DRAFT_KEY + '.f.order')) store(DRAFT_KEY + '.f.order', keepOrder);
+    }
     saveQueue();
+    repKeep();
+    refreshAll();
     if (fn === 'repAddSite') {
       data.sites = data.sites.filter((x) => x.id !== entry.card.id);
       repKeep();
@@ -313,11 +343,17 @@ function retryEntry(entry, wasDead) {
     if (entry.card.x) return showList();
     return showSite(id);
   }
+  // an Update of the v18 page (adopted from its queue): there is no old form to open, so he sees the site and logs it again
+  if (fn === 'repUpdateSite' && !v.outcome) {
+    return ask((msg || 'Not saved.') + ' Open the site and log it again.', [['Open the site', () => { removeEntry(entry); saveQueue(); refreshAll(); showSite(id); }], ['Drop it', drop]]);
+  }
   var note = msg + ' Check and tap Save again.';
   if (fn === 'repUpdateSite' && v.outcome) {
     openOutcome(id, '', entry);
-    $('snoozeProblem').textContent = /Still alive/.test(msg) ? '' : note;
-    $('snoozeProblem').hidden = /Still alive/.test(msg);
+    // (the "Still alive?" question is shown again, never hidden: it is the way forward)
+    if (/Still alive/.test(msg)) { O.zshow = 1; O.alive = false; drawOut(); return; }
+    $('snoozeProblem').textContent = note;
+    $('snoozeProblem').hidden = false;
     return;
   }
   if (fn === 'repSnoozeSite' && /Still alive/.test(msg)) { removeEntry(entry); saveQueue(); return openOutcome(id, 'met'); }

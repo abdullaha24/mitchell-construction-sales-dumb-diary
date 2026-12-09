@@ -91,6 +91,7 @@ function orderCard(x, fix) {
   body.put(el('div', rs(x.value) + (x.terms ? ' · ' + x.terms : ''), fix ? 'name' : 'value'));
   body.put(el('div', [shortDay(x.day), (x.products || '').split(' | ').join(', ')].filter(Boolean).join(' · '), 'meta'));
   if (x.note) body.put(el('div', x.note, 'said'));
+  if (x.mine === 0 || x.mine === false) body.put(el('div', '(before it was yours)', 'meta'));
   if (e) body.put(el('span', e.status === 'failed' ? 'Not saved. Tap to try again.' : 'Saving…', 'tag ' + (e.status === 'failed' ? 'failed' : 'saving')));
   if (e && e.status === 'failed') {
     card.onclick = () => { retry(e); };

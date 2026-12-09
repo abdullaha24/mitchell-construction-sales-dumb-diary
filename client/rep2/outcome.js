@@ -10,14 +10,19 @@ var OUTS = [['met', '✓ Met / Progress'], ['sample', 'Sample sent'], ['quote', 
   ['noanswer', 'No answer'], ['lost', '✕ Lost']];
 var SNOOZED_TOAST = 'Saved as Snooze — add a note or tag to count it as work.';
 function outStage(o) { var st = rules().stages; return { sample: st[1], quote: st[2], won: st[3], lost: st[4] }[o] || ''; }
+function isSunday(day) { return !!day && !new Date(day + 'T00:00:00Z').getUTCDay(); }
 function keepsDate(s) { return !!s.followUp && s.followUp > todayKey(); }
 function followDefault(s, o) { return o === 'noanswer' ? 'tomorrow' : has(rules().closedStages, outStage(o)) ? '' : keepsDate(s) ? 'keep' : ''; }
 function followDay(s) { return O.follow ? followKey(O.follow, O.date, s.followUp) : ''; }
-function zombie(s) { return s.pushes >= (rules().zombiePushes || 3) && O.outcome === 'met' && !O.alive; }
-// his own copy of the empty-push rule: a push with none of these is saved as a Snooze (the server decides again)
-function outReal(s, st) {
-  var money = has(rules().valueStages, st) && (Number(digitsOf(O.value)) !== s.value || O.terms !== s.terms);
-  return st !== s.stage || has(rules().closedStages, st) || money || !!O.tag || !!O.note.trim() || O.outcome === 'noanswer' || !!tidyPhone(O.phone);
+// ✓ Met on a site pushed 3 times asks at once; any other empty push asks when he taps Save (O.zshow)
+function zombie(s) { return (s.pushes || 0) >= (rules().zombiePushes || 3) && !O.alive && (O.outcome === 'met' || !!O.zshow); }
+// THE honest-work rule (client/shared/work-rule.js; the server's twin runs again when it saves): what saving this would be
+function outVerdict(s) {
+  var r = rules(), o = O.outcome, st = outStage(o) || s.stage, money = o === 'quote' || o === 'won', digits = digitsOf(O.value);
+  var day = has(r.closedStages, st) ? '' : followDay(s);
+  return workVerdict(r, { stage: s.stage, value: Number(s.value) || null, terms: s.terms || '', followUp: s.followUp || '', pushes: s.pushes || 0 }, {
+    outcome: o, stage: st, value: money && digits !== '' ? Number(digits) : null, terms: money ? O.terms : '', followUp: day, tag: O.tag, note: O.note.trim(),
+    phone: tidyPhone(O.phone), alive: !!O.alive });
 }
 function openOutcome(id, outcome, entry) {
   var s = siteById(id);
@@ -25,7 +30,7 @@ function openOutcome(id, outcome, entry) {
   outRetry = entry || null;
   var st = entry ? clone(entry.state) : {};
   O = Object.assign({ outcome: outcome || '', tag: '', value: '', terms: '', lostReason: '', follow: '', date: '', note: '', phone: '', products: [],
-    alive: false, saveId: newSaveId() }, st);
+    alive: false, day: 'today', odate: '', saveId: newSaveId() }, st);
   O.id = id;
   if (!entry) {
     if (outcome) pickOut(outcome, 1);
@@ -98,12 +103,25 @@ function drawOut() {
       pr.put(pill(c, has(O.products, c), () => { O.products = has(O.products, c) ? O.products.filter((x) => x !== c) : O.products.concat([c]); outChanged(); }));
     });
   }
+  if (o === 'won') {
+    box.put(el('div', 'Order day', 'label'));
+    var dr = box.put(el('div', undefined, 'pills'));
+    [['today', 'Today'], ['yesterday', 'Yesterday'], ['date', 'Pick day']].forEach((f) => {
+      dr.put(pill(f[1], O.day === f[0], () => { O.day = f[0]; outChanged(); }));
+    });
+    if (O.day === 'date') {
+      var od = box.put(el('input'));
+      od.type = 'date'; od.min = addDays(todayKey(), -(r.orderDaysBack || 7)); od.max = todayKey(); od.value = O.odate; od.style.marginTop = '8px';
+      od.onchange = () => { O.odate = od.value; O.saveId = newSaveId(); };
+    }
+  }
   if (o === 'lost') outPills('Why was it lost?', data.lostReasons, O.lostReason, (x) => { O.lostReason = x; outChanged(); });
   if (has(r.numberStages, st) && !s.phone) {
     box.put(el('div', "Add the contact's number to move this site to " + st, 'label'));
     var ph = box.put(el('input'));
     ph.type = 'tel'; ph.inputMode = 'tel'; ph.maxLength = 24; ph.placeholder = 'e.g. 0300 1234567'; ph.value = O.phone;
     ph.oninput = () => { O.phone = ph.value; O.saveId = newSaveId(); };
+    fPhoneCheck(ph, s.id, '');
   }
   if (!has(r.closedStages, st)) {
     var opts = (keepsDate(s) ? [['keep', 'Keep ' + shortDay(s.followUp)]] : []).concat(FOLLOW);
@@ -115,8 +133,14 @@ function drawOut() {
     if (O.follow === 'date') {
       var d = box.put(el('input'));
       d.type = 'date'; d.min = todayKey(); d.max = addDays(todayKey(), 365); d.value = O.date; d.style.marginTop = '8px';
-      d.onchange = () => { O.date = d.value; O.saveId = newSaveId(); drawOut(); };
-      if (O.date && !new Date(O.date + 'T00:00:00Z').getUTCDay()) box.put(el('div', 'Sunday is the day off.', 'note warn'));
+      d.onchange = () => { O.date = d.value; O.sunOk = 0; O.saveId = newSaveId(); drawOut(); };
+      // Sunday is the day off: asked first, as on the v18 page (in the sheet itself: a question would replace it)
+      if (isSunday(O.date)) {
+        box.put(el('div', 'Sunday is the day off. Pick it anyway?', 'note warn'));
+        var sr = box.put(el('div', undefined, 'pills'));
+        sr.put(pill('Yes, Sunday', !!O.sunOk, () => { O.sunOk = 1; outChanged(); }));
+        sr.put(pill('Pick another', false, () => { O.date = ''; O.sunOk = 0; outChanged(); }));
+      }
     }
   }
   box.put(el('div', 'Note ' + (o === 'lost' && /^other$/i.test(O.lostReason) ? '(needed for Other)' : '(optional)'), 'label'));
@@ -155,12 +179,14 @@ function outProblem(s) {
     if (!O.follow) return 'Pick when to follow up.';
     if (O.follow === 'date' && !O.date) return 'Pick a follow-up date.';
   }
+  if (!has(r.closedStages, st) && O.follow === 'date' && isSunday(O.date) && !O.sunOk) return 'Sunday is the day off. Tap Yes to keep it, or pick another day.';
+  if (o === 'won' && O.day === 'date' && !O.odate) return 'Pick the order day.';
   if (O.alive && !O.tag) return 'Tap a tag to show it is still alive.';
   return '';
 }
 // The site as it will be, until Google's own card comes back
 function outCard(s, st, day) {
-  var c = clone(s), r = rules(), today = todayKey(), real = outReal(s, st);
+  var c = clone(s), r = rules(), today = todayKey(), real = outVerdict(s).real;
   c.followUp = has(r.closedStages, st) ? '' : day;
   if (!real) { c.pushes = (s.pushes || 0) + 1; return c; }
   c.stage = st;
@@ -180,12 +206,16 @@ function saveOut() {
   if (!s) return closeSnooze();
   var trouble = outProblem(s);
   if (trouble) return outWarn(trouble);
+  var verdict = outVerdict(s);
+  // the same answers as Google's: ask "Still alive?" on a 3rd empty push, say "nothing to save" for a push that keeps its date
+  if (verdict.zombie) { O.zshow = 1; return drawOut(); }
+  if (verdict.nothing) return outWarn('Nothing to save. Add a note or tag, or pick a new date.');
   var o = O.outcome, r = rules(), st = outStage(o) || s.stage, day = has(r.closedStages, st) ? '' : followDay(s);
   var input = { outcome: o, tag: O.tag, followUp: day, note: O.note, phone: O.phone, alive: O.alive, fromStage: s.stage, saveId: O.saveId };
   if (o === 'quote' || o === 'won') { input.value = O.value; input.terms = O.terms; }
-  if (o === 'won') input.products = O.products;
+  if (o === 'won') { input.products = O.products; input.orderDay = O.day === 'date' ? O.odate : O.day === 'yesterday' ? addDays(todayKey(), -1) : todayKey(); }
   if (o === 'lost') input.lostReason = O.lostReason;
-  var demoted = !outReal(s, st), card = outCard(s, st, day), state = clone(O), replaces = outRetry;
+  var demoted = !verdict.real, card = outCard(s, st, day), state = clone(O), replaces = outRetry;
   outRetry = null;
   closeSnooze();
   enqueue({ id: state.saveId, fn: 'repUpdateSite', siteId: s.id, input: input, card: card, state: state, fromStage: s.stage, carries: [], quick: 1 }, replaces);

@@ -57,7 +57,7 @@ const VARIANTS = {
     dir: 'rep2',
     page: 'rep2/page.html',
     shared: SHARED_JS_2,
-    js: ['shared/version.js', 'rep/scoreboard.js', ...['confirm', 'kept', 'data', 'cards', 'sheet', 'outcome', 'forms', 'screens', 'start'].map((n) => `rep2/${n}.js`)],
+    js: ['shared/version.js', 'shared/work-rule.js', 'rep/scoreboard.js', ...['confirm', 'kept', 'data', 'cards', 'sheet', 'outcome', 'forms', 'screens', 'start'].map((n) => `rep2/${n}.js`)],
     version: serverVersion,
   },
   AdminPage: {

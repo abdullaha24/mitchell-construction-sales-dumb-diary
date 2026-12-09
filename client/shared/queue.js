@@ -103,13 +103,14 @@ function due(e) {
 // ---- END queue rules ----
 // When this save ID was first sent (a re-save with the same ID moves `at`, not this).
 function firstOf(e) { return e.first || e.at; }
+function warned(r) { var w = r.warning || {}; return !!(w.team || (w.mine && w.mine.length)); }
 function savedToast(r) {
-  var w = r.warning || {};
-  if (r.notice) toast(r.notice);
-  else if (ADMIN && (w.team || (w.mine && w.mine.length))) toast('Saved. Another site already has this number.');
-  else if (w.team) toast('Saved. Someone in the team already works with this contact.');
-  else if (w.mine && w.mine.length) toast('Saved. You already have this number: ' + w.mine.join(', ') + '.');
-  else toast('Saved');
+  var w = r.warning || {}, warn = '';
+  if (ADMIN && (w.team || (w.mine && w.mine.length))) warn = 'Another site already has this number.';
+  else if (w.team) warn = 'Someone in the team already works with this contact.';
+  else if (w.mine && w.mine.length) warn = 'You already have this number: ' + w.mine.join(', ') + '.';
+  if (r.notice) toast(warn ? r.notice + ' ' + warn : r.notice);
+  else toast(warn ? 'Saved. ' + warn : 'Saved');
 }
 function removeEntry(entry) {
   var at = queue.indexOf(entry);
@@ -197,7 +198,7 @@ function applySuccess(entry, r) {
   if (r.areas) data.areas = r.areas;
   saveQueue();
   // A snooze (or Met / No answer) already said so when he tapped it; only a notice is worth a word.
-  if ((entry.fn !== 'repSnoozeSite' && !entry.quick) || r.notice) savedToast(r);
+  if ((entry.fn !== 'repSnoozeSite' && !entry.quick) || r.notice || warned(r)) savedToast(r);
   if (ADMIN) adminSaved(entry, r); else repSaved(entry, r);
   redraw();
   // a save went through: there is signal, so the others waiting can go too

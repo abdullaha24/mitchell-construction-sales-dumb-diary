@@ -102,6 +102,7 @@ function applyX(c) {
     var p = byId(data.parties, c.pedit.id);
     if (p) Object.assign(p, c.pedit.patch);
     (c.pedit.sites || []).forEach((id) => { var s = byId(data.sites, id); if (s) Object.assign(s, c.pedit.contact); });
+    (c.pedit.typed || []).forEach((id) => { var s = byId(data.sites, id); if (s) s.buyerType = c.pedit.buyerType; });
   }
   reindex();
 }
@@ -125,6 +126,28 @@ function xDone(entry, r) {
 function realParty(entry, p) {
   var from = entry.card.x ? (entry.card.party || {}).id : 'p-' + entry.id;
   if (from && from !== p.id && byId(data.parties, from)) moveParty(from, p.id);
+  // saves waiting for this customer (an order, another site, an edit made while it was on its way) now name the real one
+  if (from && from !== p.id) {
+    queue.forEach((q) => { retargetParty(q, from, p.id); });
+    if (F && F.st && F.st.partyId === from) F.st.partyId = p.id;
+    if (profId === from) profId = p.id;
+    saveQueue();
+  }
   putParty(p);
   reindex();
+}
+function retargetParty(q, from, to) {
+  var c = q.card || {};
+  if (q.input && q.input.partyId === from) q.input.partyId = to;
+  if (q.siteId === from) q.siteId = to;
+  if (q.state && q.state.partyId === from) q.state.partyId = to;
+  if (c.party === from) c.party = to;
+  if (c.order && c.order.party === from) c.order.party = to;
+  if (c.site && c.site.party === from) c.site.party = to;
+  if (c.pedit && c.pedit.id === from) c.pedit.id = to;
+}
+// A save that names a customer still being saved ("p-<save id>") waits for the save that makes it (hooks.wait, sendNext)
+function waitsForParty(e) {
+  var tp = tempPartyOf(e);
+  return !!tp && queue.some((q) => q !== e && q.id === tp.slice(2));
 }

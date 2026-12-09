@@ -722,11 +722,13 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     let partyRow = !wantsNew && input && typeof input.partyId === 'string' ? parties.rows.find((r) => text_(r.party_id) === input.partyId) : undefined;
     /** @type {Object<string, any> | null} */
     let newParty = null;
+    let newPhone = '';
     if (wantsNew && !('admin' in saver)) {
       const seen = choicesFor_(lists, saver.region);
       const fields = checkSiteFields_({ ...input.party, products: [] }, seen);
       if (!fields.ok) return fields;
       if (!fields.fields.phone) return fail_("Type the customer's number: an order needs one.");
+      newPhone = fields.fields.phone;
       const made = partyFor_(parties, saver, fields.fields, now);
       if (made.values) {
         newParty = made.values;
@@ -810,7 +812,9 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     }
     appendRows_(activity.sheet, ordered); // last: the Activity row is the marker, found = everything landed
     return { ok: true, order: orderCard_(orderFactOf_({ ...order, _row: 0 })), ...(siteRow && cells ? { site: repCardOf_({ ...siteRow, ...cells }) } : {}),
-      ...(wantsNew ? { party: partyCoreOf_(partyRow) } : {}) };
+      ...(wantsNew ? { party: partyCoreOf_(partyRow) } : {}),
+      // the same duplicate-number answer as a new site's (ADR-0004: yes / no for the team, names only for his own)
+      ...(newPhone ? { warning: phoneOwners_(sites, newPhone, key, '') } : {}) };
   });
 }
 

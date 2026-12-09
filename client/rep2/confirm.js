@@ -7,4 +7,7 @@ var superseded = {};
 function snap() { return {}; }
 function dropIfCarried(entry) { if (superseded[entry.id]) removeEntry(entry); }
 function confirmAll() {}
+// A waiting Update of the v18 page (adopted here) that Google answers "changed": the v2 page has no Update form to bring up to
+// date (sendNext calls this); its retry opens the site instead (screens.js retryEntry).
+function rebased(u) { var out = clone(u); delete out.seen; return out; }
 function rebaseOpenForm() {}

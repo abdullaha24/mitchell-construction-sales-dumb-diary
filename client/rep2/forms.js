@@ -21,6 +21,38 @@ function fText(label, obj, key, o) {
   i.oninput = () => { obj[key] = i.value; fTouched(); if (o.on) o.on(i.value); };
   return i;
 }
+// The duplicate-number check of the v18 page (repCheckPhone, ADR-0004): under a number box, once he pauses: "Someone in the team
+// already works with this contact." (yes / no, never whose), and his own sites / customers with it. `skip`: the site that
+// carries it already; `was`: the number it had (no note for that one).
+var phoneMemo = {};
+function phoneLines(r) {
+  var lines = [];
+  if (!r.valid) lines.push('Check the number.');
+  if (r.team) lines.push('Someone in the team already works with this contact.');
+  if (r.mine && r.mine.length) lines.push('You already have this number: ' + r.mine.join(', ') + '.');
+  return lines.join(' ');
+}
+function fPhoneCheck(i, skip, was) {
+  var note = el('div', '', 'note warn'), tm;
+  note.hidden = true;
+  i.parentNode.insertBefore(note, i.nextSibling);
+  function run() {
+    var typed = i.value.trim();
+    if (!typed || (was && tidyPhone(typed) === was)) { note.hidden = true; return; }
+    var memo = phoneMemo[typed + '|' + skip];
+    function show(r) {
+      if (i.value.trim() !== typed) return;
+      note.textContent = phoneLines(r);
+      note.className = 'note ' + (r.valid ? 'warn' : 'error');
+      note.hidden = !note.textContent;
+    }
+    // (a form is drawn again at every tap: the same number is asked about once a minute, not every time)
+    if (memo && Date.now() - memo.at < 6e4) return show(memo.r);
+    gs((r) => { phoneMemo[typed + '|' + skip] = { r: r, at: Date.now() }; show(r); }, () => { /* no signal: the save answers it again */ }).repCheckPhone(k, typed, skip || undefined);
+  }
+  i.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 400); });
+  run();
+}
 function fPills(label, list, now, pick, opt) {
   var box = $('formBody'), l = box.put(el('div', label, 'label'));
   if (opt) l.put(el('span', ' ' + opt, 'opt'));
@@ -77,7 +109,8 @@ function fFollow(st, s) {
   if (st.follow === 'date') {
     var d = box.put(el('input'));
     d.type = 'date'; d.min = todayKey(); d.max = addDays(todayKey(), 365); d.value = st.date; d.style.marginTop = '8px';
-    d.onchange = () => { st.date = d.value; fTouched(); };
+    // (Sunday is the day off: asked first, as on the v18 page)
+    d.onchange = () => { sundayAsk(d, (v) => { st.date = v; fTouched(); }); };
   }
 }
 // The order day (S17-12): Today, Yesterday, or a day up to 7 days back
@@ -177,7 +210,7 @@ function drawNewParty(st) {
   fText('Customer name', np, 'name', { ph: 'e.g. Al-Noor Builders' });
   fPills('Buyer type', data.buyerTypes, np.buyerType, (x) => { np.buyerType = x; fChanged(); });
   fText('Contact name', np, 'contactName', { max: 60, opt: 1, ph: 'e.g. Asif (site engineer)' });
-  fText('Contact phone', np, 'phone', { type: 'tel', mode: 'tel', max: 24, ph: 'e.g. 0300 1234567', on: () => { useExisting(st, np.phone); } });
+  fPhoneCheck(fText('Contact phone', np, 'phone', { type: 'tel', mode: 'tel', max: 24, ph: 'e.g. 0300 1234567', on: () => { useExisting(st, np.phone); } }), '', '');
   box.put(el('div', '', 'dupes')).id = 'fx-dup';
   useExisting(st, np.phone);
 }
@@ -265,7 +298,7 @@ function saveOrderForm() {
   var st = F.st, p = st.partyId && IX.p[st.partyId], trouble = orderProblem(st, p);
   if (trouble) return fProblem(trouble);
   var site = p && st.siteId !== 'direct' ? siteById(st.siteId) : null, today = todayKey(), day = dayOf(st);
-  var input = { value: st.value, terms: st.terms, products: st.products, note: st.note, orderDay: st.day === 'date' ? st.date : st.day, saveId: st.saveId };
+  var input = { value: st.value, terms: st.terms, products: st.products, note: st.note, orderDay: day, saveId: st.saveId };
   if (p) input.partyId = p.id; else input.party = { name: st.np.name, buyerType: st.np.buyerType, contactName: st.np.contactName, phone: st.np.phone, area: '' };
   if (site) input.siteId = site.id;
   var pid = p ? p.id : 'p-' + st.saveId;
@@ -315,7 +348,7 @@ function drawSiteForm() {
   fPills('Stage', r.stages, st.stage, (x) => { st.stage = x; fChanged(); });
   if (has(r.valueStages, st.stage)) fMoney(st);
   if (st.stage === r.lostStage) fPills('Why was it lost?', data.lostReasons, st.lostReason, (x) => { st.lostReason = x; fChanged(); });
-  if (has(r.numberStages, st.stage) && !(p && p.phone) && !(st.np)) fText("Contact's number", st, 'phone', { type: 'tel', mode: 'tel', max: 24, ph: 'e.g. 0300 1234567' });
+  if (has(r.numberStages, st.stage) && !(p && p.phone) && !(st.np)) fPhoneCheck(fText("Contact's number", st, 'phone', { type: 'tel', mode: 'tel', max: 24, ph: 'e.g. 0300 1234567' }), '', '');
   if (!has(r.closedStages, st.stage)) fFollow(st);
   fAreas(st);
   if (p && !has(data.buyerTypes, p.buyerType)) fPills('Buyer type', data.buyerTypes, st.buyerType || '', (x) => { st.buyerType = x; fChanged(); });
@@ -382,7 +415,7 @@ function drawEditParty() {
   fText('Customer name', st, 'name');
   fPills('Buyer type', data.buyerTypes, st.buyerType, (x) => { st.buyerType = x; fChanged(); });
   fText('Contact name', st, 'contactName', { max: 60, opt: 1 });
-  fText('Contact phone', st, 'phone', { type: 'tel', mode: 'tel', max: 24 });
+  fPhoneCheck(fText('Contact phone', st, 'phone', { type: 'tel', mode: 'tel', max: 24 }), '', (IX.p[st.partyId] || {}).phone);
   fAreas(st);
 }
 function saveEditParty() {
@@ -400,7 +433,8 @@ function saveEditParty() {
   if (st.newPerson) input.newPerson = true;
   var patch = { name: st.name.trim(), buyerType: st.buyerType, contactName: st.contactName.trim(), phone: np || p.phone, area: area };
   var ids = !st.newPerson && p.phone ? sitesOfParty(p.id).filter((s) => s.phone === p.phone).map((s) => s.id) : [];
-  var xc = { id: 'x-' + st.saveId, x: 1, pedit: { id: p.id, patch: patch, sites: ids, contact: { contactName: patch.contactName, phone: patch.phone } } };
+  var typed = patch.buyerType !== p.buyerType ? sitesOfParty(p.id).map((s) => s.id) : [];
+  var xc = { id: 'x-' + st.saveId, x: 1, pedit: { id: p.id, patch: patch, sites: ids, typed: typed, buyerType: patch.buyerType, contact: { contactName: patch.contactName, phone: patch.phone } } };
   var replaces = F.retry, saved = clone(st);
   store(fKey(), null);
   enqueue({ id: st.saveId, fn: 'repEditParty', siteId: p.id, input: input, card: xc, state: saved, carries: [], quick: 1 }, replaces);
@@ -422,7 +456,7 @@ function drawEditDetails() {
   $('formTitle').textContent = 'Edit details';
   fText('Site name', st, 'name');
   fText('Contact name', st, 'contactName', { max: 60, opt: 1 });
-  fText('Contact phone', st, 'phone', { type: 'tel', mode: 'tel', max: 24 });
+  fPhoneCheck(fText('Contact phone', st, 'phone', { type: 'tel', mode: 'tel', max: 24 }), st.siteId, (siteById(st.siteId) || {}).phone);
   fAreas(st);
   fPills('Buyer type', data.buyerTypes, st.buyerType, (x) => { st.buyerType = x; fChanged(); });
   fMulti('Products', data.categories, st, 'products');
@@ -481,7 +515,7 @@ function saveFixForm() {
   if (st.terms !== w.terms) { input.terms = st.terms; patch.terms = st.terms; }
   if (prods !== w.products) { input.products = st.products; patch.products = prods; }
   if (st.note.trim() !== w.note) { input.note = st.note; patch.note = st.note.trim(); }
-  if (day !== w.day) { input.orderDay = st.day === 'date' ? st.date : st.day; patch.day = day; }
+  if (day !== w.day) { input.orderDay = day; patch.day = day; }
   if (Object.keys(patch).length === 0) return fProblem('Nothing to change.');
   var xc = { id: 'x-' + st.saveId, x: 1, fix: { id: o.id, patch: patch } };
   var replaces = F.retry, saved = clone(st);

@@ -134,16 +134,23 @@ function saveEditParty_(diary, salesman, partyId, input, now, saveId) {
     writeRowPatch_(parties, row, textify_(cells), ['contact_phone']);
     /** @type {any[]} */
     const cards = [];
-    for (const site of moved) {
+    // A changed buyer type reaches his sites of this customer too (their cards, the summaries' buyer types): one source of truth.
+    const retyped = f.buyerType !== was.buyerType ? sites.rows.filter((r) => text_(r.party_id) === was.id && tidyCode_(r.rep) === key) : [];
+    for (const site of moved.concat(retyped.filter((r) => !moved.includes(r)))) {
       /** @type {Object<string, any>} */
-      const siteCells = { contact_phone: f.phone, contact_name: f.contactName, updated_at: now };
-      const earlier = earlierWithout_(site.earlier_contacts, f.phone);
-      if (earlier !== null) siteCells.earlier_contacts = earlier;
+      const siteCells = { updated_at: now };
+      if (moved.includes(site)) {
+        Object.assign(siteCells, { contact_phone: f.phone, contact_name: f.contactName });
+        const earlier = earlierWithout_(site.earlier_contacts, f.phone);
+        if (earlier !== null) siteCells.earlier_contacts = earlier;
+      }
+      if (retyped.includes(site)) siteCells.buyer_type = f.buyerType;
       writeRowPatch_(sites, site, textify_(siteCells), ['contact_phone']);
       cards.push(repCardOf_({ ...site, ...siteCells }));
     }
     appendRows_(activity.sheet, edited); // last: the marker
-    return { ok: true, party: partyCoreOf_({ ...row, ...cells }), sites: cards };
+    return { ok: true, party: partyCoreOf_({ ...row, ...cells }), sites: cards,
+      ...(f.phone && f.phone !== was.phone ? { warning: phoneOwners_(sites, f.phone, key, '') } : {}) };
   });
 }
 
