@@ -343,7 +343,7 @@ function orderEditedRow_(activity, id, now, by, siteId, partyId, orderId, note, 
  */
 function v2PlanNewSite_(diary, salesman, site, activity, now, saveId, pick) {
   const parties = readTab_(diary, DIARY_TABS.parties);
-  const wanted = pick && typeof pick.partyId === 'string' ? pick.partyId : '';
+  const wanted = pick && typeof pick.partyId === 'string' ? realPartyId_(pick.partyId, activity, salesman.rep, [readTab_(diary, DIARY_TABS.sites)]) : '';
   const partyName = pick && typeof pick.partyName === 'string' ? tidyText_(pick.partyName, LIMITS.siteName) : '';
   if (wanted && !parties.rows.some((r) => text_(r.party_id) === wanted && tidyCode_(r.rep) === salesman.rep)) return fail_(NOT_YOUR_PARTY_MESSAGE);
   const party = wanted ? { id: wanted, values: null } : partyFor_(parties, salesman, { ...site, name: partyName || site.name }, now);
@@ -719,7 +719,8 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     // save: the salesman's party with that number if he has one, else a new one (made here, written first).
     const wantsNew = !admin && !!input && !isBlank_(input.party) && typeof input.party === 'object' && isBlank_(input.partyId);
     /** @type {Object<string, any> | undefined} */
-    let partyRow = !wantsNew && input && typeof input.partyId === 'string' ? parties.rows.find((r) => text_(r.party_id) === input.partyId) : undefined;
+    const askedParty = input && typeof input.partyId === 'string' && !admin ? realPartyId_(input.partyId, activity, key, [sites]) : input && input.partyId;
+    let partyRow = !wantsNew && typeof askedParty === 'string' ? parties.rows.find((r) => text_(r.party_id) === askedParty) : undefined;
     /** @type {Object<string, any> | null} */
     let newParty = null;
     let newPhone = '';

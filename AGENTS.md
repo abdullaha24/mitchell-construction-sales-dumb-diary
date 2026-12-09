@@ -56,7 +56,7 @@ Node 22 or newer. All checks run locally with no Google account.
 | Command | Does |
 | --- | --- |
 | `npm install` | Installs the pinned tools (clasp, esbuild, TypeScript, Apps Script types). `npm ci` on a clean clone. |
-| `npm run build` | `scripts/build.js` (ADR-0017): `client/` (readable page sources) + `src/` (server code) → `dist/`, the folder clasp pushes: the server `.js` copied as it is, the pages built whole and minified (`RepPage.html`, `AdminPage.html`, `Page.html`, `Links.html`). No Google account. |
+| `npm run build` | `scripts/build.js` (ADR-0017): `client/` (readable page sources) + `src/` (server code) → `dist/`, the folder clasp pushes: the server `.js` copied as it is, the pages built whole and minified (`RepPage.html`, `RepPage2.html`, `AdminPage.html`, `Page.html`, `Links.html`, `HandOver.html`). No Google account. |
 | `npm test` | Build, then all tests: `node --test "tests/**/*.test.js"`. |
 | `npm run typecheck` | `tsc -p .`: type-checks `src/` (plain JS with JSDoc). |
 | `npm run check` | Type check, then build and tests. **Must pass before every commit.** |
@@ -64,7 +64,7 @@ Node 22 or newer. All checks run locally with no Google account.
 | `npm run check:browser` (spec 017 M3) | also runs `v2.check.js` (the salesman's v2 page at 390 px on a migrated fake world) and `v2-random.check.js` (its save queue in 120 seeded random sequences). |
 | `npm run guide` | Rebuilds the PDF user guides (`docs/guide/`: salesmen's and Admin's) from fresh screenshots on fake data. Needs Playwright. **Only when the owner asks** (2026-11-11: not wanted for now). |
 | `npm run push` | `npm run build`, then `clasp push --force`: sends **`dist/`** to Apps Script. Always use it (never a bare `clasp push`, which would send a stale `dist/`) and always `--force`: without it, in a non-interactive shell clasp **silently skips** the push. Git is the source of truth. |
-| `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the server `.js` files and the four built `.html` pages, all in `dist/`). Build first. |
+| `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the server `.js` files and the built `.html` pages (`RepPage`, `RepPage2`, `AdminPage`, `Page`, `Links`, `HandOver`), all in `dist/`). Build first. |
 | `npx clasp create-deployment -d "<note>"` | Creates the web app. **Once only**: each run makes a new address. |
 | `npx clasp update-deployment <deploymentId> -d "<note>"` | Puts the latest pushed code live **at the same address**. Use this for every update after the first. The deployment ID is in `docs/plans/handoff.md`. |
 
@@ -92,7 +92,7 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
   `id_counters` in Script Properties (`allocateIds_`, `src/ids.js`). `repLoad` carries his scoreboard.
   **Pages are built, not stripped at request time** (ADR-0017): `npm run build` turns `client/` into
   `dist/RepPage.html` and `dist/AdminPage.html` (one minified page each), and `doGet` only fills in the
-  data; the built salesman's page stays ≤ 78,000 bytes and the admin's ≤ 90,000 (`tests/served.test.js`;
+  data; the built salesman's page stays ≤ 78,000 bytes, the v2 salesman's page (`RepPage2.html`) ≤ 99,000 and the admin's ≤ 90,000 (`tests/served.test.js`;
   spec 017's aim was 65,000 / 85,000). Every link first gets a light page with no data; the page asks
   for it (`repLoad` / `adminPageLoad`, ADR-0014).
 - **A page's names are shortened by the build.** A browser check that needs a page variable or function
@@ -138,7 +138,7 @@ and anything that touches Meta-Data still need his OK.
 | `docs/reports/` | Usage analyses of the live data for the owner. **The repo is public:** no customer names, phone numbers or Rs. amounts (use `site_id`s and counts). |
 | `src/` | Apps Script server code (plain JavaScript) and `appsscript.json`. Copied as it is into `dist/`. What each file holds: `src/README.md`. |
 | `client/` | The pages' readable sources (ADR-0017): `page.html` (the skeleton), `rep/` and `admin/` (each page's own markup, styles, script modules), `shared/` (script modules both pages share), `styles.css`, `links/` (the Links window), `error/` (the "doesn't work" page), `globals.txt`. Edit pages here, never in `dist/`. |
-| `dist/` | **Built, not in git** (`npm run build`): what clasp pushes (`.clasp.json` `rootDir`). The server `.js` as it is, and the four built pages. |
+| `dist/` | **Built, not in git** (`npm run build`): what clasp pushes (`.clasp.json` `rootDir`). The server `.js` as it is, and the built pages (`RepPage`, `RepPage2`, `AdminPage`, `Page`, `Links`, `HandOver`). |
 | `tests/` | Automated tests (no Google account needed) and browser checks; see `tests/README.md`. |
 | `scripts/` | `build.js` (the build) and helper scripts; `scripts/README.md` lists them (e.g. the user guide builder). |
 

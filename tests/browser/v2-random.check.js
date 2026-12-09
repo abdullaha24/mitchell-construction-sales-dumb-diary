@@ -48,12 +48,22 @@ function random(seed) {
     const args = JSON.parse(argsJson);
     const id = [...args].reverse().find((x) => x && typeof x === 'object' && x.saveId);
     if (id) attempted.push(id.saveId);
+    if (process.env.V) console.log('   server', name, id ? id.saveId : '', JSON.stringify(args[1] && args[1].partyId || ''));
+    // 'half': the save writes its site / order and then Google fails before the Activity row (the marker): "Not sure"
+    if (world.half && /^rep(UpdateSite|AddOrder|AddSite|EditParty|FixOrder|CancelOrder)$/.test(name)) {
+      world.half = 0;
+      const orig = world.s.appendRows_;
+      world.s.appendRows_ = function (sheet, rows) {
+        if (/Activity/.test(sheet.getName())) { world.s.appendRows_ = orig; throw new Error('Service error'); }
+        return orig.apply(this, arguments);
+      };
+    }
     return JSON.stringify(world.s[name](...args));
   });
   await page.addInitScript(stub);
   // (the page's timers are short here; a reply can be lost on purpose: the save landed, the page hears nothing)
   await page.addInitScript(() => {
-    window.__timing = { slow: 400, giveUp: 1500, resend: 400 };
+    window.__timing = { slow: 400, giveUp: 1500, resend: 400, wait: 150 };
     window.__lose = 0;
     const wrap = () => {
       const run = window.__server;
@@ -83,9 +93,10 @@ function random(seed) {
       await page.waitForFunction(() => window.fresh);
       const count = 4 + rnd.int(4);
       for (let i = 0; i < count; i++) {
-        const kind = rnd.pick(['met', 'noanswer', 'sample', 'snooze', 'orderDirect', 'orderSite', 'orderNew', 'fix', 'cancel', 'party', 'site', 'won', 'lost']);
+        const kind = rnd.pick(['met', 'noanswer', 'sample', 'snooze', 'orderDirect', 'orderSite', 'orderNew', 'fix', 'cancel', 'party', 'site', 'won', 'lost', 'newCustFollow']);
         if (process.env.V) console.log('  action', kind);
-        const fate = rnd.pick(['ok', 'ok', 'offline', 'lose', 'lose']);
+        const fate = rnd.pick(['ok', 'ok', 'offline', 'lose', 'lose', 'half']);
+        if (fate === 'half') world.half = 1;
         if (fate === 'offline') await page.evaluate(() => { window.__offline = true; });
         if (fate === 'lose') await page.evaluate(() => { window.__lose = 1; });
         const done = await page.evaluate(([kind, n]) => {
@@ -130,6 +141,22 @@ function random(seed) {
             openEditParty(q.id);
             F.st.name = q.name + ' ' + n; F.st.newPerson = false;
             saveEditParty();
+          } else if (kind === 'newCustFollow') {
+            // a site for a NEW customer, and at once an order and an edit for that customer while it is still being saved
+            openSiteForm();
+            F.st.np = { name: 'NC ' + n, buyerType: 'Dealer', contactName: 'Z', phone: '0301 76' + String(10000 + n).slice(-5) };
+            F.st.name = 'NS ' + n; F.st.follow = 'tomorrow';
+            saveSiteForm();
+            if (F && F.noNum) saveSiteForm();
+            var tmp = data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id)[0];
+            if (tmp) {
+              openOrder(tmp);
+              F.st.siteId = 'direct'; F.st.value = '25000'; F.st.terms = 'Cash';
+              saveOrderForm();
+              openEditParty(tmp);
+              F.st.contactName = 'Zed ' + n; F.st.newPerson = false;
+              saveEditParty();
+            }
           } else if (kind === 'site') {
             var r = pick(data.parties);
             openSiteForm(r.id);
@@ -154,6 +181,11 @@ function random(seed) {
       }
       const left = await page.evaluate(() => queue.map((q) => [q.fn, q.status, q.message]));
       assert.deepEqual(left.filter((q) => q[1] !== 'failed' || /no signal|Not sent/.test(q[2] || '')), [], 'nothing waiting');
+      // (a customer that was still being saved when it was used is the real one now: no temporary ID is left anywhere)
+      // (a save the sheet may have half-written waits as "Not sure" for his tap: its temporary customer stays with it, nothing else does)
+      const temp = await page.evaluate(() => data.parties.filter((x) => /^p-/.test(x.id) && !queue.some((q) => q.status === 'failed' && tempPartyOf(q) === x.id)).length + queue.filter((q) => tempPartyOf(q) && q.status !== 'failed').length);
+      if (temp) console.log(JSON.stringify(await page.evaluate(() => ({ p: data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id), q: queue.map((q) => [q.fn, q.status, q.message, q.refused, q.dead && 1, q.id, tempPartyOf(q)]) }))));
+      assert.equal(temp, 0, 'no temporary customer is left');
       // 2. no save ID wrote more than its one set of rows
       const orderIds = world.rows('Orders').map((o) => o.save_id).filter(Boolean);
       assert.equal(new Set(orderIds).size, orderIds.length, 'no order twice for one save ID');

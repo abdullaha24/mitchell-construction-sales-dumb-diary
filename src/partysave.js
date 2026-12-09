@@ -17,6 +17,33 @@ function partyCoreOf_(r) {
 }
 
 /**
+ * A customer named by the temporary ID its page gave it ("p-<save id>": the save that makes it was still on its way when
+ * he used it) is the customer THAT save made (found by its save_id in `Activity`, his own rows only); anything else is
+ * returned as it is. Whatever the page's state, a later save of his never misses the customer (M3 fix round 1).
+ * @param {any} ref
+ * @param {Tab} activity
+ * @param {string} rep
+ * @param {Tab[]} [others] `Sites` as the caller read it
+ * @returns {any}
+ */
+function realPartyId_(ref, activity, rep, others) {
+  if (typeof ref !== 'string' || !/^p-[A-Za-z0-9_-]{8,}$/.test(ref)) return ref;
+  const saveId = ref.slice(2);
+  const made = savedRows_(activity, rep, saveId).rows.find((r) => text_(r.party_id));
+  if (made) return text_(made.party_id);
+  // the save began writing and failed before its Activity row (the marker): its durable `pending:` entry names the site it
+  // wrote, and that site names the customer
+  /** @type {any} */
+  let kept = {};
+  try { kept = JSON.parse(PropertiesService.getScriptProperties().getProperty(`pending:${rep}:${saveId}`) || '{}'); } catch (e) { kept = {}; }
+  for (const tab of others || []) {
+    const row = typeof kept.siteId === 'string' && kept.siteId ? tab.rows.find((r) => text_(r.site_id) === kept.siteId && tidyCode_(r.rep) === rep && text_(r.party_id)) : undefined;
+    if (row) return text_(row.party_id);
+  }
+  return ref;
+}
+
+/**
  * One of his parties by its ID, or undefined.
  * @param {Tab} parties
  * @param {any} partyId
@@ -89,7 +116,7 @@ function saveEditParty_(diary, salesman, partyId, input, now, saveId) {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readActivityTail_(diary, Infinity);
     const lists = readTab_(diary, DIARY_TABS.lists);
-    const row = hisParty_(parties, partyId, key);
+    const row = hisParty_(parties, realPartyId_(partyId, activity, key, [sites]), key);
     if (!row) return fail_(NOT_YOUR_PARTY_MESSAGE);
     const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, key, saveId);
     if (savedRow_(saved, key, saveId)) return { ok: true, party: partyCoreOf_(row), sites: [] };

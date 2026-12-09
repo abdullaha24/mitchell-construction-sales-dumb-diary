@@ -2,6 +2,7 @@
 var SAVES = { order: saveOrderForm, site: saveSiteForm, party: saveEditParty, details: saveEditDetails, fix: saveFixForm };
 function wire() {
   hooks.x = applyX;
+  hooks.wait = waitsForParty;
   hooks.retry = retryEntry;
   hooks.redraw = redrawOther;
   $('addOrder').onclick = () => { if (data.sites) openOrder(); };

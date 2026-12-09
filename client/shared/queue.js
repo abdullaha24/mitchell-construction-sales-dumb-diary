@@ -64,6 +64,8 @@ function readable(error) {
   return message.replace(/^(Exception|Error):\s*/, '') || 'Something went wrong.';
 }
 // ---- BEGIN queue rules (spec 015; loaded as they are by tests/interleave.test.js) ----
+// the minute a save waits (1, 5, then 15 of them) after "Something went wrong" (a browser check may shorten it: window.__timing.wait)
+var WAIT_MS = 6e4;
 // Google refused it (an error with one of the app's own refusals): it says why. Busy, Google's
 // passing errors and no answer at all are "not sent", and go again by themselves.
 function refusedError(message) { return /doesn't work|isn't in your list|isn't in the diary/.test(message); }
@@ -72,7 +74,7 @@ function refusedError(message) { return /doesn't work|isn't in your list|isn't i
 // wrong" goes again at most 3 times, then counts as refused. 'failed': it failed at least once.
 function failSave(e, message, refused) {
   // (it waits 1, 5, then 15 minutes before going again, so a short hiccup never turns it orange for good)
-  if (!refused && /^Something went wrong/.test(message)) e.wait = Date.now() + clockGap + [0, 1, 5, 15][e.tries = (e.tries || 0) + 1] * 6e4;
+  if (!refused && /^Something went wrong/.test(message)) e.wait = Date.now() + clockGap + [0, 1, 5, 15][e.tries = (e.tries || 0) + 1] * WAIT_MS;
   if (e.tries > 3) refused = 1;
   e.status = 'failed';
   e.message = message;
@@ -101,6 +103,7 @@ function due(e) {
   return !(e.wait > now) && !(e.h && e.at + GIVE_UP_MS > now) && (e.status === 'checking' || (e.status === 'failed' && !e.refused));
 }
 // ---- END queue rules ----
+if (window.__timing && window.__timing.wait) WAIT_MS = window.__timing.wait;
 // When this save ID was first sent (a re-save with the same ID moves `at`, not this).
 function firstOf(e) { return e.first || e.at; }
 function warned(r) { var w = r.warning || {}; return !!(w.team || (w.mine && w.mine.length)); }

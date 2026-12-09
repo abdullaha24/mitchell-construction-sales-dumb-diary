@@ -24,6 +24,7 @@ function repFresh(first) {
   repKeep();
   if (!first) return;
   adopt(data.rep);
+  carryDraft();
   eachKey((x, p) => { if (p[1] === 'list' && !(data.links || [KEY]).includes(p[2]) && ((fetchStored(x) || {}).d || {}).rep === data.rep) adopt(p[2], 1); });
   saveQueue();
 }
@@ -38,6 +39,17 @@ function adoptOld() {
   });
   keep();
   store(old, null);
+}
+// The v18 page's half-typed new site (its draft, under DRAFT_KEY itself) becomes this page's + Site draft: a new customer named
+// like the site, with what was typed, kept once (the v18 draft goes). The v18 Update / order drafts have no form here.
+function carryDraft() {
+  var d = fetchStored(DRAFT_KEY);
+  if (!d || !(d.name || d.contactName || d.phone) || fetchStored(DRAFT_KEY + '.f.site')) return;
+  var st = newSiteState();
+  Object.assign(st, { np: { name: d.name || '', buyerType: d.buyerType || '', contactName: d.contactName || '', phone: d.phone || '' }, name: d.name || '', named: 1,
+    products: d.products || [], area: d.area || '', note: d.note || '' });
+  store(DRAFT_KEY + '.f.site', st);
+  store(DRAFT_KEY, null);
 }
 function eachKey(f) { try { Object.keys(localStorage).forEach((x) => f(x, x.split('.'))); } catch (e) {} }
 function adopt(from, link) {

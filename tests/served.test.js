@@ -32,8 +32,8 @@ const D = new Date('2026-11-04T05:00:00Z');
  */
 const SALESMAN_PIN = 78000;
 const ADMIN_PIN = 90000;
-// Spec 017 M3: the v2 salesman's page. The spec's aim was 65,000; it is what the page measured (92,056 after the M3 design pass) + ~1 KB.
-const SALESMAN2_PIN = 93000;
+// Spec 017 M3: the v2 salesman's page. The spec's aim was 65,000; it is what the page measured (97,630 after M3 fix round 1) + ~1 KB.
+const SALESMAN2_PIN = 99000;
 
 ensureBuilt();
 const read = (name) => fs.readFileSync(path.join(DIST_DIR, `${name}.html`), 'utf8');

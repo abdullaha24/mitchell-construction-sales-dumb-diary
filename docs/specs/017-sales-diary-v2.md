@@ -486,12 +486,26 @@ reload" bar (`client/shared/version.js`; its own build version is `18`). Once th
 bar (a `target="_top"` link to the same address with his code) as soon as its queue is empty. **Bump `APP_VERSION` with any change
 to `client/rep2/` that must reach open phones.**
 
-**Public functions (35 in all):** `repLoad` (v2 payload: `parties`, `sites` (cards with `party`, `pushes`, `tag`), `orders` (his
+**Public functions (34 in all):** `repLoad` (v2 payload: `parties`, `sites` (cards with `party`, `pushes`, `tag`), `reopened` (his orders whose Won site was moved back since: they count only in a month that had already ended then, S9-14; `rc` = when), `orders` (his
 own, and his customers' while they are his: `mine` marks the ones he can fix; newest first, 600 at most), `outcomeTags`, `rules`
 with `zombiePushes` / `orderDaysBack`, scoreboard), `repUpdateSite` with `input.outcome` (Log outcome), `repSnoozeSite` (a 3rd empty push is refused
 whatever page sends it), `repAddSite` (+ `partyId` or `partyName`: his customer, or a new one in the same save; the reply carries
 `party`), `repAddOrder` (`partyId` or `party`, optional `siteId`, `orderDay`), `repFixOrder`, `repCancelOrder`,
 `repEditParty`, `repPartyHistory` (a customer on its own is saved inside `repAddSite` / `repAddOrder`; no `repAddParty`, M3 fix round 1). The v17 shapes keep working (old pages, saves waiting at cutover).
+
+**M3 fix round 1 (cold review of 7951722):** the page and the server share ONE honest-work rule (`workVerdict` in
+`client/shared/work-rule.js` = `workVerdict_` in `src/outcome.js`; `tests/workrule.test.js` runs both over a table and through the real save):
+a blank Rs. is "unchanged"; a push that keeps its date is "Nothing to save"; "Still alive?" also for an empty quote / sample push, and
+again on a retry. An old page's Update on a v2 sheet that is not real work (a date only, or the exact note 'Met') is saved as a
+Snooze, and every snooze gets the zombie check. A customer's History shows a row matched by the customer only when it has no site
+(ADR-0004: a site moved to someone else keeps its notes private). A save that names a customer by its temporary ID (`p-<save id>`)
+gets the customer that save made (`realPartyId_`: Activity, or the pending entry's site), and the page also holds such saves until the
+customer's own save is done and then renames them. The v2 page keeps its saves under `salesdiary.queue2.<kh>` and adopts the v18 queue
+once. Orders carry the exact day key. `repEditSite` refuses other kinds of save. The duplicate-number note of the v18 page is on every
+number box of the v2 page, and the saved toast shows it for quick saves. The Orders tab total is his own orders only (equal to the
+header's), orders handed over from before are listed "(before it was yours)" outside it. Edit customer: a changed buyer type is written
+to his sites of that customer too (one source of truth). The v18 page reloads by itself once its queue is empty. `RepPage2.html` is
+pinned at 99,000 bytes, 97,630 measured (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
 
 **Rules on the server (`src/outcome.js`), never trusted to the page:** the stage comes from the outcome (`met`, `noanswer` stay;
 `sample`, `quote`, `won`, `lost` move). Real work = a stage move, a changed quote Rs., a note, a context tag (`Lists.outcome_tag`), a

@@ -1,0 +1,287 @@
+'use strict';
+// Spec 017 M3 fix round 1, on the v2 page against the real server code (v2-world): a customer still being saved (an order
+// and an edit made for it while its site is on its way: the saves wait, then name the real customer), the v18 queue adopted
+// once into the page's own key, a waiting v18 Update answered "changed" (no `rebased` on this page), duplicate-number notes,
+// the Orders tab's total (his own orders only, the reopened rule for Last month, equal to the header), exact order days,
+// the zombie question (also for an empty quote, and again on a retry), "Not sure" orders, Sunday, the version reload.
+// Run: npm run check:browser.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+let chromium;
+try {
+  ({ chromium } = require('playwright'));
+} catch (e) {
+  console.log('SKIPPED: Playwright is not installed here.');
+  process.exit(0);
+}
+
+const W = require('./v2-world');
+const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'salesdiary-fix1-'));
+  const browser = await chromium.launch();
+  const errors = [];
+  // a page on a fresh world; `prepare(world)` runs before the page is served; `before(page)` before it opens
+  async function start(prepare, before) {
+    const world = buildV2World({ after: prepare });
+    const file = path.join(dir, `app${Math.random().toString(36).slice(2)}.html`);
+    fs.writeFileSync(file, world.s.doGet({ parameter: { k: RIA } }).getContent());
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const page = await context.newPage();
+    await page.exposeFunction('__server', (name, argsJson) => JSON.stringify(world.s[name](...JSON.parse(argsJson))));
+    await page.addInitScript(stub);
+    page.on('pageerror', (e) => { errors.push(e.message); console.error('page error:', e.message); });
+    if (before) await before(page, world);
+    await page.goto(`file://${file}`);
+    await page.waitForFunction(() => window.fresh);
+    return { world, page, context, file };
+  }
+  const settled = (page) => page.waitForFunction(() => !queue.some((q) => q.status !== 'failed'), null, { timeout: 20000 });
+  const sheet = (page, sel) => page.locator(`#snoozeSheet ${sel}`);
+
+  // ---- 1. A customer still being saved: an order and an edit for it wait, and then name the real customer ----
+  {
+    const { world, page, context } = await start();
+    await page.evaluate(() => { window.__hold.repAddSite = 1200; });
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Brand New Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654321' };
+      F.st.name = 'New Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm();
+      if (F && F.noNum) saveSiteForm();
+    });
+    const temp = await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).map((p) => p.id)[0]);
+    assert.ok(temp, 'the customer shows at once under a temporary ID');
+    await page.evaluate((p) => {
+      openOrder(p);
+      F.st.siteId = 'direct'; F.st.value = '25000'; F.st.terms = 'Cash';
+      saveOrderForm();
+      openEditParty(p);
+      F.st.contactName = 'Zed Khan'; F.st.newPerson = false;
+      saveEditParty();
+    }, temp);
+    assert.equal(await page.evaluate(() => queue.filter((q) => q.status === 'saving').length), 3);
+    await settled(page);
+    await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
+    const party = world.rows('Parties').find((p) => p.party_name === 'Brand New Co');
+    assert.ok(party, 'the customer was made once');
+    assert.equal(world.rows('Orders').filter((o) => o.value_rs === 25000 && o.party_id === party.party_id).length, 1, 'the order went to the real customer');
+    assert.equal(party.contact_name, 'Zed Khan', 'and so did the edit');
+    assert.equal(await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).length), 0);
+    await context.close();
+  }
+
+  // ---- 2. The v18 queue is adopted once into the page's own key; v2 saves are stored apart ----
+  {
+    const { world, page, context } = await start();
+    const kh = await page.evaluate(() => KEY);
+    const site = await page.evaluate(() => JSON.parse(JSON.stringify(siteById(data.sites.find((s) => s.name === 'Due Today').id))));
+    await page.evaluate(([kh, site, today]) => {
+      const card = Object.assign({}, site, { followUp: today });
+      localStorage.setItem('salesdiary.queue.' + kh, JSON.stringify([{ id: 'oldsnooze0000002', fn: 'repSnoozeSite', siteId: site.id, input: { followUp: 'tomorrow', saveId: 'oldsnooze0000002' }, card, state: { followUp: 'tomorrow' }, status: 'failed', failed: 1, refused: 0, message: 'Not saved: no signal.', v: 2, at: Date.now() }]));
+    }, [kh, site, TODAY]);
+    await page.reload();
+    await page.waitForFunction(() => window.fresh);
+    await page.waitForFunction(() => !queue.length, null, { timeout: 15000 });
+    assert.ok(world.rows('Activity').some((r) => r.save_id === 'oldsnooze0000002'), 'the v18 save went');
+    assert.equal(await page.evaluate((kh) => localStorage.getItem('salesdiary.queue.' + kh), kh), null, 'the v18 key is emptied: adopted once');
+    // a v2 save waits under its own key
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => { openOrder(data.parties[0].id); F.st.siteId = 'direct'; F.st.value = '12000'; F.st.terms = 'Cash'; saveOrderForm(); });
+    const keys = await page.evaluate(() => Object.keys(localStorage).filter((x) => /^salesdiary\.queue/.test(x)));
+    assert.deepEqual(keys.sort(), [`salesdiary.queue2.${kh}`], 'v2 saves are under queue2, never where an old page would read them');
+    await context.close();
+  }
+
+  // ---- 3. A waiting v18 Update answered "changed": no error (no `rebased` on this page); retrying opens the site ----
+  {
+    const { page, context } = await start();
+    const site = await page.evaluate(() => JSON.parse(JSON.stringify(data.sites.find((s) => s.name === 'Late Quote'))));
+    await page.evaluate((s) => {
+      const fu = addDays(todayKey(), 3);
+      const e = { id: 'v18save0000001', fn: 'repUpdateSite', siteId: s.id, status: 'checking', v: 2, at: Date.now(), first: Date.now(),
+        input: { stage: 'Sample / Trial', value: '', terms: '', lostReason: '', followUp: fu, note: 'from v18', phone: '', saveId: 'v18save0000001',
+          seen: { stage: 'Visited / Lead', value: null, terms: '', lostReason: '', followUp: s.followUp }, touched: ['stage', 'followUp'] },
+        card: Object.assign({}, s, { stage: 'Sample / Trial' }), state: { stage: 'Sample / Trial', seen: { stage: 'Visited / Lead' }, note: 'from v18' }, carries: [] };
+      localStorage.setItem(QUEUE_KEY, JSON.stringify([e]));
+    }, site);
+    await page.reload();
+    await page.waitForFunction(() => window.fresh);
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed', null, { timeout: 15000 });
+    await page.evaluate(() => retry(queue[0]));
+    await page.waitForSelector('#snoozeChoices button:text-is("Open the site")');
+    await page.click('#snoozeChoices button:text-is("Open the site")');
+    await page.waitForSelector('#siteView:not([hidden])');
+    assert.equal(await page.evaluate(() => queue.length), 0);
+    await context.close();
+  }
+
+  // ---- 4. The duplicate-number note: the team (yes / no only), his own customers; and on the saved toast ----
+  {
+    const { page, context } = await start();
+    await page.click('#addOrder');
+    await page.click('button:text-is("+ New party")');
+    await page.fill('#fx-name', 'Dup Builders');
+    await page.click('.pills .pill:text-is("Dealer")');
+    await page.fill('#fx-phone', '0300 7654321'); // another salesman's site has this number (Gulberg Mall)
+    await page.waitForSelector('.note.warn:text-is("Someone in the team already works with this contact.")');
+    await page.fill('#fx-value', '15000');
+    await page.click('.pills .pill:text-is("Cash")');
+    await page.click('#fSave');
+    await page.waitForSelector('#toast:has-text("Saved. Someone in the team already works with this contact.")', { timeout: 15000 });
+    await settled(page);
+    // Edit customer: a changed number is checked too
+    await page.click('#tab-parties');
+    await page.locator('#sites .card:has(.name:text-is("Dup Builders"))').first().click();
+    await page.click('#profView button:text-is("Edit customer")');
+    await page.fill('#fx-phone', '0300 1112223');
+    await page.waitForSelector('.note.warn:has-text("You already have this number")');
+    await context.close();
+  }
+
+  // ---- 5. The Orders tab: his own orders are the total (= the header), the others only listed, the reopened rule for Last month ----
+  {
+    const lastMonthDay = addDays(monthStart(TODAY), -3);
+    const { page, context } = await start((w) => {
+      const party = w.partyOf('S000003');
+      const row = (n, o) => w.addRow('Orders', { order_id: `O91000${n}`, party_id: party, site_id: '', region: 'North', payment_terms: 'Cash', products: 'Tile Adhesives', source: 'repeat',
+        created_at: dayCell(TODAY, 11), updated_at: dayCell(TODAY, 11), save_id: `fix1order${n}`, saved_by: o.rep, ...o });
+      row(1, { rep: 'BOB', order_date: dayCell(TODAY), value_rs: 7000, status: 'ok' }); // handed over from before: listed, not counted
+      row(2, { rep: 'RIA', order_date: dayCell(lastMonthDay), value_rs: 50000, status: 'reopened', cancelled_at: dayCell(TODAY, 12) }); // counts in Last month
+      row(3, { rep: 'RIA', order_date: dayCell(TODAY), value_rs: 99000, status: 'reopened', cancelled_at: dayCell(TODAY, 12) }); // not this month
+    });
+    const header = await page.textContent('#target');
+    const headerRs = Number(header.match(/Rs\. ([\d,]+) of/)[1].replace(/,/g, ''));
+    await page.click('#tab-orders');
+    assert.equal(await page.textContent('#lead b'), '2 orders · Rs. 185,000', 'this month: only his own');
+    assert.equal(headerRs, 185000, 'the header says the same');
+    assert.match(await page.textContent('#lead span'), /1 more from before it was yours, not counted/);
+    assert.equal(await page.locator('#sites .card:has-text("(before it was yours)")').count(), 1);
+    await page.click('#chips .pill:text-is("Last month")');
+    assert.equal(await page.textContent('#lead b'), '2 orders · Rs. 290,000', 'last month: 240,000 and the order whose site was moved back later');
+    await context.close();
+  }
+
+  // ---- 6. Order days are exact day keys, never the words ----
+  {
+    const { world, page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => { openOrder(data.parties[0].id); F.st.siteId = 'direct'; F.st.value = '5000'; F.st.terms = 'Cash'; F.st.day = 'yesterday'; saveOrderForm(); });
+    assert.equal(await page.evaluate(() => queue[0].input.orderDay), addDays(TODAY, -1));
+    await page.evaluate(() => { openOrder(data.parties[0].id); F.st.siteId = 'direct'; F.st.value = '6000'; F.st.terms = 'Cash'; saveOrderForm(); });
+    assert.equal(await page.evaluate(() => queue[1].input.orderDay), TODAY, 'Today is sent as its day');
+    // Fix: the day too
+    await page.evaluate(() => { window.__offline = false; });
+    await page.evaluate(() => resend(1));
+    await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
+    // Won in Log outcome: Today · Yesterday · Pick day, sent as the day
+    await page.click('#tab-hot');
+    await page.locator('#sites .card:has(.name:text-is("Big Quote")) .log').click();
+    await page.click('.outs .pill[data-o=won]');
+    assert.deepEqual(await sheet(page, '.pills .pill:text-matches("Today|Yesterday|Pick day")').allTextContents(), ['Today', 'Yesterday', 'Pick day']);
+    await sheet(page, '.pill:text-is("Yesterday")').click();
+    await sheet(page, '#outSave').click();
+    await settled(page);
+    const won = world.rows('Orders').find((o) => o.site_id === 'S000009');
+    assert.equal(world.s.dayKey_(won.order_date), addDays(TODAY, -1));
+    await context.close();
+  }
+
+  // ---- 7. The zombie question: also for an empty quote, again on a retry; "nothing to save" for a push that keeps its date ----
+  {
+    const { world, page, context } = await start((w) => { w.setCells('Sites', 'site_id', 'S000002', { push_count: 3 }); });
+    const calls = [];
+    await page.evaluate(() => { window.__calls = []; });
+    await page.click('#tab-hot');
+    await page.locator('#sites .card:has(.name:text-is("Late Quote")) .log').click();
+    await page.click('.outs .pill[data-o=quote]');
+    await sheet(page, '.pill:has-text("3 days")').click();
+    await sheet(page, '#outSave').click();
+    await page.waitForSelector('.zomb', { timeout: 5000 });
+    assert.equal(await page.evaluate(() => queue.length), 0, 'asked on the page: nothing was sent');
+    await page.click('#snoozeCancel');
+    // a retry of a refused zombie save shows the question again
+    const id = await page.evaluate(() => data.sites.find((s) => s.name === 'Late Quote').id);
+    await page.evaluate((id) => {
+      const s = siteById(id);
+      const e = { id: 'zretry000000001', fn: 'repUpdateSite', siteId: id, status: 'failed', refused: 1, failed: 1, v: 2, at: Date.now(), first: Date.now(), message: 'Pushed 3 times with no progress. Still alive?',
+        input: { outcome: 'quote', followUp: addDays(todayKey(), 3), value: String(s.value), terms: s.terms, saveId: 'zretry000000001', fromStage: s.stage },
+        card: Object.assign({}, s), state: { outcome: 'quote', follow: '3days', fchosen: 1, value: String(s.value), terms: s.terms, tag: '', note: '', phone: '', products: [], saveId: 'zretry000000001' }, carries: [], quick: 1 };
+      queue.push(e);
+      retry(e);
+    }, id);
+    await page.waitForSelector('.zomb', { timeout: 5000 });
+    await page.click('#snoozeCancel');
+    void world; void calls;
+    await context.close();
+  }
+
+  // ---- 8. "Not sure" for an order: the temporary order goes, his typing stays as a draft with a new save ID (Rs. blank) ----
+  {
+    const { page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => { openOrder(data.parties[0].id); F.st.siteId = 'direct'; F.st.value = '8000'; F.st.terms = 'Credit'; F.st.note = 'for the lobby'; saveOrderForm(); });
+    const before = await page.evaluate(() => ({ orders: data.orders.length, id: queue[0].id }));
+    await page.evaluate(() => { const e = queue[0]; e.dead = 1; e.status = 'failed'; e.refused = 1; e.message = 'Not sure it was saved.'; window.__offline = false; retry(e); });
+    const state = await page.evaluate((id) => ({ temp: data.orders.some((o) => /^new-/.test(o.id)), draft: JSON.parse(localStorage.getItem(DRAFT_KEY + '.f.order') || 'null'), q: queue.length, id }), before.id);
+    assert.equal(state.temp, false, 'the temporary order is out of the list, totals and the kept copy');
+    assert.equal(state.q, 0);
+    assert.equal(state.draft.note, 'for the lobby');
+    assert.equal(state.draft.value, '', 'the Rs. of an order is never kept: it could be counted twice');
+    assert.notEqual(state.draft.saveId, before.id, 'a new save ID');
+    await context.close();
+  }
+
+  // ---- 9. Sunday asks first on a picked follow-up date (+ Site, Log outcome) ----
+  {
+    const { page, context } = await start();
+    await page.click('#tab-chase');
+    await page.locator('#sites .card:has(.name:text-is("Due Today")) .log').click();
+    await page.click('.outs .pill[data-o=sample]');
+    await sheet(page, '.pills .pill:text-is("Pick date")').click();
+    const sunday = await page.evaluate(() => { let d = addDays(todayKey(), 1); while (new Date(d + 'T00:00:00Z').getUTCDay()) d = addDays(d, 1); return d; });
+    await page.fill('#snoozeSheet input[type=date]', sunday);
+    await page.waitForSelector('#snoozeSheet .note:has-text("Sunday is the day off. Pick it anyway?")');
+    await sheet(page, '#outSave').click();
+    await page.waitForSelector('#toast:has-text("Sunday is the day off")');
+    await sheet(page, '.pill:text-is("Yes, Sunday")').click();
+    await sheet(page, '#outSave').click();
+    await settled(page);
+    await context.close();
+  }
+
+  // ---- 10. The v18 page reloads by itself once its queue is empty (the bar for the v2 page stays a bar) ----
+  {
+    const { page, context } = await start();
+    const url = await page.evaluate(() => {
+      window.__reloaded = '';
+      verReload = (u) => { window.__reloaded = u; };
+      APP_VERSION = '18';
+      verSeen({ appVersion: '99.9', appUrl: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxx/exec' });
+      return window.__reloaded;
+    });
+    assert.match(url, /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=/);
+    await context.close();
+  }
+
+  // ---- 11. A half-typed new site of the v18 page becomes the + Site draft of this one ----
+  {
+    const { page, context } = await start();
+    await page.evaluate(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify({ name: 'Half Tower', buyerType: 'Dealer', contactName: 'Zed', phone: '0301 5550000', products: [], area: '' })); });
+    await page.reload();
+    await page.waitForFunction(() => window.fresh);
+    const draft = await page.evaluate(() => ({ site: fetchStored(DRAFT_KEY + '.f.site'), old: localStorage.getItem(DRAFT_KEY) }));
+    assert.equal(draft.old, null, 'the v18 draft goes');
+    assert.deepEqual([draft.site.name, draft.site.np.phone, draft.site.np.buyerType], ['Half Tower', '0301 5550000', 'Dealer']);
+    await context.close();
+  }
+
+  assert.deepEqual(errors, [], 'no page error');
+  await browser.close();
+  console.log('v2-fix1.check.js: ok');
+})().catch((e) => { console.error(e); process.exit(1); });

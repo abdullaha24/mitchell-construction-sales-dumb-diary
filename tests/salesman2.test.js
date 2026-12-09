@@ -316,3 +316,56 @@ test('M3 fix round 1 (#7): Edit details refuses a save of another kind (an old p
   }
   assert.deepEqual(site(w, 'S000001'), before, 'nothing written');
 });
+
+test('M3 fix round 1 (#2): a save that names a customer by its temporary ID ("p-<save id>") gets the customer that save made, landed or half-written', () => {
+  for (const half of [false, true]) {
+    const w = world();
+    const made = 'newcustsave00001' + (half ? 'h' : 'n');
+    const input = { name: 'Tower', buyerType: 'Dealer', contactName: 'Z', phone: '0301 7654321', partyName: 'Temp Co', followUp: 'tomorrow', stage: 'Visited / Lead', saveId: made };
+    if (half) {
+      const orig = w.s.appendRows_;
+      let armed = true;
+      w.s.appendRows_ = function (sheet) { if (armed && /Activity/.test(sheet.getName())) { armed = false; throw new Error('Service error'); } return orig.apply(this, arguments); };
+      assert.throws(() => w.s.repAddSite(W.RIA, input), /Something went wrong/);
+      w.s.appendRows_ = orig;
+    } else {
+      assert.equal(plain(w.s.repAddSite(W.RIA, input)).ok, true);
+    }
+    const real = w.rows('Parties').find((p) => p.party_name === 'Temp Co').party_id;
+    const ref = `p-${made}`;
+    let r = plain(w.s.repAddOrder(W.RIA, { partyId: ref, value: '25000', terms: 'Cash', saveId: sid() }));
+    assert.equal(r.ok, true, `${half ? 'half-written' : 'landed'}: ${r.message}`);
+    assert.equal(w.rows('Orders').slice(-1)[0].party_id, real);
+    r = plain(w.s.repEditParty(W.RIA, ref, { name: 'Temp Co', buyerType: 'Dealer', contactName: 'Zed K', phone: '0301 7654321', saveId: sid() }));
+    assert.equal(r.ok, true, r.message);
+    assert.equal(w.rows('Parties').find((p) => p.party_id === real).contact_name, 'Zed K');
+    // another salesman's temporary ID is nothing
+    assert.equal(plain(w.s.repAddOrder(AUR, { partyId: ref, value: '1', terms: 'Cash', saveId: sid() })).ok, false);
+  }
+});
+
+test('M3 fix round 1 (#5): an order carries the exact day it was made on, whatever day the server saves it', () => {
+  const w = world();
+  const party = w.partyOf('S000003');
+  // saved at 00:30 on 1 December (Pakistan time): the page sent "yesterday's" exact day key; the word "today" would be the 1st
+  const now = new Date('2026-11-30T19:30:00Z');
+  const call = (input) => plain(w.s.forSalesman_(() => w.s.saveAddOrder_(w.diary, { rep: 'RIA', region: 'North' }, { partyId: party, siteId: undefined, value: '5000', terms: 'Cash', ...input }, now, input.saveId).result));
+  assert.equal(call({ orderDay: '2026-11-30', saveId: sid() }).ok, true);
+  assert.equal(w.s.dayKey_(w.rows('Orders').slice(-1)[0].order_date), '2026-11-30');
+  assert.equal(call({ orderDay: 'today', saveId: sid() }).ok, true);
+  assert.equal(w.s.dayKey_(w.rows('Orders').slice(-1)[0].order_date), '2026-12-01', 'the old words still work, for saves queued by an older page');
+  assert.equal(call({ orderDay: '2026-12-02', saveId: sid() }).ok, false, 'never a day in the future');
+});
+
+test('M3 fix round 1 (#10): repLoad sends the orders that were moved back (`reopened`) apart, never in a customer\'s own totals', () => {
+  const w = world({ after: (x) => {
+    const party = x.partyOf('S000003');
+    x.addRow('Orders', { order_id: 'O9199991', party_id: party, rep: 'RIA', region: 'North', order_date: W.dayCell(W.addDays(W.monthStart(W.TODAY), -3)), value_rs: 50000, payment_terms: 'Cash',
+      source: 'pipeline', status: 'reopened', cancelled_at: W.dayCell(W.TODAY, 12), created_at: W.dayCell(W.TODAY, 11), updated_at: W.dayCell(W.TODAY, 11), save_id: 'reopenedx00001', saved_by: 'RIA' });
+  } });
+  const r = plain(w.s.repLoad(W.RIA));
+  assert.deepEqual(r.reopened.map((o) => [o.id, o.mine, typeof o.rc]), [['O9199991', true, 'number']]);
+  assert.ok(!r.orders.some((o) => o.id === 'O9199991'));
+  const p = r.parties.find((x) => x.id === w.partyOf('S000003'));
+  assert.equal(p.n, 3, 'the customer totals count ok orders only');
+});

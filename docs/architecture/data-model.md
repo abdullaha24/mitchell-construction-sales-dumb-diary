@@ -230,6 +230,7 @@ code itself is never stored**. The admin's keys end with `admin` (he keeps no li
 | --- | --- |
 | `salesdiary.list.<kh>` | His last list as Google sent it (his own sites, the pick-lists, his own target; never the code) and the clock gap, shown greyed at once on the next open. Updated on every fresh load and every save. |
 | `salesdiary.queue.<kh>` | His saves waiting to be sent or confirmed, each with its flags: `refused` (Google answered why: never sent again by itself), `failed` (failed at least once: the red banner), `tries` ("Something went wrong", at most 3), `at` (when it was made). |
+| `salesdiary.queue2.<kh>` | The v2 page's own queue (same shape): kept apart so a page open from before never reads the new kinds of save. The v18 queue under `salesdiary.queue.<kh>` is adopted into it once and emptied. |
 | `salesdiary.draft.<kh>…` | Drafts: the New Site form; `.update.<site>`, `.edit.<site>`, `.order.<site>`. |
 | `salesdiary.tab.<kh>` | Which open tab sends waiting saves by itself (claimed for 2.5 minutes at a time). |
 

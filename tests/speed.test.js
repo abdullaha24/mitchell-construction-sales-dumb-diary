@@ -783,3 +783,84 @@ test('spec 017 fix round 4: repSaveStatus finds a save in a sorted tab; "certain
   const r = plain(w.s.repSaveStatus(RIA, ['half000001', 'neverSent01', 'young00001'], Date.now() - HOUR));
   assert.deepEqual(r, { ok: true, landed: [], from: 0, unsure: ['half000001'] }, 'only that ID is unsure (one under 6 minutes old may still be running); the batch is still certain');
 });
+
+// ---- Spec 017 M3 fix round 1 (#11): the new kinds of save (Log outcome, + Order with a new customer, Edit customer, Fix, Cancel) ----
+const V2 = require('./browser/v2-world');
+{
+  const sid = (() => { let n = 0; return () => `v2speed${String(++n).padStart(9, '0')}`; })();
+  const TABS = ['Sites', 'Activity', 'Orders', 'Parties', 'Lists', 'Links'];
+  /** reads per tab and the writes a call made */
+  function costV2(w, call) {
+    const before = Object.fromEntries(TABS.map((t) => [t, w.diary.getSheetByName(t)._reads]));
+    const writes0 = w.diary._writes().length;
+    const result = plain(call());
+    const writes = w.diary._writes().slice(writes0);
+    const reads = Object.fromEntries(TABS.map((t) => [t, w.diary.getSheetByName(t)._reads - before[t]]));
+    const sets = (tab) => writes.filter((x) => x === `setValues on ${tab}`).length;
+    return { result, reads, sets, writes };
+  }
+  const v2Kinds = (w) => {
+    const orderId = w.rows('Orders').find((o) => o.rep === 'RIA' && o.status === 'ok').order_id;
+    const party = w.partyOf('S000003');
+    return {
+      outcome: () => w.s.repUpdateSite(V2.RIA, 'S000001', { outcome: 'met', tag: 'Rate shared', followUp: V2.addDays(V2.TODAY, 3), saveId: sid() }),
+      won: () => w.s.repUpdateSite(V2.RIA, 'S000002', { outcome: 'won', value: '450000', terms: 'Credit', products: [], fromStage: 'Rate Quoted', orderDay: V2.TODAY, saveId: sid() }),
+      orderNew: () => w.s.repAddOrder(V2.RIA, { party: { name: 'Speed Co', buyerType: 'Dealer', contactName: 'Q', phone: '0300 5550001', area: '' }, value: '9000', terms: 'Cash', saveId: sid() }),
+      editParty: () => w.s.repEditParty(V2.RIA, party, { name: 'Renamed Co', buyerType: 'Dealer', contactName: 'Asif', phone: '0345 1234000', saveId: sid() }),
+      fix: () => w.s.repFixOrder(V2.RIA, orderId, { value: '91000', saveId: sid() }),
+      cancel: () => w.s.repCancelOrder(V2.RIA, orderId, { saveId: sid() }),
+    };
+  };
+
+  test('spec 017 M3 fix round 1: each new kind of save reads every tab once at most (Activity only at its bottom) and writes a few times', () => {
+    for (const kind of ['outcome', 'won', 'orderNew', 'editParty', 'fix', 'cancel']) {
+      const w = V2.buildV2World();
+      const c = costV2(w, v2Kinds(w)[kind]);
+      assert.equal(c.result.ok, true, `${kind}: ${c.result.message}`);
+      for (const tab of TABS) assert.ok(c.reads[tab] <= 1, `${kind}: ${tab} read ${c.reads[tab]} times`);
+      assert.equal(c.reads.Activity, 0, `${kind}: Activity is never read whole`);
+      assert.ok(c.sets('Activity') === 1, `${kind}: one Activity append, got ${c.sets('Activity')}`);
+      // (a text cell between two changed ones, last_outcome of the v2 columns for one, makes another write: never more than 3 on a site row)
+      assert.ok(c.sets('Sites') <= 3 && c.sets('Orders') <= 2 && c.sets('Parties') <= 2, `${kind}: ${c.writes.join(', ')}`);
+      assert.ok(c.writes.length <= 8, `${kind}: ${c.writes.length} writes`);
+    }
+  });
+
+  test('spec 017 M3 fix round 1: opening his page on a v2 sheet reads Orders once (the scoreboard counts from the same read)', () => {
+    const w = V2.buildV2World();
+    const before = w.diary.getSheetByName('Orders')._reads;
+    assert.equal(plain(w.s.repLoad(V2.RIA)).ok, true);
+    assert.equal(w.diary.getSheetByName('Orders')._reads - before, 1);
+  });
+
+  test('spec 017 M3 fix round 1: a new kind of save whose Activity append failed is never run again: "Not sure", nothing more written', () => {
+    for (const kind of ['outcome', 'won', 'orderNew', 'editParty', 'fix', 'cancel']) {
+      const w = V2.buildV2World();
+      const origAppend = w.s.appendRows_;
+      let armed = true;
+      w.s.appendRows_ = function (sheet, rows) {
+        if (armed && /Activity/.test(sheet.getName())) { armed = false; throw new Error('Service error'); }
+        return origAppend.apply(this, arguments);
+      };
+      // (one save ID on every try)
+      const fixed = {
+        outcome: () => w.s.repUpdateSite(V2.RIA, 'S000001', { outcome: 'met', tag: 'Rate shared', followUp: V2.addDays(V2.TODAY, 3), saveId: 'halfv2000000001' }),
+        won: () => w.s.repUpdateSite(V2.RIA, 'S000002', { outcome: 'won', value: '450000', terms: 'Credit', products: [], fromStage: 'Rate Quoted', saveId: 'halfv2000000001' }),
+        orderNew: () => w.s.repAddOrder(V2.RIA, { party: { name: 'Speed Co', buyerType: 'Dealer', contactName: 'Q', phone: '0300 5550001', area: '' }, value: '9000', terms: 'Cash', saveId: 'halfv2000000001' }),
+        editParty: () => w.s.repEditParty(V2.RIA, w.partyOf('S000003'), { name: 'Renamed Co', buyerType: 'Dealer', contactName: 'Asif', phone: '0345 1234000', saveId: 'halfv2000000001' }),
+        fix: () => w.s.repFixOrder(V2.RIA, w.rows('Orders').find((o) => o.rep === 'RIA' && o.status === 'ok').order_id, { value: '91000', saveId: 'halfv2000000001' }),
+        cancel: () => w.s.repCancelOrder(V2.RIA, w.rows('Orders').find((o) => o.rep === 'RIA' && o.status === 'ok').order_id, { saveId: 'halfv2000000001' }),
+      }[kind];
+      assert.throws(fixed, /Something went wrong/, kind);
+      w.s.appendRows_ = origAppend;
+      const rows = () => ['Sites', 'Orders', 'Parties', 'Activity'].map((t) => JSON.stringify(w.rows(t)));
+      const snapshot = rows();
+      for (let again = 0; again < 2; again++) {
+        const r = plain(fixed());
+        assert.equal(r.ok, false, kind);
+        assert.equal(r.unsure, true, `${kind}: Not sure, never run again`);
+        assert.deepEqual(rows(), snapshot, `${kind}: nothing more written`);
+      }
+    }
+  });
+}

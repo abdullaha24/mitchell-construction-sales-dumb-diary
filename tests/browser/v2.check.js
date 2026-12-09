@@ -276,7 +276,7 @@ const { RIA, TODAY, addDays, short, buildV2World, stub } = W;
   let o = orders().slice(-1)[0];
   assert.deepEqual([o.value_rs, o.source, o.site_id, world.s.dayKey_(o.order_date)], [45000, 'repeat', '', addDays(TODAY, -1)]);
   assert.equal(await page.evaluate(() => tab), 'orders');
-  assert.equal(await page.textContent('#lead b'), '3 orders · Rs. 230,000'.replace('3 orders · Rs. 230,000', await page.textContent('#lead b')));
+  assert.equal(await page.textContent('#lead b'), '4 orders · Rs. 1,430,000', 'this month: 85,000 + 100,000 + the 1,200,000 won above + the 45,000 of yesterday');
   // a customer with open sites asks which site won; Direct / repeat is a choice
   await page.click('#addOrder');
   await page.fill('#fx-q', 'Due Two');
