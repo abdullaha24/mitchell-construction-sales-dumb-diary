@@ -1,0 +1,26 @@
+# The v2 salesman page's own names the browser checks use (see client/globals.txt).
+SB
+reindex
+siteById
+refreshAll
+tab
+openOutcome
+O
+saveOut
+openSnooze
+pickSnooze
+openOrder
+F
+pickOrderSite
+saveOrderForm
+openFix
+saveFixForm
+askCancel
+openEditParty
+saveEditParty
+openSiteForm
+saveSiteForm
+openSites
+resend
+sendNext
+isOpenSite

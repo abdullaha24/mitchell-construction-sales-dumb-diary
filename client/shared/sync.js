@@ -92,14 +92,14 @@ function sendNext() {
               data.sites = data.sites.filter((x) => x.id !== entry.card.id);
               if (!ADMIN) repKeep();
               toast('Saved earlier — here it is.');
-            } else entry.card = clone(seen);
+            } else if (!entry.card.x) entry.card = clone(seen);
           }
         }
         // Changed by someone else since the form was opened (spec 008): show it as it is now.
         if (r && r.changed && r.site) {
           var cur = ADMIN ? adminMerge(r.site) : r.site;
           showCard(cur);
-          entry.card = clone(cur);
+          if (!entry.card.x) entry.card = clone(cur);
           confirmed[cur.id] = snap(cur);
           // His changes stay; the rest now shows the site as it is (spec 008).
           if (entry.state && entry.state.seen) entry.state = rebased(entry.state, cur);
@@ -126,6 +126,9 @@ function sendNext() {
   // (with the time of the first send kept across re-saves, `first`); the "which landed" answer is certain for any age. (Not stored with it.)
   var input = lateInput(entry);
   if (entry.fn === 'repAddSite') run.repAddSite(k, input);
+  // (spec 017 M3: orders and customers: `siteId` holds the order's or customer's ID where the call is about one)
+  else if (/^rep(Add|Edit)Party$|^repAddOrder$/.test(entry.fn)) run[entry.fn](k, entry.siteId ? entry.siteId : input, entry.siteId ? input : undefined);
+  else if (/^rep(Fix|Cancel)Order$/.test(entry.fn)) run[entry.fn](k, entry.siteId, input);
   else if (entry.fn === 'repUpdateSite') run.repUpdateSite(k, entry.siteId, input);
   else if (entry.fn === 'repSnoozeSite') run.repSnoozeSite(k, entry.siteId, input);
   else if (entry.fn === 'adminPageUpdateSite') run.adminPageUpdateSite(k, entry.siteId, input);
@@ -142,6 +145,7 @@ function retry(entry) {
   // opens with a NEW save ID; an Update / ✓ Met / order is not reopened at all (see below).
   var wasDead = !!entry.dead;
   entry.dead = 0;
+  if (hooks.retry) return hooks.retry(entry, wasDead);
   if (wasDead && entry.state && (entry.fn === 'repAddSite' || entry.fn === 'repEditSite')) {
     entry.state.saveId = newSaveId();
     retrying = entry; // (so the queue's merge in saveQueue() below can't bring `dead` back)

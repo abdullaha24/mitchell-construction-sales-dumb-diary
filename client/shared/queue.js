@@ -21,7 +21,7 @@ var asking = 0, lastAsk = 0;
 // Saves gone from the queue (sent, or dropped), so another open tab's copy never brings them back.
 var gone = {}, GONE_KEY = 'salesdiary.gone.' + KEY;
 // The stored queue is the truth his open tabs share (spec 015): merged by save on every write.
-function saveQueue() { syncQueue(); keep(); sumUnsent(); sumRedraw(); unsentBanner(); }
+function saveQueue() { syncQueue(); keep(); sumUnsent(); sumRedraw(); unsentBanner(); if (hooks.queue) hooks.queue(); }
 // (stamped: a write the same as this tab last saw still reaches the others, whose copy may differ)
 function keep() {
   gone._ = Date.now();
@@ -51,7 +51,7 @@ addEventListener('storage', (e) => {
   sumUnsent(); unsentBanner(); redraw(); resend();
 });
 // What is on screen again: the list, or a summary's site list (spec 011) where he is in it.
-function redraw() { if (screen === 'list') renderList(); else sumRedraw(); }
+function redraw() { if (screen === 'list') renderList(); else if (!(hooks.redraw && hooks.redraw())) sumRedraw(); }
 function sumRedraw() {
   if (sum.l && screen === 'summary') { var y = scrollY; renderSum(); scrollTo(0, y); }
 }
@@ -138,6 +138,8 @@ function enqueue(entry, replaces) {
 }
 function showCard(card) {
   if (!data.sites) return;
+  // (spec 017 M3: a save with no site of its own, an order or a customer: its page puts it on screen)
+  if (card.x) return hooks.x && hooks.x(card);
   var at = -1;
   for (var i = 0; i < data.sites.length; i++) if (data.sites[i].id === card.id) at = i;
   if (at >= 0) data.sites[at] = clone(card);
@@ -174,7 +176,9 @@ function applySuccess(entry, r) {
     if (entry.carries && entry.carries.indexOf(q.id) < 0) replaced = false;
     if (q.status === 'failed' && replaced && q.card.id === entry.card.id) removeEntry(q);
   }
-  if (!r.site) {
+  if (entry.card.x) {
+    // (no site card to put in his list: repSaved below puts the reply on screen)
+  } else if (!r.site) {
     // a reply from before this version: just reload his list
     refreshAll();
   } else if (!laterPending(entry)) {

@@ -61,6 +61,7 @@ Node 22 or newer. All checks run locally with no Google account.
 | `npm run typecheck` | `tsc -p .`: type-checks `src/` (plain JS with JSDoc). |
 | `npm run check` | Type check, then build and tests. **Must pass before every commit.** |
 | `npm run check:browser` | Builds, then drives the owner's Links window, the salesman's page, the admin's screen, both summary screens, the Daily message (also in 300 seeded random sequences) and spec 015's screens, with saves going again by themselves and the list kept on the phone in 120 seeded random sequences, in Chromium (the pages run against the real server code and fake sheets). Needs Playwright; skips if it isn't installed. Run it when anything in `client/` changes. |
+| `npm run check:browser` (spec 017 M3) | also runs `v2.check.js` (the salesman's v2 page at 390 px on a migrated fake world) and `v2-random.check.js` (its save queue in 120 seeded random sequences). |
 | `npm run guide` | Rebuilds the PDF user guides (`docs/guide/`: salesmen's and Admin's) from fresh screenshots on fake data. Needs Playwright. **Only when the owner asks** (2026-11-11: not wanted for now). |
 | `npm run push` | `npm run build`, then `clasp push --force`: sends **`dist/`** to Apps Script. Always use it (never a bare `clasp push`, which would send a stale `dist/`) and always `--force`: without it, in a non-interactive shell clasp **silently skips** the push. Git is the source of truth. |
 | `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the server `.js` files and the four built `.html` pages, all in `dist/`). Build first. |
@@ -69,7 +70,7 @@ Node 22 or newer. All checks run locally with no Google account.
 
 Code rules that tests enforce (the tests are the source of truth; keep this list short):
 - **Public functions** (any page can call them, with any arguments) are an allow-list in
-  `tests/menu.test.js` (29: the 23 of spec 015 plus `menuPreviewV2`, `menuMigrateV2`, `menuHandOver` and the three `ownerHandOver…` of its window). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
+  `tests/menu.test.js` (35: the 23 of spec 015 plus `menuPreviewV2`, `menuMigrateV2`, `menuHandOver`, the three `ownerHandOver…` of its window, and M3's `repAddParty`, `repEditParty`, `repAddOrder`, `repFixOrder`, `repCancelOrder`, `repPartyHistory`). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
   sheet) starts with the signed-in-owner check; every `rep…` function with `requireRep_(k)` inside
   `forSalesman_`, and returns only that salesman's data: his own sites and their activity (ADR-0004,
   ADR-0015); every `adminPage…` function

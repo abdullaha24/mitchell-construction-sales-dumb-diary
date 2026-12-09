@@ -1,0 +1,134 @@
+// ---- His customers, sites and orders on the page (spec 017 M3) ----
+// data.parties, data.sites, data.orders come from repLoad (Google's own copy: his own only, ADR-0004). Saves show on
+// screen at once ("Saving…") and Google's reply puts the real thing in its place.
+// IX: by customer (p), his sites of a customer (ps), his orders of a customer (o: newest first); rebuilt by reindex().
+var IX = { p: {}, ps: {}, o: {} };
+function reindex() {
+  var p = {}, ps = {}, o = {};
+  (data.parties || []).forEach((x) => { p[x.id] = x; });
+  (data.sites || []).forEach((s) => { (ps[s.party] || (ps[s.party] = [])).push(s); });
+  (data.orders || []).forEach((x) => { (o[x.party] || (o[x.party] = [])).push(x); });
+  IX = { p: p, ps: ps, o: o };
+}
+function byId(list, id) {
+  for (var i = 0; i < (list || []).length; i++) if (list[i].id === id) return list[i];
+  return null;
+}
+function sitesOfParty(pid) { return IX.ps[pid] || []; }
+function ordersOfParty(pid) { return IX.o[pid] || []; }
+function openSites(pid) { return sitesOfParty(pid).filter(isOpenSite); }
+// A customer's orders in numbers: how many, Rs., the day of the last.
+function statsOf(pid) {
+  var n = 0, total = 0, last = '';
+  ordersOfParty(pid).forEach((x) => { n++; total += x.value; if (x.day > last) last = x.day; });
+  return { n: n, rs: total, last: last };
+}
+// "Rs. 1.25M" from a million, whole Rs. below it
+function rsShort(n) {
+  return n >= 1e6 ? 'Rs. ' + String(Math.round(n / 1e4) / 100) + 'M' : rs(n);
+}
+// A customer's last touch (an order, or a site worked or added), to put the live ones first
+function touchOf(p) {
+  var t = statsOf(p.id).last;
+  sitesOfParty(p.id).forEach((s) => { var d = s.worked || s.created || ''; if (d > t) t = d; });
+  return t;
+}
+function byTouch(a, b) {
+  var x = touchOf(a), y = touchOf(b);
+  return x !== y ? (x < y ? 1 : -1) : a.name.localeCompare(b.name);
+}
+// ---- Search: capitals, spaces and dashes don't matter; every word must be found; a number however he types it ----
+function squash(text) { return String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); }
+function searchWords(q) {
+  var raw = String(q || '').trim(), digits = raw.replace(/\D/g, '');
+  if (/^[\d\s+().-]+$/.test(raw) && digits.length >= 7) return [digits];
+  return raw.split(/\s+/).map(squash).filter(Boolean);
+}
+function matches(text, words) {
+  var t = squash(text);
+  for (var i = 0; i < words.length; i++) if (t.indexOf(words[i]) < 0) return false;
+  return true;
+}
+function phones(c) { return [c.phone, showPhone(c.phone)]; }
+// A customer's search text: its own details, its earlier contacts, its sites' names, areas, products and notes
+function partyText(p) {
+  var t = [p.name, p.contactName, p.buyerType, p.area].concat(phones(p));
+  (p.earlier || []).forEach((e) => { t.push(e.name); t = t.concat(phones(e)); });
+  sitesOfParty(p.id).forEach((s) => { t.push(s.name, s.area, (s.products || []).join(' ')); });
+  return t.join(' ');
+}
+function siteText(s) {
+  var p = IX.p[s.party] || {};
+  return [s.name, s.contactName, s.area, s.buyerType, s.stage, s.note, p.name, (s.products || []).join(' ')].concat(phones(s)).join(' ');
+}
+function areaKey(s) { return String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); }
+// His areas, the most used first (his sites'), as the spelling most of them use
+function areaGroups() {
+  var g = {};
+  data.sites.forEach((s) => {
+    var key = areaKey(s.area || '');
+    if (!key) return;
+    var x = g[key] || (g[key] = { key: key, count: 0, names: {} });
+    x.count++;
+    x.names[s.area] = (x.names[s.area] || 0) + 1;
+  });
+  return Object.keys(g).map((key) => {
+    var x = g[key];
+    x.name = Object.keys(x.names).sort((a, b) => x.names[b] - x.names[a] || a.localeCompare(b))[0];
+    return x;
+  }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+// ---- Saves that have no site card of their own (orders, customers) ----
+// The queue keeps them as an entry whose card is { id: 'x-<save id>', x: 1, ... }: what to show meanwhile.
+function putSite(card) {
+  var at = -1;
+  for (var i = 0; i < data.sites.length; i++) if (data.sites[i].id === card.id) at = i;
+  if (at >= 0) data.sites[at] = clone(card); else data.sites.unshift(clone(card));
+}
+function putParty(p) {
+  var old = byId(data.parties, p.id);
+  if (old) Object.assign(old, p); else data.parties.push(p);
+}
+// His orders of an optimistic customer move to its real ID
+function moveParty(from, to) {
+  data.orders.forEach((x) => { if (x.party === from) x.party = to; });
+  data.sites.forEach((s) => { if (s.party === from) s.party = to; });
+  data.parties = data.parties.filter((p) => p.id !== from);
+}
+function applyX(c) {
+  if (!data.parties) return;
+  if (c.party && !byId(data.parties, c.party.id)) data.parties.push(clone(c.party));
+  if (c.order && !byId(data.orders, c.order.id)) data.orders.unshift(clone(c.order));
+  if (c.site) putSite(c.site);
+  if (c.fix) { var o = byId(data.orders, c.fix.id); if (o) Object.assign(o, c.fix.patch); }
+  if (c.cancel) data.orders = data.orders.filter((x) => x.id !== c.cancel);
+  if (c.pedit) {
+    var p = byId(data.parties, c.pedit.id);
+    if (p) Object.assign(p, c.pedit.patch);
+    (c.pedit.sites || []).forEach((id) => { var s = byId(data.sites, id); if (s) Object.assign(s, c.pedit.contact); });
+  }
+  reindex();
+}
+// Google answered an order or customer save: its real rows take the place of what he saw.
+function xDone(entry, r) {
+  var c = entry.card;
+  if (r.order) {
+    var oid = c.order ? c.order.id : '';
+    data.orders = data.orders.filter((x) => x.id !== oid);
+    var have = byId(data.orders, r.order.id);
+    if (r.order.status !== 'ok') data.orders = data.orders.filter((x) => x.id !== r.order.id);
+    else if (have) Object.assign(have, r.order);
+    else data.orders.unshift(Object.assign({ mine: 1 }, r.order));
+  }
+  if (r.site) putSite(r.site);
+  (r.sites || []).forEach(putSite);
+  if (r.party && entry.fn === 'repEditParty') putParty(r.party);
+  reindex();
+}
+// A save that made (or found) a customer: the real one takes the place of the one he saw ("p-<save id>").
+function realParty(entry, p) {
+  var from = entry.card.x ? (entry.card.party || {}).id : 'p-' + entry.id;
+  if (from && from !== p.id && byId(data.parties, from)) moveParty(from, p.id);
+  putParty(p);
+  reindex();
+}

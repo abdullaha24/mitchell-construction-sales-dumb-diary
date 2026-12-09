@@ -48,3 +48,13 @@ on a weak signal the app shows a blank white screen for about 10 seconds before 
   later than today (owner S15-18 accepted); later opens show the kept list within seconds.
 - `tests/speed.test.js` changes: the first page opens no sheet beyond the link check (or none);
   `repLoad` keeps the one-open rule.
+
+## Note: the v2 salesman page's queue (spec 017 M3)
+
+The v2 page (`client/rep2/`) uses this queue as it is (`client/shared/queue.js`, `sync.js`), extended, not rewritten, in ways the
+v18 and admin pages never notice: `hooks` (`reply`, `queue`, `retry`, `redraw`, `x`) that only the v2 page sets; a save with no
+site card of its own (an order, a customer) is an entry whose `card` is `{ id: 'x-<save id>', x: 1, ... }` (what to show meanwhile);
+`sendNext` also sends `repAddOrder`, `repAddParty`, `repEditParty`, `repFixOrder`, `repCancelOrder` (the ID the call is about is in
+`siteId`). A Log outcome carries no `seen` / `touched`: it is a fact ("what happened"), refused only when its `fromStage` is not the
+sheet's. The v18 page's kept list and waiting saves (the v17 shapes, same `kh`) are picked up by the v2 page; its drafts are left.
+Covered by `tests/browser/v2.check.js` and the 120-sequence `tests/browser/v2-random.check.js`.

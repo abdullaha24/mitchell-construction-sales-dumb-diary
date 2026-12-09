@@ -2,7 +2,7 @@ function $(id) { return document.getElementById(id); }
 // (appendChild, shorter: the page's size, spec 015)
 Node.prototype.put = Node.prototype.appendChild;
 // google.script.run with its two handlers
-function gs(ok, fail) { return google.script.run.withSuccessHandler(ok).withFailureHandler(fail); }
+function gs(ok, fail) { return google.script.run.withSuccessHandler((r) => { if (hooks.reply) hooks.reply(r); ok(r); }).withFailureHandler(fail); }
 function el(tag, text, cls) {
   var n = document.createElement(tag);
   if (text !== undefined) n.textContent = text;

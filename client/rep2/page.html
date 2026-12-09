@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<!--@STYLE-->
+</head>
+<body>
+<div id="data" hidden><?= data ?></div>
+<div class="logo"><!--@LOGO--><span>Sales Diary</span></div>
+<div class="top">
+  <header>
+    <h1 id="who"></h1>
+    <button class="big" id="addOrder">+ Order</button>
+    <button class="big" id="addSite">+ Site</button>
+    <div id="target" class="target" hidden></div>
+    <button class="plain" id="summary">Summary</button>
+  </header>
+  <nav class="tabs" id="tabs" role="tablist">
+    <button class="tab" id="tab-chase" role="tab">Chase<span class="count"></span></button>
+    <button class="tab" id="tab-hot" role="tab">Hot<span class="count"></span></button>
+    <button class="tab" id="tab-parties" role="tab">Parties<span class="count"></span></button>
+    <button class="tab" id="tab-orders" role="tab">Orders<span class="count"></span></button>
+  </nav>
+</div>
+
+<main id="listView">
+  <div id="unsent" class="banner red" role="button" hidden></div>
+  <div id="loadMsg" class="banner" hidden></div>
+  <button class="plain more" id="loadRetry" hidden>Try again</button>
+  <div id="opening" class="empty">Opening your diary…</div>
+  <div id="lead" class="lead" hidden></div>
+  <div id="searchBox" class="search" hidden>
+    <input id="search" type="search" maxlength="60" autocomplete="off" enterkeyhint="search" aria-label="Search">
+    <button class="plain" id="clearSearch" aria-label="Clear search" hidden>✕</button>
+  </div>
+  <div id="chips" class="areas" hidden></div>
+  <div id="sites"></div>
+</main>
+
+<main id="profView" hidden></main>
+<main id="siteView" hidden></main>
+<main id="formView" hidden>
+  <h2 class="section" id="formTitle"></h2>
+  <div id="formBody"></div>
+  <div id="formNote" class="note error" hidden></div>
+</main>
+<main id="histView" hidden>
+  <button class="plain" id="histBack">‹ Back</button>
+  <h2 class="section" id="histTitle"></h2>
+  <div id="histList"></div>
+  <div id="histMsg" class="note"></div>
+  <button class="plain more" id="histMore" hidden></button>
+</main>
+
+<main id="sumView" hidden>
+  <button class="plain" id="sumBack">‹ Back</button>
+  <nav class="tabs" id="sumTabs"></nav>
+  <div id="sumMsg" class="note" hidden></div>
+  <button class="plain" id="sumRetry" hidden>Try again</button>
+  <div id="sumUnsent" class="note warn" hidden></div>
+  <div id="sumBody" hidden></div>
+  <div id="sumShare" class="btnrow" hidden>
+    <a id="sumWa" class="wa" target="_blank" rel="noopener">Share on WhatsApp</a>
+    <button id="sumCopyBtn">Copy</button>
+  </div>
+  <div id="sumHold" class="note" hidden>Press and hold the text, then tap Copy.</div>
+  <textarea id="sumCopy" readonly hidden></textarea>
+</main>
+
+<div class="actions" id="formActions" hidden>
+  <button class="plain" id="fBack">Back</button>
+  <button class="big" id="fSave">Save</button>
+</div>
+<div id="snoozeBack" class="sheet-back" hidden></div>
+<div id="snoozeSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="snoozeTitle" hidden>
+  <div id="snoozeTitle" class="sheet-title"></div>
+  <div id="snoozeProblem" class="note error" hidden></div>
+  <div id="sheetBody"></div>
+  <div class="sheet-choices" id="snoozeChoices"></div>
+  <button class="plain" id="snoozeCancel">Cancel</button>
+</div>
+<div id="toast" role="status"></div>
+<!--@MARKUP-->
+<!--@SCRIPT-->
+</body>
+</html>

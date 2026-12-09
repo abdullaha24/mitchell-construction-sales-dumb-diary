@@ -3,6 +3,7 @@
 // list shows today's Chase. Wiped only when repLoad says this same code no longer works.
 function listKey() { return 'salesdiary.list.' + KEY; }
 function repStart() {
+  verStart();
   var kept = fetchStored(listKey());
   if (kept && kept.d && kept.d.sites) { data = kept.d; data.k = k; clockGap = kept.g || 0; confirmAll(data.sites); }
   $('history').onclick = openHistory;

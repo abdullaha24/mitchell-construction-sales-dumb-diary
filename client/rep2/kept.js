@@ -1,0 +1,67 @@
+// ---- His list kept on the phone (spec 015, ADR-0014), for the v2 page ----
+// Kept under the scramble of his code (never the code), with Google's clock gap, so the next open shows it greyed at
+// once. Upgrade path (spec 017 §8.2.7): what the v18 page kept under the same `kh` is read here too: its waiting saves
+// (the v17 shapes: the server still takes them) go on in the queue; its list has no customers, so it is not shown (the
+// v2 page waits for its own data); its drafts are left where they are.
+function listKey() { return 'salesdiary.list.' + KEY; }
+function repKeep() {
+  var d = {};
+  for (var x in data) if (x !== 'k') d[x] = data[x];
+  store(listKey(), { d: d, g: clockGap });
+}
+function repStart() {
+  verStart();
+  var kept = fetchStored(listKey());
+  if (kept && kept.d && kept.d.v2 && kept.d.sites) { data = kept.d; data.k = k; clockGap = kept.g || 0; }
+  wire();
+}
+// Google's data came: keep it, take his scoreboard; the first time, move here, once, what was kept under an earlier link
+// of his (a link the admin made again: its kept list is his): waiting saves and drafts.
+function repFresh(first) {
+  if (data.scoreboard) { SB = data.scoreboard; sbN++; } else getScore();
+  reindex();
+  repKeep();
+  if (!first) return;
+  adopt(data.rep);
+  eachKey((x, p) => { if (p[1] === 'list' && !(data.links || [KEY]).includes(p[2]) && ((fetchStored(x) || {}).d || {}).rep === data.rep) adopt(p[2], 1); });
+  saveQueue();
+}
+function eachKey(f) { try { Object.keys(localStorage).forEach((x) => f(x, x.split('.'))); } catch (e) {} }
+function adopt(from, link) {
+  (fetchStored('salesdiary.queue.' + from) || []).forEach((e) => {
+    if (/doesn't work/.test(e.message)) Object.assign(e, { status: 'checking', refused: 0, failed: 0 });
+    addStored(e);
+  });
+  eachKey((x, p) => {
+    if (p[0] !== 'salesdiary' || p[2] !== from) return;
+    var to = DRAFT_KEY + x.slice(17 + from.length);
+    if (p[1] === 'draft' && localStorage.getItem(to) === null) localStorage.setItem(to, localStorage.getItem(x));
+    localStorage.removeItem(x);
+  });
+  if (link) store('salesdiary.dead.' + from, { m: "This link doesn't work. Ask the admin for a new one." });
+}
+// This code no longer works: forget everything kept for it, and say so.
+function repGone(message) {
+  if ($('gone')) return;
+  store(DEAD_KEY, { m: message });
+  eachKey((x, p) => {
+    if ((p[2] === KEY && p[1] !== 'dead') || (/^(queue|draft)$/.test(p[1]) && p[2] === data.rep)) localStorage.removeItem(x);
+  });
+  queue = []; fresh = false; dead = 1;
+  closeSnooze(1);
+  $('toast').style.display = 'none';
+  clearTimeout(load.t); load = () => {};
+  [].forEach.call(document.querySelectorAll('main,.top,.actions'), (n) => { n.hidden = true; });
+  document.body.put(el('main', message, 'empty')).id = 'gone';
+}
+function wonStage() { return rules().closedStages.filter((st) => st !== rules().lostStage)[0]; }
+// A save went through: keep the list; put the reply on screen; his scoreboard after a win, an order, or his first work of the day.
+function repSaved(entry, r) {
+  if (entry.card.x) xDone(entry, r);
+  if (r.party && entry.fn !== 'repEditParty') realParty(entry, r.party);
+  // (a win made an order on Google's side that his page doesn't hold: his orders come again)
+  var won = !!r.site && r.site.stage === wonStage() && /^rep(UpdateSite|AddSite)$/.test(entry.fn);
+  if (won) refreshAll();
+  repKeep();
+  if (won || r.order || (SB && !SB.today && !r.demoted && entry.fn !== 'repSnoozeSite' && entry.fn !== 'repEditSite' && entry.fn !== 'repEditParty')) getScore();
+}

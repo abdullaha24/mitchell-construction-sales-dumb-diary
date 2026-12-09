@@ -34,17 +34,44 @@ const TARGET = ['es2020', 'chrome80', 'safari13'];
 const SHARED_JS = ['state', 'helpers', 'drafts', 'queue', 'sync', 'list-basics', 'snooze', 'areas', 'list', 'site',
   'update-rules', 'update', 'form', 'back', 'screens', 'summary'].map((n) => `shared/${n}.js`);
 
-/** @type {Object<string, { dir: string, js: string[] }>} */
+/**
+ * The script modules of the salesman's v2 page (RepPage2, spec 017 M3) from client/shared/: the save queue and what it
+ * stands on, the phone's Back, the summary. Not the v18 screens (list, site, update, form, screens), which the v2 page
+ * has its own of.
+ */
+const SHARED_JS_2 = ['state', 'helpers', 'drafts', 'queue', 'sync', 'list-basics', 'back', 'summary'].map((n) => `shared/${n}.js`);
+
+/**
+ * `page`: the skeleton (default client/page.html); `shared`: the shared modules (default SHARED_JS); `version`: the
+ * page's own build version, told to the page as `APP_VERSION` (spec 017 §8.2.7a): a server reply with another one
+ * shows the "New version" bar. The v2 page's is the server's own (src/config.js).
+ * @type {Object<string, { dir: string, js: string[], page?: string, shared?: string[], version?: () => string }>}
+ */
 const VARIANTS = {
   RepPage: {
     dir: 'rep',
-    js: ['kept', 'scoreboard', 'met', 'history', 'order', 'own-number', 'area'].map((n) => `rep/${n}.js`),
+    js: ['shared/version.js', ...['kept', 'scoreboard', 'met', 'history', 'order', 'own-number', 'area'].map((n) => `rep/${n}.js`)],
+    version: () => '18',
+  },
+  RepPage2: {
+    dir: 'rep2',
+    page: 'rep2/page.html',
+    shared: SHARED_JS_2,
+    js: ['shared/version.js', 'rep/scoreboard.js', ...['confirm', 'kept', 'data', 'cards', 'sheet', 'outcome', 'forms', 'screens', 'start'].map((n) => `rep2/${n}.js`)],
+    version: serverVersion,
   },
   AdminPage: {
     dir: 'admin',
     js: ['core', 'summary', 'cards', 'drawing', 'today', 'daily', 'plan', 'team', 'late', 'month'].map((n) => `admin/${n}.js`),
   },
 };
+
+/** The version the server goes with (APP_VERSION in src/config.js). */
+function serverVersion() {
+  const m = /^const APP_VERSION = '([^']+)';/m.exec(fs.readFileSync(path.join(SRC, 'config.js'), 'utf8'));
+  if (!m) throw new Error('src/config.js has no APP_VERSION');
+  return m[1];
+}
 
 const read = (/** @type {string} */ rel) => fs.readFileSync(path.join(CLIENT, rel), 'utf8');
 const trimEnd = (/** @type {string} */ text) => text.replace(/\s+$/, '');
@@ -56,7 +83,9 @@ function sharedScript() {
 
 /** The unminified script of a page: its variant's modules, then the shared ones. */
 function clientScript(/** @type {string} */ variant) {
-  return [...VARIANTS[variant].js, ...SHARED_JS].map((rel) => trimEnd(read(rel))).join('\n');
+  const v = VARIANTS[variant];
+  const head = v.version ? `var APP_VERSION = ${JSON.stringify(v.version())};\n` : '';
+  return head + [...v.js, ...(v.shared || SHARED_JS)].map((rel) => trimEnd(read(rel))).join('\n');
 }
 
 /** The unminified styles of a page: App's, then the variant's. */
@@ -128,7 +157,7 @@ function buildPage(variant, minify = true) {
   const v = VARIANTS[variant];
   const script = clientScript(variant);
   return assemble({
-    skeleton: read('page.html'),
+    skeleton: read(v.page || 'page.html'),
     markup: read(`${v.dir}/markup.html`),
     css: clientStyles(variant),
     js: `${script}\n${globalsSource(script, variant)}`,

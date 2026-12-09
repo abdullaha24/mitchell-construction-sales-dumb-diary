@@ -361,7 +361,8 @@ All existing security invariants remain enforced by `tests/menu.test.js` and `te
   - **Sheet menu / Owner (signed-in check):** `onOpen`, `menuCheckSetup`, `menuRefreshSalesmen`, `menuLinks`,
     `menuPreviewV2`, `menuMigrateV2`, `menuHandOver`, `ownerListLinks`, `ownerNewLink`, `ownerCancelLink`,
     `ownerHandOverOptions`, `ownerHandOverList`, `ownerHandOver`. (After M2 the list in `tests/menu.test.js` is 29:
-    the 23 of spec 015 plus these six; M3 and M4 add the `rep…` and `adminPage…` ones below.)
+    the 23 of spec 015 plus these six; **M3 (built) makes it 35** with `repAddParty`, `repEditParty`, `repAddOrder`, `repFixOrder`,
+    `repCancelOrder`, `repPartyHistory`; M4 adds the `adminPage…` ones below.)
   - **Salesman (`requireRep_` inside `forSalesman_`):** `repLoad` (includes scoreboard), `repCheckPhone`,
     `repAddParty`, `repEditParty`, `repAddSite`, `repUpdateSite`, `repEditSite`, `repSnoozeSite`,
     `repAddOrder`, `repSiteHistory`, `repPartyHistory`, `repSaveStatus`, `repSummary`.
@@ -473,3 +474,41 @@ M1 deploys on its own (no sheet change). M2's schema and migration are built and
 the live sheet**; M3–M5 build on top and deploy **together** at cutover, after the owner's OK to run
 `menuMigrateV2` live (dry-run shown to him first). Every milestone: builder → `npm run check` +
 `npm run check:browser` → cold review → fix rounds re-reviewed until clean.
+
+---
+
+## 9. Milestone 3 as built (2026-12-09)
+
+The salesman's v2 page is a **separate built page**, `client/rep2/` → `dist/RepPage2.html`. `doGet` serves it only when
+`schema_version` = `2` (`schemaV2_`); otherwise the v18 page (`RepPage.html`), which got one change: the "New version — tap to
+reload" bar (`client/shared/version.js`; its own build version is `18`). Once the sheet is on v2 every salesman reply carries
+`appVersion` (`APP_VERSION` in `src/config.js`, put into `RepPage2` by the build) and `appUrl`; a page with another version shows the
+bar (a `target="_top"` link to the same address with his code) as soon as its queue is empty. **Bump `APP_VERSION` with any change
+to `client/rep2/` that must reach open phones.**
+
+**Public functions (35 in all):** `repLoad` (v2 payload: `parties`, `sites` (cards with `party`, `pushes`, `tag`), `orders` (his
+own, and his customers' while they are his: `mine` marks the ones he can fix; newest first, 600 at most), `outcomeTags`, `rules`
+with `zombiePushes` / `orderDaysBack`, scoreboard), `repUpdateSite` with `input.outcome` (Log outcome), `repSnoozeSite` (`v2: true`
+makes a zombie refuse), `repAddSite` (+ `partyId` or `partyName`: his customer, or a new one in the same save; the reply carries
+`party`), `repAddOrder` (`partyId` or `party`, optional `siteId`, `orderDay`), `repFixOrder`, `repCancelOrder`, `repAddParty`,
+`repEditParty`, `repPartyHistory`. The v17 shapes keep working (old pages, saves waiting at cutover).
+
+**Rules on the server (`src/outcome.js`), never trusted to the page:** the stage comes from the outcome (`met`, `noanswer` stay;
+`sample`, `quote`, `won`, `lost` move). Real work = a stage move, a changed quote Rs., a note, a context tag (`Lists.outcome_tag`), a
+number added, No answer. A save with none of them is **saved as a `snooze`** (`push_count` + 1, no `worked_at`, no note; reply
+`demoted: true` and the notice "Saved as Snooze — add a note or tag to count it as work."). A site with `push_count` >= 3: a ✓ Met
+(or an empty push) with no stage move is refused (`zombie: true`) unless `alive: true` **and** a tag; Snooze (`v2`) is refused.
+Real work resets `push_count` (as M2 keeps it) and sets `Sites.last_outcome` = the tag and `Activity.outcome_tag`. `fromStage` that
+differs from the sheet = `changed` (he sees the site and decides again). Won makes the `pipeline` order (products, order day).
+Every save follows M1's rules (reads and IDs first, `gate.begin`, party / site / order writes, `Activity` rows last).
+
+**Page (390 px first):** header (code, Summary, `+ Order`, `+ Site`, target and scoreboard), tabs **Chase** (Overdue then Due today
+only), **Hot** (pill "N sites · Rs. X quoted", sub-line "Samples & quotes"), **Parties** (instant search, type chips), **Orders**
+(This month / Last month / All, total, search; a tap opens the customer). Site card: Log outcome (+ Snooze when due) over Call /
+WhatsApp. Log outcome is one bottom sheet; the zombie prompt shows when Snooze or ✓ Met is chosen on a site pushed 3 times. ✓ Met and
+No answer are chips there (a one-tap "Met" would be the empty push the rules exist to stop). Customer profile, site screen, History
+(site and customer), Edit customer / Edit details, Fix / Cancel order, + Order (picker with his 5 latest, which site won or Direct /
+repeat, order day), + Site (customer picker, "Use existing: …" at once).
+
+**Size:** `RepPage2.html` is about 88 KB against the 65,000 B aim (pin 91,000): the shared save queue, sync and summary code (about 25 KB
+of source), `client/rep2/` (about 70 KB of source), 13 KB of styles and the 5.7 KB logo. The v18 page is 77 KB.

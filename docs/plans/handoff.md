@@ -66,7 +66,7 @@ owner OK first**):
      `Orders`, and exact rupee-parity + idempotency unit tests.
    - **STOP before running `menuMigrateV2` on the live sheet**: get owner OK when M2–M5 are ready to cut over
      (or run additive M2 schema setup with owner OK).
-3. **M3 — Salesman v2 (4 Tabs + Outcome-First Logging + Anti-Gaming):**
+3. **M3 — Salesman v2 (BUILT 2026-12-09 on a worktree branch; not merged; cold review pending; see spec 017 §9):** `client/rep2/` -> `RepPage2.html` (served only when `schema_version` = `2`), `src/outcome.js`, `src/partysave.js`, `src/salesman2.js`, the "New version" bar on the v18 page. Allow-list 35. 88 KB (aim 65). Deploy M3 BEFORE the migration so open phones get the bar; then migrate (owner OK). Original list:
    - 4 tabs: `Today's Chase` (strictly Overdue + Due Today, **no route planning/area filter** per `S17-4`),
      `Pipeline`, `Parties` + `Party Profile`, `Orders` (chronological order book).
    - Header actions: `+ Order` (2-tap existing Party picker) & `+ Site`; pure offline Outcome-first
