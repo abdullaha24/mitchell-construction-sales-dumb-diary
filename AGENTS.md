@@ -39,9 +39,12 @@ spec 012 (the Admin's daily region message for the WhatsApp groups), spec 015 (a
 saves resend by themselves, Back, last list on the phone, ✓ Met / No answer, history, repeat orders,
 his scoreboard) and spec 016 (the `DESIGN.md` look).
 Launched to the 7 salesmen on 2026-11-05; bugs are fixed as they come in. Spec 014 (quotes from the
-diary, Approved 2026-11-16) is **on hold** (owner, 2026-12-04). Next: the owner's phone look at v17,
-the live checks of spec 015 (then DSS cleanup), the owner's checks (specs 009–012) and the speed pass
-(spec 013; both pages are at their size pins). Current state, next step and IDs: `docs/plans/handoff.md`.
+diary, Approved 2026-11-16) is **on hold** (owner, 2026-12-04). **Next build (Approved 2026-12-09):**
+**[`docs/specs/017-sales-diary-v2.md`](docs/specs/017-sales-diary-v2.md)** (Sales Diary v2 — supersedes
+reserved spec 013: `esbuild` minification & backend speed unlock, `Parties` → `Sites` & `Orders` schema
+with in-place migration, 4-tab outcome-first Salesman UX with anti-gaming, Admin Search/History/Edit &
+Red-Flag Radar, and Laptop-first Weekly & Monthly Review Powerhouse). Current state, exact build order
+(M1–M5) and IDs: `docs/plans/handoff.md`.
 
 ## Commands
 

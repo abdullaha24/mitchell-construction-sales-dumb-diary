@@ -1,66 +1,84 @@
 # Handoff: start here
 
-> Updated 2026-12-07, session 11. **Every session: read this first, and update it before you
+> Updated 2026-12-09, session 12. **Every session: read this first, and update it before you
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
 ## Where we are
 **Live: deployment version 17** (2026-12-07), same address since phase 1. Launched to the 7 salesmen
-on 2026-11-05. `main` = GitHub = what is deployed.
+on 2026-11-05. `main` = GitHub = what is deployed (plus session 12's audit & approved v2 spec docs).
 
-- **Salesman** (his private link): Today's Chase / Hot Pipeline / All My Parties (search, area
-  filter), his target and scoreboard, cards with Call / WhatsApp / ✓ Met / No answer / Snooze,
-  going cold; + New Site, Update, + New order, History, Edit details; saves queue and resend by
-  themselves; his last list kept on the phone. **Summary**: This week · Last week · This month ·
-  Last month (week = Saturday to Friday); every tile and NOW row taps through; Share on WhatsApp / Copy.
-- **Admin** (screens say "Admin", never "owner"): tabs Today · Plan · Team · Late & cold · This
-  month; Updates any site (history `rep` = `admin`); team Summary (regions, salesmen, ‹ Prev / Next ›,
-  wide layout ≥ 900 px); **Daily message** per region for the WhatsApp groups (spec 012). Links are
-  made / cancelled on the computer only (Sales Diary → Links).
-- **Look** (spec 016, `DESIGN.md` at the repo root): Mitchell logo strip, ink `#1e2124` main
-  colour, one green accent `#2b5945`, hairlines, small corners, small-capital tags with a dot,
-  numbered form fields; red / orange / amber status colours and WhatsApp green kept.
-- **Team** (2026-12-04): RIA left, Asif Raza (`AR`) joined North (owner made every sheet edit).
-  `Links`: row 2 the admin link (`role` `owner`), rows 3–10 salesmen (row 3 RIA cancelled, row 10
-  AR), row 11 the test salesman `DSS`.
-- Specs 001–008 Done; 009–012, 015, 016 In progress (only checks left); 014 on hold. ADRs 0001–0016
-  Accepted. Tests: 503 unit + 14 browser checks (full browser run ~5 min). Served pages: salesman
-  ~100,100 bytes (pin 100,300), admin ~117,600 (pin 117,800): **no room left**, spec 013 must make
-  room before anything is added.
-- Live usage (read only, 2026-11-17): `docs/reports/2026-11-17-first-week-usage.md`. **The repo is
-  public:** reports carry no customer names, phones or Rs. amounts.
+- **Session 12 (2026-12-09):** Completed a full adversarial codebase review + 34-day live production
+  audit (`docs/reports/2026-12-09-month-one-adversarial-audit.md`, 271 real sites, 647 activity rows),
+  ran a 7-question owner alignment interview (`S17-1`–`S17-7` in `docs/product/open-questions.md`),
+  and committed the **Approved** builder spec brief: **[`docs/specs/017-sales-diary-v2.md`](../specs/017-sales-diary-v2.md)**.
+  The owner handed off building to Claude on `main` starting at **Milestone 1**.
+- **Current live app (v17):**
+  - **Salesman** (private link): Today's Chase / Hot Pipeline / All My Parties (search, area filter),
+    target & scoreboard, Call / WhatsApp / ✓ Met / No answer / Snooze, going cold; + New Site, Update,
+    + New order, History, Edit details; offline queue + auto-resend; cached list; Summary + WhatsApp share.
+  - **Admin** (screens say "Admin", never "owner"): tabs Today · Plan · Team · Late & cold · This month;
+    team Summary (wide layout ≥ 900 px); Daily message per region (spec 012). Links in Sheets menu only.
+  - **Look** (spec 016, `DESIGN.md`): Mitchell logo strip, ink `#1e2124`, green accent `#2b5945`,
+    hairlines, small corners, numbered form fields.
+- **Team** (2026-12-04): RIA left, Asif Raza (`AR`) joined North. `Links`: row 2 admin (`role` `owner`),
+  rows 3–10 salesmen (row 3 RIA cancelled, row 10 AR), row 11 test salesman `DSS`.
+- Specs 001–008 Done; 009–012, 015, 016 In progress (live, owner checks pending); 014 Approved (on hold);
+  **017 Approved (ready to build — supersedes reserved spec 013)**. ADRs 0001–0016 Accepted.
+  Tests: 503 unit + 14 browser checks (full browser run ~5 min). Served pages in v17: salesman ~100,100 B
+  (pin 100,300), admin ~117,600 B (pin 117,800) — **Milestone 1 of spec 017 reclaims 40–50+ KB via `esbuild`**.
 
-## Next
-1. **Owner's look at version 17 on his phone** (spec 016): his admin link and a salesman's page.
-   Then spec 016 Done. The agent's live browser check with the admin link is blocked by the
-   session's permissions; the live address was checked without a link code (new styles served).
-2. **Spec 015 live checks** (owner testing v16 himself first, 2026-12-04): Back in Google's frame,
-   Android Chrome and WhatsApp's browser (the double step back after "Is this a new person?", Save
-   from two screens deep), then re-test live as `DSS`. Kept as is (spec's Build notes): one dead Back
-   on the list after a reload; a resend counts as work on the day it lands.
-3. **`DSS` test salesman (Center) still live on purpose** (owner: don't clean up yet; he shows in
-   Center's daily message and team numbers). `Rep_Mapping` row 9, `Links` row 11, 12 TEST sites
-   S000218–S000229, 2 TEST areas in `Lists`, phones `030000001xx`. Cleanup needs the owner's OK:
-   delete his rows in `Sites`, `Activity`, `Lists`, remove him from `Rep_Mapping`, cancel his link.
-4. **Owner's checks, then Done:** spec 012 (paste a Daily message into a region group; deferred idea
-   S12-1: add today's plan), spec 011 (a review call from Summary on a laptop; a salesman tries
-   + New contact person), specs 009 / 010 (the WhatsApp summary's numbers line up, Copy says "Copied").
-5. **Speed pass (spec 013, to write)**: where the salesman's open time goes (server / download /
-   page script); target ≤ ~3.9 s warm. Must also win back page bytes (see the pins above).
-6. **ON HOLD (owner, 2026-12-04): spec 014, quotes from the diary** (Approved 2026-11-16, ADR-0013).
-   Two repos: this one and the private `abdullaha24/mcc-quotations` (`docs/specs/diary-requests.md`).
-   Order when he says go: download proof on a real Android phone first (if it fails, ask him; no
-   public links, S14-6); quotation side; diary side; he sets up the routine + key; live test on a
-   TEST site, then all seven at once. AR gets Make quote (S14-19): check the roster lists AR, not RIA.
-   New `Quotes` / `Products` tabs and `Lists` rows are live data changes: confirm with him.
-7. **Bugs** from salesmen arrive via the owner in chat. Watch usage through the Sheets connector
-   (read only). Owner to check: SH's S000082 / S000083 (likely one order twice); IB's per-unit rates
-   as totals (S000001, S000002).
+## Next (Claude: start here — Spec 017, Milestones M1 → M5)
+Read **[`docs/specs/017-sales-diary-v2.md`](../specs/017-sales-diary-v2.md)** in full before writing code.
+Execute sequentially on `main` (standing OK to commit, push, `clasp push --force` and
+`clasp update-deployment` once checks + cold review pass; **live sheet data migration in M2/M5 needs
+owner OK first**):
 
-Ideas not asked yet: contact roles (site engineer / thekedar / procurement); a home-screen icon
-(needs a hosted image).
+1. **M1 — Build & Speed Foundation (deployable standalone, zero live sheet schema change):**
+   - Write `ADR-0017` (`esbuild` build pipeline `client/` → `dist/`, `.clasp.json` `rootDir: "dist"`).
+   - Split client HTML/CSS/JS into modular `client/` files, add `scripts/build.js` (`npm run build`),
+     remove runtime regex stripping (`servedHtml_`) from `src/webapp.js`, tighten pins (`≤ 65 KB` / `≤ 85 KB`).
+   - Fix backend bottlenecks in `src/sites.js` / `src/salesman.js`: O(1) monotonic `id_counters` in
+     `ScriptProperties`, O(1) `CacheService` dedup with bounded bottom-up `activitySince_` fallback only
+     on late retries (0 full-`Activity` scans on happy-path saves), batched single-row `writeRowPatch_`
+     (replacing cell-by-cell `setCells_`), and fold `repScoreboard` into `repLoad` (1 open round-trip).
+   - Run `npm run check` + `npm run check:browser` + cold review → push & deploy M1!
+2. **M2 — Data Model v2 (`Parties` → `Sites` & `Orders`) + Safe In-Place Migration:**
+   - Write `ADR-0018`, update `docs/architecture/data-model.md`, implement `Parties` & `Orders` tabs +
+     new right-edge columns on `Sites` (`party_id`, `last_outcome`, `push_count`) & `Activity`
+     (`party_id`, `order_id`, `outcome_tag`) + `outcome_tag` in `Lists`.
+   - Build `menuMigrateV2` with dry-run preview modal, automatic `Backup_Sites_v1` / `Backup_Activity_v1`
+     snapshots, `(rep, tidyPhone)` collapse into `Parties`, historical Won + `order` extraction into
+     `Orders`, and exact rupee-parity + idempotency unit tests.
+   - **STOP before running `menuMigrateV2` on the live sheet**: get owner OK when M2–M5 are ready to cut over
+     (or run additive M2 schema setup with owner OK).
+3. **M3 — Salesman v2 (4 Tabs + Outcome-First Logging + Anti-Gaming):**
+   - 4 tabs: `Today's Chase` (strictly Overdue + Due Today, **no route planning/area filter** per `S17-4`),
+     `Pipeline`, `Parties` + `Party Profile`, `Orders` (chronological order book).
+   - Header actions: `+ Order` (2-tap existing Party picker) & `+ Site`; pure offline Outcome-first
+     bottom sheet + 1-tap `outcome_tag` chips; empty date-push auto-demoted to `snooze` (never counts as
+     work / never resets Going Cold); 3-push Zombie prompt (*"Still alive or mark Lost?"*).
+   - Keep offline queue, auto-resend, `save_id`, hardware Back, and `DESIGN.md` styling; update
+     `interleave.test.js` + `resend-random.check.js` + mobile (390px) Playwright checks.
+4. **M4 — Admin Search, History, Edit & Red-Flag Radar:**
+   - Unlock Admin global Search + multi-facet Filters, `adminPageSiteHistory` / `adminPagePartyHistory`,
+     `adminPageEditSite` / `adminPageEditParty`, and 5-pill `Red Flags` radar (Late, Cold, Zombies,
+     Pipeline Gaps, Clashes/Missing). No `< Rs. 5,000` nag, no Admin Nudges, Reassign/Links stay in Sheets.
+5. **M5 — Laptop-First Weekly & Monthly Review Powerhouse + Live Cutover:**
+   - Confirm tiny open question `S17-8` (multi-category Product Mix attribution; recommended default already
+     in spec) before finalizing M5 UI.
+   - Build `≥ 900px` split-pane Review Mode (KPI WoW/MoM deltas, sortable Rep Scorecard, Conversion Funnel
+     with `Pipe%`, Product Mix, Lost-Reason Rs. deep dive, slide-over Timeline Drawer).
+   - Cold adversarial review → owner OK to run `menuMigrateV2` on live sheet → deploy via
+     `clasp update-deployment` → verify rupee parity against `Backup_Sites_v1`.
 
-**PDF guides** (`docs/guide/`): still the version 13 look; rebuild only if the owner asks.
-`scripts/guide/shots.js` fails at the New Site area step since spec 015 (fix it before rebuilding).
+### Background / held items (do not touch without owner OK)
+- **`DSS` test salesman (Center) still live on purpose:** `Rep_Mapping` row 9, `Links` row 11, 12 TEST
+  sites S000218–S000229, 2 TEST areas in `Lists`, phones `030000001xx`. Keep until owner OKs cleanup.
+- **Spec 014 (quotes from the diary, Approved 2026-11-16):** **ON HOLD** (owner, 2026-12-04 & 2026-12-09).
+- **PDF guides (`docs/guide/`):** still version 13 look; rebuild only if owner asks (`scripts/guide/shots.js`
+  needs updating after v2 lands).
+- **Previous owner checks still open (low priority vs. spec 017):** v17 phone look, spec 015 live checks,
+  spec 009–012 checks; sheet data items SH S000082/S000083 and IB S000001/S000002.
 
 Known limits kept on purpose: a phone clock changed while the app is open can make "today" off
 until reload; a lost reply retried after midnight, or a retried Update after his own snooze landed,

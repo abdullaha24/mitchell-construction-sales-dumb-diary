@@ -1,0 +1,384 @@
+# 017: Sales Diary v2 — Speed, Parties/Sites/Orders, Outcome-First Logging & Admin Review Powerhouse
+
+- **Status:** **Approved** (builder-ready spec brief; ready to build starting at Milestone 1)
+- **Owner approval:** Approved via 7-question interview on 2026-12-09 (`S17-1`–`S17-7` in
+  [open questions](../product/open-questions.md)) and explicit handoff to build on `main`.
+- **Grounded in:** [Month-one adversarial audit](../reports/2026-12-09-month-one-adversarial-audit.md)
+  (full v17 code review + 34 days of live production usage: 271 sites, 647 activity rows, Nov 5 – Dec 9, 2026).
+- **Supersedes:** Reserved **spec 013** (speed pass) — Milestone 1 absorbs and exceeds it.
+- **Related ADRs:** ADR-0001 (Apps Script + Sheets), ADR-0002 (private links), ADR-0004 (strict per-rep
+  isolation), ADR-0005 (Meta-Data read-only), ADR-0008 (same web app deployment URL), ADR-0010 (admin link),
+  ADR-0011 (earlier contacts), ADR-0014 (offline queue & resend), ADR-0015 (site history).
+  **New ADRs to write during M1/M2:**
+  - `ADR-0017`: Local `esbuild` build & minification step (`client/` → `dist/`, `.clasp.json` `rootDir: "dist"`),
+    superseding ADR-0003's "no build step" for client HTML/JS/CSS.
+  - `ADR-0018`: Two-level data model (`Parties` → `Sites` & `Orders`) + in-place migration, superseding
+    ADR-0016's repeat-order columns on `Sites`.
+
+---
+
+## 1. Mission & Locked Owner Decisions
+
+Transform Sales Diary from a single-table Apps Script prototype (~166 bytes from its size ceiling) into
+a **10× faster, genuinely indispensable daily tool** for 7 field salesmen and a **command-and-review
+powerhouse** for the directors — staying **100% inside Google Apps Script + Google Sheets** with zero
+external servers, zero external AI APIs, and **zero broken links**.
+
+### Locked Decisions (`S17-1` – `S17-7`)
+
+| # | Area | Locked Decision |
+| --- | --- | --- |
+| **S17-1** | **Platform** | **100% Google Apps Script + Google Sheets.** Same `Sales Diary` + read-only `Meta-Data` sheets, same deployment ID (`clasp update-deployment`, never `create-deployment`). Add a local build/minifier + backend speed rewrite to reclaim 40–50+ KB and eliminate full-`Activity` scans. |
+| **S17-2** | **Data Model** | **Two-level linked schema: `Parties` → `Sites` & `Orders`.** Contractors, Dealers, Consultants, and Project Owners live in `Parties`; multiple `Sites` (pipeline opportunities) and `Orders` (first & repeat orders) nest underneath. Migrate all 271 live sites in place with automatic backup tabs. |
+| **S17-3** | **Logging & Anti-Gaming** | **Pure offline Outcome-first 2-tap logging + anti-gaming (no AI).** Big outcome chips + 1-tap context tags, honest Snooze-vs-Work rules (date-only pushes log as `snooze`, never "Sites worked"), and a 3+ push Zombie prompt (*"Still alive or mark Lost?"*). Zero external AI calls or keys. |
+| **S17-4** | **Daily Planner** | **No route planning bloat.** Keep `Today's Chase` razor-sharp: **Overdue + Due Today** only. No Area filters or "Plan Today" morning shortlist on Chase. |
+| **S17-5** | **Admin Experience** | **Search/History/Edit + Red-Flag Radar + Laptop-First Weekly & Monthly Review Powerhouse.** Global Search & Filters, full Site & Party History + Edit Details, automated Red-Flag Hygiene Radar, and rich desktop Review Mode (`≥ 900px`: funnel, product mix, lost reasons, side-by-side rep scorecards, inline timeline drawer). Keep Reassign & Link Management in Google Sheets. |
+| **S17-6** | **Commercial Scope** | **Lean Sales & Orders only.** Keep `Cash / Credit` tap on Quotes & Orders. **Explicitly out of scope:** Ugrahi / credit payment recovery, `< Rs. 5,000` sanity warning nags, Actual Invoiced vs. Logged comparison, Admin Nudges, and Spec 014 (Quotes from the diary stays separate/on hold). |
+| **S17-7** | **Salesman IA & Migration** | **4 tabs (`Today's Chase` · `Pipeline` · `Parties` · `Orders`)** + prominent `+ Order` and `+ Site` top actions + **Party Profile** screen + idempotent in-place migration preserving all 7 live links and history. |
+
+### Measurable Targets vs. Live v17 Baseline
+
+| Metric | Live v17 Baseline | v2 Target |
+| --- | --- | --- |
+| Served HTML size (Salesman / Admin) | 100.1 KB / 117.6 KB (~166 B left) | **≤ 65 KB / ≤ 85 KB** (≥ 35% smaller, huge headroom) |
+| Cold-open round-trips & sheet reads | 3 calls (`doGet` → `repLoad` → `repScoreboard`); `Sites` 2×, `Links` 3× | **1 data call** (`repLoad` includes scoreboard); `Sites` read once |
+| `Activity` rows scanned per save | **100% of tab** (`readTab_(Activity)` in `src/sites.js`) | **0 rows** on happy path (O(1) counters + bounded tail check only on late retry) |
+| Write API calls per save | 8–12 individual cell writes (`setCells_`) | **≤ 2** (1 batched row patch + 1 `Activity` append) |
+| Duplicate Won rows for repeat phones | 14 repeat phones → 32 extra Won rows | **~0** (Party auto-match + top-level `+ Order` + `Orders` tab) |
+| Empty date-push "fake work" updates | 162 / 219 updates (74%) counted as work | **0%** (auto-demoted to `snooze`) |
+| Context captured on updates | 7.7% real notes (50 / 647 saves) | **> 70%** via 1-tap outcome/context chips |
+| Admin lookup & review | No Search, no History, no Funnel/Product Mix | **Instant Search + Full History + Split-Pane Review Powerhouse** |
+
+---
+
+## 2. Architecture & Performance Overhaul (Milestone 1)
+
+### 2.1 Local Build & Minification Pipeline (`esbuild`)
+- Add `esbuild` as a devDependency and `scripts/build.js` (`npm run build`).
+- Move client HTML/CSS/JS source out of monolithic inline files into clean, readable modules under `client/`
+  (`client/shared/`, `client/rep/`, `client/admin/`, `client/review/`, `client/styles.css`).
+- `npm run build` bundles & minifies JS + CSS into `dist/App.html`, `dist/Rep.html`, `dist/Admin.html`,
+  `dist/Page.html`, `dist/Links.html`, and copies `src/*.js` and `src/appsscript.json` into `dist/`.
+- Update `.clasp.json` `"rootDir": "dist"` (add `dist/` to `.gitignore`; `npm run check` and push flows
+  run `npm run build` first).
+- Remove runtime regex stripping (`servedHtml_`, `servedCss_`, `servedCode_`, `servedMarkup_`) from
+  `src/webapp.js` — `doGet` serves pre-minified templates directly with zero regex CPU overhead.
+- Update `tests/served.test.js` to validate built `dist/` sizes against new pins:
+  **Salesman ≤ 65,000 bytes**, **Admin ≤ 85,000 bytes**.
+
+### 2.2 Backend Speed Unlock (Eliminate Full-`Activity` Scans & Cell-by-Cell Writes)
+1. **O(1) ID Generation (`nextIdFast_`):**
+   - Persist `{ P, S, O, A }` high-water counters in `PropertiesService.getScriptProperties()` (`id_counters`).
+   - Inside `withScriptLock_`: if a counter is missing, seed it once by reading **only the single ID column**
+     (`getRange(2, col, lastRow - 1, 1).getValues()`); thereafter increment in memory and persist atomically.
+   - **Never** read `Activity` whole to compute `nextId_`.
+2. **O(1) Save Idempotency (`savedRowFast_`):**
+   - Check 6-hour `CacheService.getScriptCache()` (`save:<who>:<saveId>`) first (0 sheet reads on normal saves/retries).
+   - Only when a client marks a save as a late retry (`input.lateRetry === true`, e.g. > 5 h old or recovered from
+     an older session), scan `Activity` **bottom-up in bounded blocks** (`activitySince_(diary, now - 14d)`).
+3. **Batched Row Updates (`writeRowPatch_`):**
+   - Replace cell-by-cell loop in `setCells_` (`src/sites.js` L148–154): read the single row (`1 × lastCol`),
+     patch changed columns in memory (leaving any extra owner-added columns untouched), and write back in
+     **one `setValues()` call** (plus at most one `setNumberFormat('@')` when `contact_phone` changes).
+4. **Single-Round-Trip Cold Open (`repLoad`):**
+   - Fold `scoreboard` (this month's won Rs., target, working-day streak) into `repLoad` (retiring the separate
+     `repScoreboard` round-trip on open).
+   - Compute `wonRs` directly from `Orders` (this month) and streak from `activitySince_(diary, today - 50d)`
+     inside the single `openSalesDiary_()` call.
+   - Update `tests/speed.test.js` to assert: **0 full-`Activity` reads** on happy-path saves, **≤ 2 write calls**
+     per save, and **1 `openById`** per `repLoad`.
+
+---
+
+## 3. Data Model v2 (`Parties` → `Sites` & `Orders`) & Safe In-Place Migration (Milestone 2)
+
+> All columns resolved **by header name**, never by position. Every user-typed or picked string goes
+> through `asText_` / `textify_`. `Mitchell Sales Meta-Data` remains strictly **read-only** (ADR-0005).
+> Update `docs/architecture/data-model.md` in the same change.
+
+### 3.1 Tab Schemas (`Sales Diary`)
+
+#### Tab `Parties` *(NEW — one row per customer/account owned by one salesman)*
+| Column | Example | Notes |
+| --- | --- | --- |
+| `party_id` | `P000001` | Monotonic, never reused. |
+| `rep` | `AUR` | Owning salesman code (ADR-0004). |
+| `region` | `North` | Copied from `Rep_Mapping`. |
+| `party_name` | `Al-Noor Builders` | Contractor, Dealer, Consultant, or Project Owner name. |
+| `buyer_type` | `Contractor / Applicator` | Active `buyer_type` from `Lists`. |
+| `contact_name` | `Asif (thekedar)` | Main contact person. |
+| `contact_phone` | `923001234567` | Plain-text (`@`), tidy digits, optional (required for Sample / Quote / Won / Order). |
+| `default_area` | `DHA 2` | Optional default area; pre-fills new Sites under this Party. |
+| `earlier_contacts` | `923331112222 · Bilal · 2026-11-11` | Moved from `Sites` (ADR-0011; max 20, newest first). |
+| `orders_count` | `4` | Denormalized count of `Orders` rows for fast cards. |
+| `orders_rs` | `1250000` | Denormalized lifetime Rs. of `Orders` rows. |
+| `last_order_at` | *(timestamp)* | Timestamp of most recent Order. |
+| `created_at` / `updated_at` | *(timestamps)* | Server timestamps. |
+
+#### Tab `Sites` *(EVOLVED — construction projects / pipeline deals linked to a Party)*
+Keep all existing columns (so nothing breaks for hand-inspected sheets) and add:
+- `party_id` (`P000042` — FK to `Parties.party_id`)
+- `last_outcome` (`Waiting consultant` — latest selected outcome/context tag, shown on card)
+- `push_count` (`2` — consecutive snoozes or non-advancing follow-up pushes since last stage advance; resets to `0` on any stage change; drives the 3+ push Zombie Prompt & Red-Flag Radar)
+
+Existing `site_id` values (`S000001`–`S000283+`) are **preserved verbatim**.
+
+#### Tab `Orders` *(NEW — single source of truth for all confirmed sales, first & repeat)*
+| Column | Example | Notes |
+| --- | --- | --- |
+| `order_id` | `O000001` | Monotonic, never reused. |
+| `party_id` | `P000042` | Required FK to `Parties`. |
+| `site_id` | `S000123` | Optional FK to `Sites` (set when converted from a Site; blank for direct repeat orders). |
+| `rep` | `SH` | Owning salesman code. |
+| `region` | `Center` | Region at time of order. |
+| `order_date` | `2026-12-08` | Midnight PKT date; drives monthly/weekly Won Rs. cleanly. |
+| `value_rs` | `280000` | Whole Rs. (1 to 1,000,000,000). **No `< Rs. 5,000` nag** (S17-6). |
+| `payment_terms` | `Cash` | `Cash` or `Credit` (no Ugrahi fields, S17-6). |
+| `products` | `Floor Hardeners` | Active `product_category` values (` \| ` separated). |
+| `note` | `150 bags dispatched` | Optional (up to 500 chars). |
+| `source` | `pipeline` / `direct` / `repeat` | Server-classified: `pipeline` (Site existed in Lead/Sample/Quote before Won), `direct` (brand-new straight-to-Won), `repeat` (2nd+ order for an existing Party). |
+| `created_at` | *(timestamp)* | Server timestamp. |
+| `save_id` | `Xb3kP9…` | One-time idempotency ID. |
+
+#### Tab `Activity` *(append-only, backward-compatible)*
+Append optional columns on the right edge: `party_id`, `order_id`, `outcome_tag`.  
+Actions: `created`, `stage_change`, `update`, `order`, `snooze`, `details`, `contact`, `party_created`, `party_edited`.
+
+#### Tab `Lists`
+Add editable `outcome_tag` rows (seeded by `Check setup` / migration only when absent):
+`Met on site` · `Rate shared` · `Sample promised` · `Waiting consultant` · `Site not ready` ·
+`Decision pending` · `Price discussion` · `Callback requested` · `No answer`.
+
+#### Tab `Links` *(unchanged)*
+Exact same 64-hex private link codes. **All 7 salesmen's and Admin's links keep working seamlessly.**
+
+### 3.2 Safe, Idempotent In-Place Migration (`menuMigrateV2`)
+Exposed under `Sales Diary → Migrate to v2` (signed-in owner check required; **requires owner's OK
+before running on the live sheet**):
+1. **Dry-run preview dialog first:** Shows exact counts (`Parties` to create, duplicate-phone sites collapsed,
+   `Orders` to extract, pre-migration vs. post-migration Won Rs. check) before confirming execution.
+2. **Automatic backups:** Duplicates `Sites` → `Backup_Sites_v1` and `Activity` → `Backup_Activity_v1`
+   (skips if backup tabs already exist; never overwrites existing backups).
+3. **Create tabs & append headers:** Creates `Parties` and `Orders` tabs; appends new right-edge columns
+   to `Sites` and `Activity`; seeds `outcome_tag` rows in `Lists`.
+4. **Collapse `Sites` → `Parties`:**
+   - Group existing `Sites` rows by `(rep, tidyPhone)` when `contact_phone` is non-blank; blank-phone rows
+     each get their own Party.
+   - Create 1 `Party` row per group (`party_name` = most recent non-blank `site_name`, `buyer_type` &
+     `contact_name` = most recent non-blank, `default_area` = most frequent non-blank area, `earlier_contacts`
+     = deduped union max 20). Write `party_id` back to every `Sites` row in the group.
+5. **Extract Historical Wins & Repeat Orders → `Orders`:**
+   - Every `Sites` row currently at `Won (Order)` → 1 `Orders` row with `order_date` from its `Activity`
+     move to `Won (Order)` and `source = 'pipeline'` (had prior stage) or `'direct'` (created straight Won).
+   - Every `Activity` row with `action = 'order'` → 1 `Orders` row with `source = 'repeat'`.
+   - Recompute `Parties.orders_count`, `Parties.orders_rs`, `Parties.last_order_at` from `Orders`.
+   - Backfill `Sites.push_count` from trailing consecutive `snooze` or empty-note `update` rows per open site.
+6. **Seed `id_counters`** in `ScriptProperties` to max existing `P`, `S`, `O`, `A` IDs.
+7. **Idempotency & parity invariant:** Re-running `menuMigrateV2` is a clean no-op (skips rows already linked).
+   Automated test asserts **exact rupee parity** per rep per month before vs. after migration.
+
+---
+
+## 4. Salesman Experience v2 (Milestone 3)
+
+Visual language stays faithful to `DESIGN.md` (Mitchell logo strip, ink `#1e2124`, forest green `#2b5945`,
+hairlines, small corners, red/orange/amber status signals, WhatsApp green).
+
+### 4.1 4-Tab Navigation & Header Actions
+
+```text
+┌─────────────────────────────────────────────┐
+│ [MITCHELL LOGO]                 Sales Diary │
+├─────────────────────────────────────────────┤
+│ AUR                     [+ Order]  [+ Site] │
+│ Dec: Rs. 1,450,000 of 3,000,000 (48%)       │
+│ ██████████░░░░░░░░░░░░   Worked 6 days row  │
+│ [Summary]                                   │
+├──────────┬──────────┬──────────┬────────────┤
+│  Chase   │ Pipeline │ Parties  │   Orders   │
+│   (7)●   │    12    │    65    │     14     │
+└──────────┴──────────┴──────────┴────────────┘
+```
+
+1. **Tab 1 — `Today's Chase` (Default — Overdue + Due Today ONLY, S17-4):**
+   - Strictly **no route planning and no area filter pills**.
+   - Visually grouped into **Overdue** (red left border, oldest first, `N days late`) and **Due Today**.
+   - Card shows: Site name + Party name (if different) · Buyer type · Area, Stage tag, Quoted Rs. (if Rate Quoted),
+     Going Cold amber badge (Hot ≥ 7 days), Push warning (`Pushed 3×` in orange when `push_count >= 3`),
+     last context/note line (or `Tried <day> · no answer`).
+   - Action row: `[Call]` `[WhatsApp]` **`[Log outcome]`** *(primary ink button)* `[Snooze]`.
+2. **Tab 2 — `Pipeline` (`Sample / Trial` & `Rate Quoted`):**
+   - Sorted biggest Rs. first (Rate Quoted), then Sample / Trial soonest follow-up first.
+   - Compact header pill: `12 hot sites · Rs. 4,200,000 quoted`.
+3. **Tab 3 — `Parties` (Account Directory + Party Profile):**
+   - Fast client-side search (matches party name, contact name, phone, earlier contacts, area, site names, products)
+     + buyer-type filter chips (`All` · `Contractors` · `Dealers` · `Consultants` · `Owners`).
+   - Party card shows: Party name · Buyer type · Contact + Phone, open site count, lifetime orders (`4 orders · Rs. 1.25M`),
+     and `[Call]` `[WhatsApp]` `[+ Order]`.
+   - **Party Profile screen** (tapping a Party): Header with main contact + Call/WhatsApp + collapsible
+     `Earlier contacts (N)` + `[Edit Party]` + `[+ Order]` + `[+ Site]`, followed by sections:
+     **Open Sites**, **Orders (chronological)**, **Closed Sites**.
+4. **Tab 4 — `Orders` (Dedicated Chronological Order Book, S17-7):**
+   - Month switcher (`This month` · `Last month` · `All`) + live header total (`14 orders · Rs. 2,840,000`).
+   - Searchable by party/site/product; tapping an order opens its Party Profile.
+
+### 4.2 Outcome-First 2-Tap Logging & Anti-Gaming Rules (S17-3)
+
+Tapping **`[Log outcome]`** opens a fast, offline-first **Outcome Sheet**:
+1. **What happened?** Big outcome chips:
+   `✓ Met / Progress` · `Sample Sent` · `Rate Quoted` · `★ Won Order` · `No Answer` · `✕ Lost / Dead`
+2. **Quick context (1 tap, from `Lists.outcome_tag`):**
+   `Met on site` · `Rate shared` · `Sample promised` · `Waiting consultant` · `Site not ready` ·
+   `Decision pending` · `Price discussion` · `Callback requested`
+3. **Conditional fields:**
+   - `Rate Quoted` / `★ Won Order`: Total Rs. + `Cash` / `Credit` tap (and Products pre-filled for Order).
+     `★ Won Order` creates an `Orders` row (`source = 'pipeline'`) and closes the Site to `Won (Order)`.
+   - `✕ Lost / Dead`: Required `lost_reason` pills (`Other` requires a short note).
+4. **Next follow-up** (hidden for Won/Lost; Tomorrow / 3 days / 1 week / Pick date; quick buttons skip Sunday;
+   due-today sites require picking a new date as in v15).
+5. **Optional Note** (growing textarea, 500 chars; placeholder reminds he can tap keyboard mic).
+
+#### Anti-Gaming & Honest Work Rules
+- **Real Work** (`worked_at` updated, resets Going Cold, counts in `Sites worked` and working-day streak) requires
+  **at least one of**:
+  - a **stage move**, OR
+  - a **confirmed Order**, OR
+  - **`✓ Met / Progress` WITH a context tag OR a typed note**, OR
+  - **`No Answer`** (sets `no_answer_at`, preserves `last_note`, schedules next workday).
+- **Empty Date-Push = Snooze:** Attempting to save an open site with **no stage change, no value change,
+  no context tag, and no note** automatically logs as **`action = 'snooze'`** (increments `push_count`,
+  never sets `worked_at`, never counts in `Sites worked`, never resets Going Cold, toast:
+  *"Saved as Snooze (no note or tag added)"*).
+- **3-Push Zombie Prompt (`push_count >= 3`):** When tapping `Snooze` or `✓ Met / Progress` without advancing
+  stage on a site with `push_count >= 3`, show an inline decision bar inside the sheet:
+  > **Pushed 3 times with no progress.** Still alive?  
+  > `[Still alive — pick context & date]` · `[Mark Lost / Dead]`
+
+### 4.3 Fast `+ Order` & Slimmed `+ Site` Flows
+- **`+ Order` (header action):**
+  - Step 1: Instant search over his `Parties` (name/phone) + top 5 recent Parties as 1-tap chips + `[+ New Party]`.
+  - Step 2: If Party has open Sites, tap which Site won (closes Site + creates `pipeline` Order) OR tap
+    `Direct / Repeat Order` → Rs. + `Cash`/`Credit` + Products (pre-filled) + optional note → **Save**.
+- **`+ Site` (header action):**
+  - Step 1: Pick existing Party (or type new Party; typing an existing phone offers `[Use existing: <Party>]`
+    immediately) → Step 2: Site name, Stage (default `Visited / Lead`), Follow-up, Products, optional Area
+    (6 most-used + search/add), optional Note → **Save**.
+  - Contact phone stays optional for `Visited / Lead` (2nd-tap confirm), required for `Sample / Trial`,
+    `Rate Quoted`, `Won (Order)`, and `Orders`.
+
+### 4.4 Preserved Reliability Superpowers
+- Offline save queue, auto-resend on signal/visibility/60s interval, multi-tab lock, `save_id` idempotency,
+  phone hardware Back (`google.script.history`), instant cached list from `localStorage` on open.
+
+---
+
+## 5. Admin Command Center & Laptop-First Review Powerhouse (Milestones 4 & 5)
+
+### 5.1 Mobile Admin Tabs (`< 900px`)
+1. **`Today`** — Real work vs. snoozes clearly split per salesman, idle-reps banner, chronological feed,
+   and **`Daily Message`** button (unchanged region WhatsApp format, updated to read from `Orders` + `Activity`
+   so wins & repeat orders match exact rupee totals).
+2. **`Search`** *(NEW)* — Global instant search across all Parties, Sites, Orders, Contact Names, and Phones
+   company-wide, with filter pills: **Rep**, **Region**, **Stage**, **Buyer Type**, **Product Category**.
+   Tapping any item opens its full Site/Party screen with **History** and **Edit Details** unlocked.
+3. **`Red Flags`** *(NEW — replaces/upgrades `Late & Cold`)* — 5 tappable filter pills:
+   - **Late** (overdue follow-ups, oldest first)
+   - **Going Cold** (Sample / Quote untouched ≥ 7 days)
+   - **Zombies** (open sites with `push_count >= 3`)
+   - **Pipeline Gaps** (reps with `> 75%` straight-to-Won orders this month, OR `0` Lost logged over 14+ active
+     days, OR `Snoozes > Real Updates` this month)
+   - **Clashes & Missing** (cross-rep shared phone numbers — Admin-only visibility, ADR-0004 intact — plus
+     open sites missing a phone number)
+   *(Per S17-6: NO `< Rs. 5,000` flag, NO Ugrahi flag, NO Invoiced variance flag.)*
+4. **`Team`** — Region & Rep progress against Meta-Data targets (`logged, not invoiced`), open pipeline stages
+   & Quoted Rs., Won / Repeat Orders / Lost counts.
+5. **`Summary / Review`** — Weekly & Monthly summaries (on phone: tiles + tables + WhatsApp share; on laptop
+   `≥ 900px`: auto-switches to **Review Powerhouse Mode**).
+
+### 5.2 Admin Site & Party History + Edit Details
+- Unlock `History` and `Edit Details` on Admin screens (previously hidden at `src/Admin.html` L177).
+- Add `adminPageSiteHistory`, `adminPagePartyHistory`, `adminPageEditSite`, `adminPageEditParty`
+  (all behind `requireAdminLink_`). Admin edits write `Activity.rep = 'admin'` and never update `worked_at`.
+- **Keep Reassign and Links in Google Sheets**; skip Admin Nudges (S17-5, S17-6).
+
+### 5.3 Laptop-First Weekly & Monthly Review Powerhouse (`≥ 900px`)
+
+```text
+┌────────────────────────────────────────────────────────────────────────────┐
+│ [MITCHELL LOGO]   Admin · Review Mode    [This Wk|Last Wk|This Mo|Last Mo] │
+│ Scope: [Team ▾] [North] [Center] [South]  ‹ Prev Rep │ Next Rep › [Share]  │
+├──────────────────────────────────────────────┬─────────────────────────────┤
+│  KPI STRIP (with vs. Last Period ▲/▼ delta)  │  SLIDE-OVER DETAIL DRAWER   │
+│  [Worked 42 ▲12%] [New 18] [Samples 9]       │  (opens when any site,      │
+│  [Quoted 11 · 4.2M] [Won 19 · 6.8M] [Lost 4] │   party, or tile clicked)   │
+│  Target: ████████████░░░░░ 68% of 10.0M      │                             │
+│                                              │  F-11 Commercial Tower      │
+│  SIDE-BY-SIDE REP SCORECARD (sortable)       │  Party: Al-Noor Builders    │
+│  Rep  Days Work Pipe% Quo  Won   Tgt%  Zmb   │  Rep: WAK · North           │
+│  North ─── 18   62%   5   2.8M   70%   3     │  Stage: Rate Quoted · 450K  │
+│   AR    4   7  100%   1   0.0M    —    0     │  Pushed: 4×  Cold: 9 days   │
+│   AUR   6  11   15%   1   2.4M   82%   1     │  [Edit Details]             │
+│   WAK   6  14   80%   3   0.4M   25%   2     │                             │
+│                                              │  TIMELINE (newest first)    │
+│  CONVERSION FUNNEL     │  PRODUCT MIX (Rs.)  │  • Dec 8 · Snoozed → Dec 11 │
+│  New Leads    48  100% │  Tile Adh.   3.1M   │  • Dec 5 · Waiting consult. │
+│  → Samples    14   29% │  Floor Hard. 1.9M   │  • Nov 29 · Quoted 450K Cr  │
+│  → Quoted     11   23% │  Waterproof  1.1M   │  • Nov 22 · Sample sent     │
+│  → Won (Pipe)  6   13% │  Grouts      0.7M   │  • Nov 18 · Created         │
+│  + Direct/Rep 13 orders│                     │                             │
+│                        │  LOST REASONS       │  OTHER SITES FOR PARTY (2)  │
+│                        │  Site Delayed  7    │  • Bahria Villa (Won 320K)  │
+│                        │  Price High    4    │                             │
+│                        │  Competitor    3    │                             │
+└────────────────────────┴─────────────────────┴─────────────────────────────┘
+```
+
+- **Slide-over Detail Drawer (`≥ 900px`):** Clicking any tile, funnel step, product category, lost reason,
+  or site opens the filtered list / full **Site + Party Timeline Drawer** on the right without losing scroll
+  or table context on the left.
+- **Period-over-Period Deltas:** Compare `This week` vs. `Last week` (and `This month` vs. `Last month`)
+  on every headline KPI (`▲ +18%` / `▼ -12%`).
+- **Conversion Funnel + `Pipe%`:** Separates `pipeline` wins from `direct` and `repeat` orders so directors
+  see who is building future business vs. logging walk-in orders.
+- **Product-Category Mix:** Aggregates `Orders` count & Rs. (plus active `Rate Quoted` Rs.) by product category.
+  *(Default for multi-category orders: attribute full order Rs. + order count to each tagged category with a
+  short footnote "Multi-category orders appear under each tagged category"; confirm with owner before M5 if
+  splitting evenly is preferred — see `S17-8` in `open-questions.md`.)*
+- **Lost-Reason Deep Dive:** Count + total quoted Rs. lost per reason, clickable to inspect timelines.
+- **WhatsApp Share / Copy:** Monospace summary export preserved for Team, Region, and individual Salesmen.
+
+---
+
+## 6. Security, Privacy & Public Function Allow-List
+
+All existing security invariants remain enforced by `tests/menu.test.js` and `tests/`:
+- **Public functions (exact allow-list to update in `tests/menu.test.js`):**
+  - **Sheet menu / Owner (signed-in check):** `onOpen`, `menuCheckSetup`, `menuRefreshSalesmen`, `menuLinks`,
+    `menuMigrateV2`, `ownerListLinks`, `ownerNewLink`, `ownerCancelLink`.
+  - **Salesman (`requireRep_` inside `forSalesman_`):** `repLoad` (includes scoreboard), `repCheckPhone`,
+    `repAddParty`, `repEditParty`, `repAddSite`, `repUpdateSite`, `repEditSite`, `repSnoozeSite`,
+    `repAddOrder`, `repSiteHistory`, `repPartyHistory`, `repSaveStatus`, `repSummary`.
+  - **Admin (`requireAdminLink_` inside `forAdminPage_`):** `adminPageLoad`, `adminPageUpdateSite`,
+    `adminPageEditSite`, `adminPageEditParty`, `adminPageSiteHistory`, `adminPagePartyHistory`,
+    `adminPageSaveStatus`, `adminPageSummary`, `adminPageDaily`.
+  - **Web entry:** `doGet`.
+- **No PII or real targets in git/logs/errors;** link codes never leave `Links` / holder's own page (ADR-0002).
+- **Strict per-rep isolation (ADR-0004):** Salesman RPCs return only that rep's Parties, Sites, Orders, and
+  site/party history while owned by him. Cross-rep clashes return only boolean `team: true` to salesmen.
+- **UI copy:** Always say **"Admin"**, never **"owner"** (P7-7); `Links.role` stays `owner`.
+- **Manifest:** `appsscript.json` stays `ANYONE_ANONYMOUS`, timezone `Asia/Karachi`.
+
+---
+
+## 7. Phased Build & Verification Plan (Milestones M1–M5)
+
+Build sequentially on `main` (per `AGENTS.md`: no feature branches/PRs; use cold reviewer subagent on each
+milestone; run `npm run check` + `npm run check:browser` before every commit/deploy):
+
+| Milestone | Scope | Exit Gate |
+| --- | --- | --- |
+| **M1: Build & Speed Foundation** | Add `esbuild` + `scripts/build.js` (`client/` → `dist/`), update `.clasp.json` (`rootDir: "dist"`), write `ADR-0017`, remove `servedHtml_` runtime regexes, add `id_counters` + `savedRowFast_` + `writeRowPatch_`, fold `repScoreboard` into `repLoad`. | All 503 unit + 14 browser checks pass; `tests/speed.test.js` proves **0 full-`Activity` reads** on happy-path saves and **≤ 2 write calls** per save; served size drops ≥ 35%. Deployable standalone! |
+| **M2: Data Model v2 & Migration** | Implement `Parties`, `Orders`, updated `Sites`/`Activity`/`Lists`, write `ADR-0018`, update `docs/architecture/data-model.md`, build `menuMigrateV2` (dry-run preview + automatic `Backup_*_v1` tabs + idempotent execution). | Migration test on anonymized live-shaped fixture proves **exact rupee parity** per rep per month, zero lost `site_id`s, repeat phones collapsed, and 2nd run is a clean no-op. |
+| **M3: Salesman v2 (4 Tabs + Outcome-First + Anti-Gaming)** | Build `Today's Chase` (Overdue + Due Today), `Pipeline`, `Parties` + `Party Profile`, `Orders` tab; `+ Order` fast picker; Outcome-first bottom sheet + context tags; empty-push → `snooze` enforcement; 3-push Zombie prompt; keep offline queue, auto-resend, hardware Back. | `tests/interleave.test.js` + 120-seed `resend-random.check.js` + new Playwright mobile (390px) tests for Party Profile, repeat `+ Order`, anti-gaming snooze demotion, and 3-push Zombie prompt all green. |
+| **M4: Admin Search, History, Edit & Red-Flag Radar** | Unlock Admin global Search & Filters, `adminPageSiteHistory` / `adminPagePartyHistory`, `adminPageEditSite` / `adminPageEditParty`, and 5-pill `Red Flags` radar (Late, Cold, Zombies, Pipeline Gaps, Clashes/Missing). | Security tests prove salesmen cannot invoke any `adminPage*` RPC; Playwright mobile (390px) checks verify Search, History, Edit, and Red Flags accuracy. |
+| **M5: Laptop Review Powerhouse & Live Cutover** | Build `≥ 900px` split-pane Review Mode (KPI WoW/MoM deltas, sortable Rep Scorecard, Conversion Funnel with `Pipe%`, Product Mix, Lost-Reason Rs. deep dive, slide-over Timeline Drawer); cold adversarial review; **get owner OK for live `menuMigrateV2` run**; `clasp push --force` + `clasp update-deployment`; live verification. | Desktop (1280px) + Mobile (390px) Playwright checks green; served sizes under pins (`≤ 65 KB` / `≤ 85 KB`); secrets sweep clean; live migration rupee totals match `Backup_Sites_v1` exactly. |

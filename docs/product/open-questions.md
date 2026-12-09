@@ -7,7 +7,9 @@ first); [`docs/plans/handoff.md`](../plans/handoff.md) lists what is waiting on 
 
 ## Open
 
-_None right now._ Add new questions here as they come up.
+| # | Question | Note |
+| --- | --- | --- |
+| S17-8 | Spec 017 (M5 Review Powerhouse — Product Mix): when an order is tagged with multiple product categories (e.g. `Tile Adhesives \| Tile Grouts`), attribute full order Rs. + order count to each tagged category (with a footnote), or split Rs. evenly across categories? | **Recommended default:** full attributed Rs. + order count per tagged category with footnote. Does **not** block Milestones M1–M4; confirm before M5. |
 
 ## Answered
 
@@ -225,3 +227,16 @@ release, but interview me about each fix"):
 | S15-21 | (After the cold review) What counts in the streak; holidays? | **Real work only** (not snoozes); label "Worked N days in a row"; Sundays and days when nobody in the team worked are skipped, so holidays don't break it (agent's recommendation). |
 | S15-22 | (After the build) A save that reaches Google after its follow-up day (no signal for a day or two): refuse it, or save it? | **Save it with today as the follow-up** (a Sunday: Monday), up to 14 days late; 15+ days late is still refused; Snooze unchanged (agent's recommendation). Live since version 16. |
 | S16-1 | A new look for every page, following `DESIGN.md` (owner's request, 2026-12-07)? | **Yes, as in the before / after screenshots** (ink main colour, one green accent, numbered form fields, amber edge for going cold; logo and status colours kept). Size pins may go ~3 KB over ("it's OK"). Live as version 17. |
+
+Owner interview after the month-one adversarial audit, 2026-12-09 ([spec 017](../specs/017-sales-diary-v2.md),
+[audit report](../reports/2026-12-09-month-one-adversarial-audit.md)):
+
+| # | Question | Answer |
+| --- | --- | --- |
+| S17-1 | Platform foundation (Apps Script iframe & 100 KB cap vs. standalone PWA / Firebase)? | **Stay 100% inside Google Apps Script + Google Sheets** — add a local build/minifier (`esbuild`) and rewrite backend bottlenecks (eliminate full-`Activity` scans on saves, batch cell writes, merge open round-trips) to squeeze maximum speed and UX out of Apps Script (agent had recommended Firebase PWA). |
+| S17-2 | Repeat customers & orders (32 duplicate Won rows from 14 repeat phones)? | **Split the data model into two linked tabs: `Parties` (Contractors, Dealers, Consultants, Project Owners) on top, with multiple `Sites` and `Orders` nested underneath** (agent had recommended keeping one `Sites` sheet with auto-match). |
+| S17-3 | Salesman logging speed & empty date-push gaming (162 empty updates, 23 zombie sites, 7.7% notes)? | **Pure offline Outcome-first 2-tap logging + anti-gaming (no AI):** big outcome chips + 1-tap context tags, honest Snooze-vs-Work rules (date-only pushes log as `snooze`, never "Sites worked"), and a 3+ push Zombie prompt (*"Still alive or mark Lost?"*) — zero external AI APIs or keys (agent had recommended adding optional Gemini Quick Dump). |
+| S17-4 | Daily field planner & route mode (Area filter / "Plan Today" shortlist on Chase)? | **No route planning:** keep `Today's Chase` strictly **Overdue + Due Today** only (agent had recommended a "My Day" route planner). |
+| S17-5 | Admin Command Center & Weekly/Monthly Reviews (0 Admin updates, no Search, no History)? | **Both Search/History/Edit + Red-Flag Radar AND Laptop-first Review Powerhouse:** global Search & Filters, full Site & Party History + Edit Details, Red-Flag hygiene alerts, and rich desktop Review Mode (`≥ 900px`: funnel, product mix, lost reasons, side-by-side scorecards, inline timeline drawer). Keep Reassign & Links in Google Sheets; skip Admin Nudges (agent had recommended adding Admin Nudges & mobile Reassign). |
+| S17-6 | Commercial power-ups (Ugrahi / credit recovery, `< Rs. 5,000` sanity nag, Actual Invoiced vs. Logged, Quotes)? | **None of those:** no Ugrahi / credit recovery, no `< Rs. 5,000` Rs. sanity guardrail, no Actual Invoiced vs. Logged comparison; keep `Cash / Credit` tap on Quotes/Orders and keep Spec 014 (Quotes) separate / on hold (agent had recommended lightweight Ugrahi + sanity guardrail + Invoiced comparison). |
+| S17-7 | Salesman layout & live migration of the 271 existing sites? | **4 tabs (`Today's Chase` · `Pipeline` · `Parties` · `Orders`) + Party Profile + in-place migration** on the same sheet and deployment URL, so order-heavy reps see all orders chronologically and all 7 links keep working with full history (agent had recommended 3 tabs without a dedicated Orders tab). |
