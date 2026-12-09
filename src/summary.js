@@ -126,7 +126,7 @@ function summaryPeriod_(period, now) {
  * `quote`: the Rs. of the latest move to Rate Quoted in the period, or null if none.
  * @typedef {{
  *   site: SummarySite, rep: string, sample: boolean, quote: number | null,
- *   won: { value: number, terms: string } | null, lost: { value: number, reason: string } | null,
+ *   won: { value: number, terms: string, source?: string } | null, lost: { value: number, reason: string } | null,
  * }} SiteResult
  */
 /**
@@ -284,7 +284,7 @@ function addOrderResults_(orders, period, byId, results, repeats) {
     });
     if (o.source === 'repeat') repeats.push({ site, rep: o.rep, value: o.value, terms: o.terms, day: o.day });
     else if (o.source === 'pipeline' || o.source === 'direct') {
-      results.push({ site, rep: o.rep, sample: false, quote: null, won: { value: o.value, terms: o.terms }, lost: null });
+      results.push({ site, rep: o.rep, sample: false, quote: null, won: { value: o.value, terms: o.terms, source: o.source }, lost: null });
     }
   }
 }

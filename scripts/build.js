@@ -10,6 +10,7 @@
 //     page each, its script and styles minified by esbuild as ONE unit (so every name the markup and
 //     the script share survives together). The only template scriptlet left in either is
 //     `<?= data ?>` (src/webapp.js fills it in);
+//   - `ReviewCode.html`: the laptop Review's code (spec 017 M5), served as text by `adminPageReviewCode`, never inside a page;
 //   - `Page.html` (the "This link doesn't work" / "Something went wrong" page: `<?= heading ?>`,
 //     `<?= note ?>`), `Links.html` (the owner's Links window) and `HandOver.html` (the Hand over customers window).
 //
@@ -103,6 +104,22 @@ function minifyScript(script, minify, wrap) {
   return trimEnd(out.code);
 }
 
+/**
+ * The admin pages' script, minified with unused top-level code removed: `ADMIN` is fixed to `true` (the one place it is declared,
+ * client/shared/state.js, is dropped from the script) so every `ADMIN ? admin : salesman` choice folds away, and what only the
+ * salesman's half used then has no reference left. Only lexical references count (nothing here is called by a name in a string).
+ * @param {string} script
+ */
+function shakeScript(script) {
+  const decl = 'var ADMIN = !!data.admin;';
+  if (!script.includes(decl)) throw new Error('client/shared/state.js: the ADMIN declaration changed; update shakeScript in scripts/build.js');
+  const out = esbuild.buildSync({
+    stdin: { contents: script.replace(decl, '') }, bundle: true, write: false, minify: true, treeShaking: true, format: 'iife',
+    define: { ADMIN: 'true' }, target: TARGET, charset: 'utf8', legalComments: 'none',
+  });
+  return trimEnd(out.outputFiles[0].text);
+}
+
 /** @param {string} css @param {boolean} minify */
 function minifyStyles(css, minify) {
   if (!minify) return css;
@@ -112,7 +129,7 @@ function minifyStyles(css, minify) {
 /**
  * Puts a page together: the skeleton's three marks (`<!--@STYLE-->`, `<!--@SCRIPT-->`, `<!--@LOGO-->`,
  * and for a variant `<!--@MARKUP-->`), then markup tidying, then the minified styles and script.
- * @param {{ skeleton: string, markup?: string, css: string, js?: string, wrapJs?: boolean, minify: boolean }} o
+ * @param {{ skeleton: string, markup?: string, css: string, js?: string, wrapJs?: boolean, shake?: boolean, minify: boolean }} o
  */
 function assemble(o) {
   let html = o.skeleton;
@@ -124,7 +141,7 @@ function assemble(o) {
   const css = minifyStyles(o.css, o.minify);
   html = html.replace('@@CSS@@', () => css);
   if (o.js !== undefined) {
-    const js = minifyScript(o.js, o.minify, !!o.wrapJs);
+    const js = o.shake && o.minify ? shakeScript(o.js) : minifyScript(o.js, o.minify, !!o.wrapJs);
     // A script and the page's template must never meet: nothing in it may end the element or open a scriptlet.
     if (/<\/script|<!--|<\?/i.test(js)) throw new Error('the page script holds "</script", "<!--" or "<?"');
     html = html.replace('@@JS@@', () => js);
@@ -142,8 +159,24 @@ function buildPage(variant, minify = true) {
     css: clientStyles(variant),
     js: `${script}\n${globalsSource(script, variant)}`,
     wrapJs: true,
+    shake: variant !== 'RepPage',
     minify,
   });
+}
+
+/**
+ * The admin's laptop Review (spec 017 M5): its code and styles as ONE function, in `ReviewCode.html`. It is not part of any page:
+ * `adminPageReviewCode` hands it to the v2 admin page when the Admin opens Summary on a wide screen, so a phone never downloads
+ * it. It works through the page's `window.AX` (built in client/admin2/core.js); its styles are put in by the code itself.
+ * @param {boolean} [minify]
+ */
+function buildReview(minify = true) {
+  const css = minifyStyles(trimEnd(read('review/review.css')), minify);
+  const code = trimEnd(read('review/review.js')).replace("'@@CSS@@'", () => JSON.stringify(css));
+  if (code.includes('@@CSS@@')) throw new Error('client/review/review.js: the styles mark is missing');
+  const js = minifyScript(`(function(X){\n${code}\n})(window.AX);`, minify, false);
+  if (/<\/script|<!--|<\?/i.test(js)) throw new Error('the Review script holds "</script", "<!--" or "<?"');
+  return js;
 }
 
 /** @param {boolean} [minify] */
@@ -184,6 +217,7 @@ function build(options = {}) {
       if (name.endsWith('.js') || name === 'appsscript.json') put(name, fs.readFileSync(path.join(SRC, name)));
     }
     for (const variant of Object.keys(VARIANTS)) put(`${variant}.html`, buildPage(variant, minify));
+    put('ReviewCode.html', buildReview(minify));
     put('Page.html', buildError(minify));
     put('Links.html', buildLinks(minify));
     put('HandOver.html', buildHandOver(minify));
@@ -213,7 +247,7 @@ function build(options = {}) {
   return sizes;
 }
 
-module.exports = { globalNames, build, buildPage, buildLinks, buildHandOver, buildError, clientScript, sharedScript, clientStyles, VARIANTS, SHARED_JS, CLIENT, DIST, ROOT };
+module.exports = { globalNames, build, buildPage, buildReview, buildLinks, buildHandOver, buildError, clientScript, sharedScript, clientStyles, VARIANTS, SHARED_JS, CLIENT, DIST, ROOT };
 
 if (require.main === module) {
   const sizes = build();

@@ -67,7 +67,7 @@ test('the only public functions are the 36 specs 002 to 017 list', () => {
     .filter((name) => typeof src.sandbox[name] === 'function' && !name.endsWith('_'));
   assert.deepEqual(publicFunctions.sort(), [
     'adminPageCancelOrder', 'adminPageDaily', 'adminPageEditParty', 'adminPageEditSite', 'adminPageFixOrder', 'adminPageLoad',
-    'adminPagePartyHistory', 'adminPageSaveStatus', 'adminPageSearchIndex', 'adminPageSiteHistory', 'adminPageSummary', 'adminPageUpdateSite',
+    'adminPagePartyHistory', 'adminPageReview', 'adminPageReviewCode', 'adminPageSaveStatus', 'adminPageSearchIndex', 'adminPageSiteHistory', 'adminPageSummary', 'adminPageUpdateSite',
     'doGet', 'menuCheckSetup', 'menuHandOver', 'menuLinks', 'menuMigrateV2', 'menuPreviewV2', 'menuRefreshSalesmen', 'onOpen',
     'ownerCancelLink', 'ownerHandOver', 'ownerHandOverList', 'ownerHandOverOptions', 'ownerListLinks', 'ownerNewLink',
     'repAddSite', 'repCheckPhone', 'repEditSite', 'repLoad', 'repSaveStatus', 'repScoreboard', 'repSiteHistory', 'repSnoozeSite',

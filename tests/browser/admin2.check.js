@@ -14,7 +14,7 @@ try { ({ chromium } = require('playwright')); } catch (e) { console.log('SKIPPED
 
 const { buildWorld, stub, ADMIN, RIA, TODAY, MONTH, short, dayKey } = require('./admin2-world');
 const ADMIN_CALLS = ['adminPageLoad', 'adminPageUpdateSite', 'adminPageSaveStatus', 'adminPageSearchIndex', 'adminPageSiteHistory',
-  'adminPagePartyHistory', 'adminPageEditSite', 'adminPageEditParty', 'adminPageFixOrder', 'adminPageCancelOrder', 'adminPageSummary', 'adminPageDaily'];
+  'adminPagePartyHistory', 'adminPageEditSite', 'adminPageEditParty', 'adminPageFixOrder', 'adminPageCancelOrder', 'adminPageSummary', 'adminPageDaily', 'adminPageReview', 'adminPageReviewCode'];
 
 async function run(browser, view, shots) {
   const label = `${view.width}px`;
@@ -56,6 +56,11 @@ async function run(browser, view, shots) {
   assert.equal(await page.textContent('#idleBanner'), 'Everyone has logged real work today.');
   assert.deepEqual(await texts('#sites .rep-row'), ['RIA2 real saves (1 new site, 1 update) · 2 snoozes', 'AUR4 real saves (4 new sites)', 'SH1 real save (1 update) · 3 snoozes']);
   assert.equal((await texts('#sites .feed')).filter((t) => /Snoozed to/.test(t)).length, 5);
+  // the feed is one list, newest first across everyone (not grouped by salesman)
+  const times = (await texts('#sites .feed .when')).map((t) => t.slice(0, 5));
+  assert.ok(times.length >= 8, 'a feed of several salesmen');
+  assert.deepEqual(times, times.slice().sort().reverse(), `feed newest first: ${times}`);
+  assert.ok(new Set((await texts('#sites .feed .when')).map((t) => t.split(' · ')[1])).size >= 3, 'three salesmen share the one list');
   await shot('today');
 
   // ---- Red flags: every pill, its number against the sheet ----
@@ -86,22 +91,39 @@ async function run(browser, view, shots) {
   const type = async (text) => { await page.fill('#search', text); await page.waitForTimeout(250); };
   await type('late');
   assert.deepEqual(await texts('#sites .a-sub'), ['Customers · 1', 'Sites · 1']);
+  assert.ok((await texts('#sites .srow mark')).some((m) => /^late$/i.test(m)), 'the matched text is marked');
+  assert.match(await page.textContent('#sites .srow[data-site] .l2'), /^RIA/, 'a site row: salesman · customer');
+  assert.ok(await page.locator('#sites .srow[data-site] .fu.late').count() > 0, 'a late follow-up is in red');
   await type('0333 111 2222');
-  assert.ok((await texts('#sites .card.sc .name')).includes('Big Cold'), 'an earlier contact\'s number finds the site');
-  assert.ok((await texts('#sites .card.sc .name')).includes('Old Lead'));
+  assert.ok((await texts('#sites .srow .nm')).includes('Big Cold'), 'an earlier contact\'s number finds the site');
+  assert.ok((await texts('#sites .srow .nm')).includes('Old Lead'));
   await type('گلبرگ');
-  assert.ok((await texts('#sites .card.sc .name')).includes('گلبرگ مال'), 'Urdu text');
+  assert.ok((await texts('#sites .srow .nm')).includes('گلبرگ مال'), 'Urdu text');
   await type('');
   await page.selectOption('#flt-rep', 'AUR');
   assert.match(await page.textContent('#sites .a-sub'), /^Customers · 6$/, 'AUR has 6 customers');
   await shot('search-filter');
+  // compact scan rows: no buttons in a result, at least 8 rows in one screen, the found text marked
+  assert.equal(await page.locator('#sites .srow button, #sites .srow a').count(), 0, 'no Call / WhatsApp buttons in the results');
+  assert.equal(await page.locator('#sites .card').count(), 0, 'results are rows, not cards');
+  const seen = await page.evaluate(() => {
+    const first = document.querySelector('.slist');
+    scrollTo(0, first.getBoundingClientRect().top + scrollY - document.querySelector('.top').getBoundingClientRect().height - 36);
+    const top = document.querySelector('.top').getBoundingClientRect().bottom;
+    return [...document.querySelectorAll('.srow')].filter((r) => { const b = r.getBoundingClientRect(); return b.top >= top - 1 && b.bottom <= innerHeight; }).length;
+  });
+  assert.ok(seen >= 8, `at least 8 result rows in one screen (${label}): ${seen}`);
+  await page.evaluate(() => scrollTo(0, 0));
+  const row1 = await page.textContent('#sites .srow[data-party]');
+  assert.match(row1, /^.+ · .*(AUR)/, `a customer row says its salesman: ${row1}`);
+  assert.match(await page.textContent('#sites .srow[data-party] .l2'), /^AUR · [\w ]*· \d{4} …\d{4} · \d+ orders?( · Rs\. [\d,]+)?$|^AUR · [\w ]*· no number · \d+ orders?/, 'Name line 2: salesman · region · masked number · orders · Rs.');
   await page.selectOption('#flt-stage', 'Won (Order)');
   assert.deepEqual((await texts('#sites .a-sub')).slice(0, 2), ['Customers · 4', 'Sites · 4']);
   await page.selectOption('#flt-stage', '');
   await page.selectOption('#flt-rep', '');
   await page.selectOption('#flt-region', 'Center');
   await page.selectOption('#flt-product', 'Tile Grouts');
-  assert.deepEqual(await texts('#sites .card.sc .name').then((n) => n.filter((x) => x === 'Big Cold')), ['Big Cold', 'Big Cold']);
+  assert.deepEqual(await texts('#sites .srow .nm').then((n) => n.filter((x) => x === 'Big Cold')), ['Big Cold', 'Big Cold']);
   await page.selectOption('#flt-region', '');
   await page.selectOption('#flt-product', '');
   await shot('search');
@@ -109,7 +131,7 @@ async function run(browser, view, shots) {
 
   // ---- A customer: its sites, orders, History, Edit, Fix, Cancel ----
   await type('Won Mall');
-  await page.click('.card.party');
+  await page.click('.srow[data-party]');
   assert.equal(await page.textContent('#partyHead h2'), 'Won Mall');
   assert.deepEqual(await texts('#partyBody .a-sub'), ['Open sites · 0', 'Orders · 2 · Rs. 540,000', 'Closed sites · 1']);
   assert.equal(await page.locator('#partyBody .card.order').count(), 2);
@@ -180,12 +202,25 @@ async function run(browser, view, shots) {
   await page.waitForSelector('#dailyText:not([hidden])');
   assert.match(await page.textContent('#dailyText'), /\S/);
   await page.click('#dailyBack');
+  const wide = view.width >= 900;
   await tab('sum');
-  await page.waitForSelector('#sumBody:not([hidden])');
-  assert.equal(await page.isVisible('#sumWa'), true);
-  await shot('summary');
-  await page.click('#sumBack');
-  await page.waitForSelector('#adminTabs:not([hidden])');
+  if (wide) {
+    // a wide screen: the Review (its own check: review.check.js); the phone's Summary screen is not shown
+    await page.waitForSelector('#rvRoot .rv-kpis');
+    assert.equal(await page.isHidden('#sumView'), true);
+    assert.equal(await page.isVisible('#adminTabs'), true, 'the tabs stay on the Review');
+    await shot('review');
+    await tab('today');
+    await page.waitForSelector('#listView:not([hidden])');
+  } else {
+    await page.waitForSelector('#sumBody:not([hidden])');
+    assert.equal(await page.isVisible('#sumWa'), true);
+    await shot('summary');
+    await page.click('#sumBack');
+    await page.waitForSelector('#adminTabs:not([hidden])');
+    assert.equal(await page.evaluate(() => !!document.getElementById('rvDrawer') && 1), false, 'a phone never loads the Review');
+    assert.equal((await page.evaluate(() => window.__calls)).filter((c) => /^adminPageReview/.test(c)).length, 0, 'a phone never asks for the Review or its code');
+  }
   assert.deepEqual(errors, [], `no page errors (${label})`);
   await context.close();
   console.log(`admin2 check ok at ${label}`);

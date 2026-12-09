@@ -2,7 +2,7 @@
 // Tabs: Today, Search, Red flags, Team, Summary. Screens on top of a tab: a customer (party), a site (the shared
 // one), History (ahist), a form (aform), the Daily message, the Summary. A.nav keeps where each screen on top came from.
 var A = { tab: 'today', drill: null, todayRep: '', flag: 'late', flagRep: '', lostReason: '', loadedAt: Date.now(), tabScroll: 0,
-  nav: [], idx: null, idxBusy: 0, idxBad: '', idxOld: 0, idxAfter: [], sf: {}, show: {}, party: '', ver: 0, v: '', u: '' };
+  nav: [], idx: null, idxBusy: 0, idxBad: '', idxOld: 0, idxAfter: [], sf: {}, words: [], show: {}, party: '', ver: 0, v: '', u: '' };
 var A_TABS = [['today', 'Today'], ['search', 'Search'], ['flags', 'Red flags'], ['team', 'Team'], ['sum', 'Summary']];
 // coming back after 10 minutes refreshes by itself
 var A_REFRESH_MS = 10 * 60 * 1000;
@@ -32,6 +32,8 @@ function aBack() {
   if (screen === 'list' && A.drill) { $('drillBack').click(); return true; }
   if (screen === 'daily') { showList(true); return true; }
   if (/^(party|ahist|aform)$/.test(screen)) { $(screen + 'Back').click(); return true; }
+  // the laptop Review (M5): its drawer closes first, then the Review itself
+  if (screen === 'review') { if (!(A.rv && A.rv.back())) showList(true); return true; }
   return false;
 }
 // Where a screen on top came from, and showing it again.
@@ -40,6 +42,7 @@ function aShowPoint(p) {
   if (p.s === 'party') aShowParty(p.id);
   else if (p.s === 'site') showSite(p.id, null, 1);
   else if (p.s === 'ahist') { showOnly('ahist'); aHistDraw(); }
+  else if (p.s === 'review') { showOnly('review'); A.rv.restore(); }
   else { showOnly('list'); renderList(); scrollTo(0, listScroll); }
 }
 // What a reply says about the pages' version (spec 017 §8.2.7): an old page shows a reload bar once its queue is empty.
@@ -53,7 +56,7 @@ function aVerBar() {
   b.href = (A.u || '') + '?k=' + k;
 }
 function aRedrawScreen() {
-  if (screen === 'list') renderList(); else if (screen === 'party') aPartyDraw();
+  if (screen === 'list') renderList(); else if (screen === 'party') aPartyDraw(); else if (screen === 'review' && A.rv) A.rv.refresh();
 }
 
 function adminStart() {
@@ -118,7 +121,7 @@ function adminStart() {
   };
   var site = showSite;
   showSite = (id, entry, same) => {
-    if (!same && /^(party|ahist)$/.test(screen)) aPush();
+    if (!same && /^(party|ahist|review)$/.test(screen)) aPush();
     site(id, entry, same);
   };
 }
@@ -127,7 +130,9 @@ function adminShowOnly(name) {
   // Summary opens on the team (not back from a site)
   if (name === 'summary' && !sum.o) A_SUM.rep = '';
   var onList = name === 'list', s = name === 'site' && siteById(openId);
-  $('adminTabs').hidden = !onList;
+  // (the laptop Review keeps the tabs, with Summary the one picked)
+  $('adminTabs').hidden = !(onList || name === 'review');
+  if (name === 'review') A_TABS.forEach((t) => { $('atab-' + t[0]).setAttribute('aria-selected', t[0] === 'sum' ? 'true' : 'false'); });
   $('refresh').hidden = !onList;
   $('summary').hidden = $('newSite').hidden = $('tabs').hidden = true;
   $('editDetails').hidden = $('history').hidden = name !== 'site';
@@ -165,10 +170,16 @@ function adminLoaded() {
 }
 // (leaving a tapped list: its step back goes too, so Back on a tab leaves as on his list)
 function adminPickTab(name) {
+  if (screen === 'review') {
+    if (name === 'sum') return;
+    if (A.rv) A.rv.hide();
+    showList(true);
+  }
   if (name === 'sum') {
     if (A.drill) back1();
     A.drill = null;
-    return $('summary').onclick();
+    // a wide screen: the Review (its code comes when it is first wanted); a phone: the Summary screen
+    return innerWidth >= 900 ? aReviewOpen() : $('summary').onclick();
   }
   if (A.drill) back1();
   A.tab = name; A.drill = null; shownCount = PAGE_SIZE; A.show = {};
@@ -213,4 +224,36 @@ function adminSaved(entry, r) {
   }
   if (r.contact) data.feed.unshift({ time: aClock(), by: 'admin', site: s.id, name: s.name, action: 'contact', note: r.contact });
   aIdxSite(s);
+}
+// ---- The laptop Review (spec 017 M5): its code comes only on a wide screen, on first use, and works through window.AX ----
+function aReviewOpen() {
+  if (!data.sites) return;
+  fwd();
+  showOnly('review');
+  if (A.rv) return A.rv.show();
+  var root = $('rvRoot');
+  function bad(text) {
+    root.textContent = '';
+    root.className = 'empty';
+    root.put(el('div', text));
+    var again = root.put(el('button', 'Try again', 'plain'));
+    again.id = 'rvLoadRetry';
+    again.onclick = () => { root.textContent = 'Getting the review…'; aReviewLoad(root, bad); };
+  }
+  root.className = 'empty';
+  root.textContent = 'Getting the review…';
+  aReviewLoad(root, bad);
+}
+function aReviewLoad(root, bad) {
+  gs((r) => {
+    if (!(r && r.ok && r.js)) return bad((r && r.message) || 'Something went wrong. Try again.');
+    window.AX = { A: A, k: k, el: el, $: $, rs: rs, gs: gs, readable: readable, toast: toast, shortDay: shortDay, showPhone: showPhone, todayKey: todayKey,
+      isOpenSite: isOpenSite, coldDays: coldDays, siteById: siteById, getSum: getSum, sum: sum, pill: pill,
+      fwd: () => { fwd(); }, back1: () => { back1(); }, screen: () => screen, aIndexLoad: (f) => { aIndexLoad(f); }, aPartyOf: aPartyOf,
+      aEditSite: (id) => { aEditSite(id); }, aEditParty: (id) => { aEditParty(id); }, showSite: (id) => { showSite(id); } };
+    var s = document.createElement('script');
+    s.textContent = r.js;
+    document.head.appendChild(s);
+    if (A.rv && screen === 'review') A.rv.show(); else bad('Something went wrong. Try again.');
+  }, (e) => { e = readable(e); bad(/no signal/.test(e) ? "Couldn't get the review: no signal." : e); }).adminPageReviewCode(k);
 }

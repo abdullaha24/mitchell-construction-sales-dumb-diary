@@ -32,8 +32,10 @@ const D = new Date('2026-11-04T05:00:00Z');
  */
 const SALESMAN_PIN = 78000;
 const ADMIN_PIN = 90000;
-/** Spec 017 M4: the v2 admin page (AdminPage2): search, red flags, customers, History and forms. Aim 85,000 (§8.2.9): measured 107,000 (see spec §10). */
-const ADMIN2_PIN = 110000;
+/** Spec 017 M4: the v2 admin page (AdminPage2): search, red flags, customers, History and forms. Aim 85,000 (§8.2.9): measured 109,700 after the M5 polish (spec §11). The laptop Review is not in it. */
+const ADMIN2_PIN = 111000;
+/** Spec 017 M5: the laptop Review's code (ReviewCode.html), fetched on a wide screen only. */
+const REVIEW_PIN = 30000;
 
 ensureBuilt();
 const read = (name) => fs.readFileSync(path.join(DIST_DIR, `${name}.html`), 'utf8');
@@ -119,9 +121,9 @@ test('built pages: no comment, no indentation, only `data` left as a scriptlet; 
   assert.equal(read('HandOver').match(/<\?/), null, 'the Hand over window has no scriptlet');
 });
 
-test('dist/ holds the server code byte for byte, the six built pages, and nothing else', () => {
+test('dist/ holds the server code byte for byte, the six built pages, the Review code, and nothing else', () => {
   const srcFiles = fs.readdirSync(SRC_DIR).filter((n) => n.endsWith('.js') || n === 'appsscript.json');
-  assert.deepEqual(fs.readdirSync(DIST_DIR).sort(), [...srcFiles, 'AdminPage.html', 'AdminPage2.html', 'HandOver.html', 'Links.html', 'Page.html', 'RepPage.html'].sort());
+  assert.deepEqual(fs.readdirSync(DIST_DIR).sort(), [...srcFiles, 'AdminPage.html', 'AdminPage2.html', 'HandOver.html', 'Links.html', 'Page.html', 'RepPage.html', 'ReviewCode.html'].sort());
   for (const name of srcFiles) {
     assert.ok(fs.readFileSync(path.join(DIST_DIR, name)).equals(fs.readFileSync(path.join(SRC_DIR, name))), `${name} is copied as it is`);
   }
@@ -152,6 +154,8 @@ test(`built sizes: the salesman's page at most ${SALESMAN_PIN} bytes, the admin'
   const salesman = Buffer.byteLength(read('RepPage'));
   const admin = Buffer.byteLength(read('AdminPage'));
   assert.ok(Buffer.byteLength(read('AdminPage2')) <= ADMIN2_PIN, `v2 admin's page: ${Buffer.byteLength(read('AdminPage2'))} bytes built`);
+  assert.ok(Buffer.byteLength(read('ReviewCode')) <= REVIEW_PIN, `the Review's code: ${Buffer.byteLength(read('ReviewCode'))} bytes built`);
+  for (const page of ['RepPage', 'AdminPage', 'AdminPage2']) assert.ok(!read(page).includes('rv-kpis'), `${page} carries none of the Review's code`);
   assert.ok(salesman <= SALESMAN_PIN, `salesman's page: ${salesman} bytes built`);
   assert.ok(admin <= ADMIN_PIN, `admin's page: ${admin} bytes built`);
   // The build really minifies: well under half of the readable sources' size is not the point, but the markup,
