@@ -30,3 +30,5 @@ verReload
 tempPartyOf
 verSeen
 sending
+openEditDetails
+saveEditDetails

@@ -384,3 +384,24 @@ test('M3 fix round 1 (#2): a customer made by an ORDER whose save half-wrote is 
   assert.equal(r.ok, true, r.message);
   assert.equal(w.rows('Orders').slice(-1)[0].party_id, real);
 });
+
+test('M3 fix round 2 (#4): an order on a site named by its temporary ID ("new-<save id>") goes to the site that save made, landed or half-written', () => {
+  for (const half of [false, true]) {
+    const w = world();
+    const party = w.partyOf('S000001');
+    const made = `newsitesave000${half ? 'h' : 'n'}1`;
+    const input = { name: 'Field Visit', buyerType: 'Dealer', contactName: 'Z', phone: '0301 7654322', partyId: party, followUp: 'tomorrow', stage: 'Visited / Lead', saveId: made };
+    if (half) {
+      const orig = w.s.appendRows_;
+      let armed = true;
+      w.s.appendRows_ = function (sheet) { if (armed && /Activity/.test(sheet.getName())) { armed = false; throw new Error('Service error'); } return orig.apply(this, arguments); };
+      assert.throws(() => w.s.repAddSite(W.RIA, input), /Something went wrong/);
+      w.s.appendRows_ = orig;
+    } else assert.equal(plain(w.s.repAddSite(W.RIA, input)).ok, true);
+    const real = w.rows('Sites').find((s) => s.site_name === 'Field Visit').site_id;
+    const r = plain(w.s.repAddOrder(W.RIA, { partyId: party, siteId: `new-${made}`, value: '30000', terms: 'Cash', saveId: sid() }));
+    assert.equal(r.ok, true, `${half ? 'half-written' : 'landed'}: ${r.message}`);
+    assert.equal(w.rows('Orders').slice(-1)[0].site_id, real);
+    assert.equal(site(w, real).stage, 'Won (Order)');
+  }
+});

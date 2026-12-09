@@ -33,13 +33,14 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     fs.writeFileSync(file, world.s.doGet({ parameter: { k: RIA } }).getContent());
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const page = await context.newPage();
-    await page.exposeFunction('__server', (name, argsJson) => JSON.stringify(world.s[name](...JSON.parse(argsJson))));
+    const calls = [];
+    await page.exposeFunction('__server', (name, argsJson) => { calls.push(name); return JSON.stringify(world.s[name](...JSON.parse(argsJson))); });
     await page.addInitScript(stub);
     page.on('pageerror', (e) => { errors.push(e.message); console.error('page error:', e.message); });
     if (before) await before(page, world);
     await page.goto(`file://${file}`);
     await page.waitForFunction(() => window.fresh);
-    return { world, page, context, file };
+    return { world, page, context, file, calls };
   }
   const settled = (page) => page.waitForFunction(() => !queue.some((q) => q.status !== 'failed'), null, { timeout: 20000 });
   const sheet = (page, sel) => page.locator(`#snoozeSheet ${sel}`);
@@ -176,6 +177,8 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await page.evaluate(() => { openOrder(data.parties[0].id); F.st.siteId = 'direct'; F.st.value = '6000'; F.st.terms = 'Cash'; saveOrderForm(); });
     assert.equal(await page.evaluate(() => queue[1].input.orderDay), TODAY, 'Today is sent as its day');
     // Fix: the day too
+    // (their first sends fail offline by themselves: signal comes back only after that, as it would)
+    await page.waitForFunction(() => queue.length === 2 && queue.every((q) => q.status === 'failed'));
     await page.evaluate(() => { window.__offline = false; });
     await page.evaluate(() => resend(1));
     await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
@@ -278,6 +281,96 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     const draft = await page.evaluate(() => ({ site: fetchStored(DRAFT_KEY + '.f.site'), old: localStorage.getItem(DRAFT_KEY) }));
     assert.equal(draft.old, null, 'the v18 draft goes');
     assert.deepEqual([draft.site.name, draft.site.np.phone, draft.site.np.buyerType], ['Half Tower', '0301 5550000', 'Dealer']);
+    await context.close();
+  }
+
+  // ---- 12. A site added offline and an order on it (taken on the spot): the order waits for the site, then names its real ID ----
+  {
+    const { world, page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => {
+      const p = data.parties.find((x) => x.phone);
+      openSiteForm(p.id);
+      F.st.name = 'Spot Visit'; F.st.follow = 'tomorrow';
+      saveSiteForm();
+      if (F && F.noNum) saveSiteForm();
+    });
+    const tempSite = await page.evaluate(() => data.sites.find((s) => s.name === 'Spot Visit').id);
+    assert.match(tempSite, /^new-/);
+    await page.evaluate((id) => {
+      const s = siteById(id);
+      openOrder(s.party);
+      pickOrderSite(F.st, id);
+      F.st.value = '30000'; F.st.terms = 'Cash';
+      saveOrderForm();
+    }, tempSite);
+    assert.equal(await page.evaluate(() => queue.length), 2);
+    // (the first send fails offline by itself: signal comes back only after that, as it would)
+    await page.waitForFunction(() => queue[0].status === 'failed');
+    await page.evaluate(() => { window.__offline = false; resend(1); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
+    const spot = world.rows('Sites').find((s) => s.site_name === 'Spot Visit');
+    assert.equal(spot.stage, 'Won (Order)');
+    const ord = world.rows('Orders').filter((o) => o.site_id === spot.site_id);
+    assert.deepEqual(ord.map((o) => [o.value_rs, o.source]), [[30000, 'pipeline']]);
+    assert.equal(await page.evaluate(() => data.sites.filter((s) => /^new-/.test(s.id)).length), 0);
+    assert.equal(await page.evaluate((id) => siteById(id).stage, spot.site_id), 'Won (Order)');
+    await context.close();
+  }
+
+  // ---- 13. An Edit customer for a customer still being saved waits for its save; Edit details sends the main contact it saw ----
+  {
+    const { world, page, context, calls } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Wait Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654399' };
+      F.st.name = 'Wait Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm();
+      if (F && F.noNum) saveSiteForm();
+    });
+    const temp = await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).map((p) => p.id)[0]);
+    await page.evaluate((p) => { openEditParty(p); F.st.contactName = 'Zed K'; saveEditParty(); }, temp);
+    await page.waitForFunction(() => queue.length === 2 && queue[0].status === 'failed');
+    await page.evaluate(() => { window.__offline = false; queue[0].wait = Date.now() + clockGap + 60000; queue[1].status = 'saving'; sendNext(); });
+    await page.waitForTimeout(500);
+    assert.ok(!calls.includes('repEditParty'), 'the edit is not sent while its customer\'s own save waits');
+    await page.evaluate(() => { queue[0].wait = 0; resend(1); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
+    assert.equal(world.rows('Parties').find((p) => p.party_name === 'Wait Co').contact_name, 'Zed K');
+    // Edit details sends the main contact it saw (so a change made meanwhile is noticed)
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => { const s = data.sites.find((x) => x.name === 'Wait Tower'); openEditDetails(s.id); F.st.name = 'Wait Tower B'; saveEditDetails(); });
+    const seen = await page.evaluate(() => queue[0].input.seen);
+    assert.deepEqual(seen, { contact: { name: 'Zed K', phone: '923017654399' } });
+    await context.close();
+  }
+
+  // ---- 14. "Not sure" on a save that made a temporary customer: what waits for it is renamed to the new save's customer ----
+  {
+    const { world, page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Resave Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654388' };
+      F.st.name = 'Resave Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm();
+      if (F && F.noNum) saveSiteForm();
+    });
+    const temp = await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).map((p) => p.id)[0]);
+    await page.evaluate((p) => { openOrder(p); F.st.siteId = 'direct'; F.st.value = '12000'; F.st.terms = 'Cash'; saveOrderForm(); }, temp);
+    await page.waitForFunction(() => queue[0].status === 'failed');
+    await page.evaluate(() => { const e = queue[0]; e.dead = 1; e.refused = 1; e.message = 'Not sure it was saved. Open it to check.'; retry(e); });
+    const now = await page.evaluate(() => ({ id: F.st.saveId, dep: queue.map((q) => [q.fn, q.input.partyId || '']).filter((x) => x[0] === 'repAddOrder')[0][1] }));
+    assert.equal(now.dep, `p-${now.id}`, 'the order waits for the NEW save of the customer');
+    await page.evaluate(() => { window.__offline = false; });
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => queue.filter((q) => q.status === 'saving').length), 1, 'it waits while he has not saved again');
+    await page.evaluate(() => { saveSiteForm(); if (F && F.noNum) saveSiteForm(); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
+    const party = world.rows('Parties').find((p) => p.party_name === 'Resave Co');
+    assert.ok(party);
+    assert.equal(world.rows('Orders').filter((o) => o.party_id === party.party_id && o.value_rs === 12000).length, 1);
     await context.close();
   }
 

@@ -37,16 +37,36 @@ function realPartyId_(ref, activity, rep, others, diary) {
   /** @type {any} */
   let kept = {};
   try { kept = JSON.parse(PropertiesService.getScriptProperties().getProperty(`pending:${rep}:${saveId}`) || '{}'); } catch (e) { kept = {}; }
-  // (an order that made the customer: its `Orders` row carries the save ID)
+  // (an order that made the customer: its `Orders` row carries the save ID: a narrow read of that one column)
   if (diary) {
-    const row = readOrdersTail_(diary).rows.find((r) => text_(r.save_id) === saveId && tidyCode_(r.rep) === rep && text_(r.party_id));
-    if (row) return text_(row.party_id);
+    const order = orderSaved_(readOrdersTail_(diary, 0), rep, saveId);
+    if (order && text_(order.party_id)) return text_(order.party_id);
   }
   for (const tab of others || []) {
     const row = typeof kept.siteId === 'string' && kept.siteId ? tab.rows.find((r) => text_(r.site_id) === kept.siteId && tidyCode_(r.rep) === rep && text_(r.party_id)) : undefined;
     if (row) return text_(row.party_id);
   }
   return ref;
+}
+
+/**
+ * A site named by the temporary ID its page gave it ("new-<save id>": the save that adds it was still on its way when he
+ * saved an order on it) is the site THAT save made (its Activity row, or the pending entry of one that began writing);
+ * anything else is returned as it is.
+ * @param {any} ref
+ * @param {Tab} activity
+ * @param {string} rep
+ * @returns {any}
+ */
+function realSiteId_(ref, activity, rep) {
+  if (typeof ref !== 'string' || !/^new-[A-Za-z0-9_-]{8,}$/.test(ref)) return ref;
+  const saveId = ref.slice(4);
+  const made = savedRows_(activity, rep, saveId).rows.find((r) => text_(r.site_id));
+  if (made) return text_(made.site_id);
+  /** @type {any} */
+  let kept = {};
+  try { kept = JSON.parse(PropertiesService.getScriptProperties().getProperty(`pending:${rep}:${saveId}`) || '{}'); } catch (e) { kept = {}; }
+  return typeof kept.siteId === 'string' && kept.siteId ? kept.siteId : ref;
 }
 
 /**

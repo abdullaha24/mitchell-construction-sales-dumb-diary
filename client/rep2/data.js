@@ -146,12 +146,33 @@ function retargetParty(q, from, to) {
   if (c.site && c.site.party === from) c.site.party = to;
   if (c.pedit && c.pedit.id === from) c.pedit.id = to;
 }
-// A save that names a customer still being saved ("p-<save id>") waits for the save that makes it (hooks.wait, sendNext)
-function waitsForParty(e) {
-  var tp = tempPartyOf(e);
-  return !!tp && queue.some((q) => q !== e && q.id === tp.slice(2));
+// A save that names a customer ("p-<save id>") or a site ("new-<save id>") still being saved waits for the save that makes it
+// (hooks.wait, sendNext). Its creator may be one he must save again after "Not sure" (`awaiting`, 10 minutes at most).
+var awaiting = {};
+function waitsFor(e, tp, from) {
+  var id = tp.slice(from);
+  if (queue.some((q) => q !== e && q.id === id)) { delete awaiting[id]; return true; }
+  return Date.now() - (awaiting[id] || 0) < 6e5;
 }
-
+function waitsForParty(e) {
+  var tp = tempPartyOf(e), ts = tempSiteOf(e);
+  return (!!tp && waitsFor(e, tp, 2)) || (!!ts && waitsFor(e, ts, 4));
+}
+// His site added offline got its real ID: the saves waiting for it (an order on it) and what he sees name the real one
+function retargetSite(q, from, to) {
+  var c = q.card || {};
+  if (q.input && q.input.siteId === from) q.input.siteId = to;
+  if (q.siteId === from) q.siteId = to;
+  if (q.state && q.state.siteId === from) q.state.siteId = to;
+  if (c.order && c.order.site === from) c.order.site = to;
+  if (c.site && c.site.id === from) c.site.id = to;
+}
+function realSite(from, to) {
+  queue.forEach((q) => { retargetSite(q, from, to); });
+  data.orders.forEach((x) => { if (x.site === from) x.site = to; });
+  if (openId === from) openId = to;
+  saveQueue();
+}
 // "This customer was changed a moment ago": the customer as the sheet has it now is shown; what he typed stays, and the form
 // opens again on what the sheet has (its `seen`), so only his own changes are written (the server checks again).
 function changedParty(entry, p) {

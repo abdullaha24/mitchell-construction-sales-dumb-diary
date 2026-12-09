@@ -127,9 +127,10 @@ function checkOrderDay_(raw, todayKey) {
  * The bottom of `Orders` (the rows a save needs to see a save of its own that landed, and the highest IDs).
  * Never the whole tab (spec 017 §8.2.1).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {number} [limit] how many bottom rows to read (0: only the sheet and its columns, for a narrow `save_id` lookup)
  * @returns {Tab}
  */
-function readOrdersTail_(diary) {
+function readOrdersTail_(diary, limit = ORDERS_TAIL_ROWS) {
   const tabName = DIARY_TABS.orders;
   const sheet = diary.getSheetByName(tabName);
   if (!sheet) throw new Error(`The Sales Diary sheet has no '${tabName}' tab. Run Check setup.`);
@@ -137,10 +138,10 @@ function readOrdersTail_(diary) {
   const found = findColumns_(sheet.getRange(1, 1, 1, width).getValues(), DIARY_HEADERS[tabName], tabName);
   if (!found.ok) throw new Error(found.message);
   const last = sheet.getLastRow();
-  const top = Math.max(2, last - ORDERS_TAIL_ROWS + 1);
+  const top = Math.max(2, last - limit + 1);
   /** @type {Array<Object<string, any>>} */
   const rows = [];
-  if (last >= 2) {
+  if (last >= 2 && limit > 0) {
     sheet.getRange(top, 1, last - top + 1, width).getValues().forEach((line, i) => {
       if (line.every(isBlank_)) return;
       /** @type {Object<string, any>} */
@@ -747,7 +748,7 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     /** @type {Object<string, any> | null} */
     let siteRow = null;
     if (!isBlank_(input.siteId)) {
-      siteRow = findHisRow_(sites, input.siteId, rep);
+      siteRow = findHisRow_(sites, admin ? input.siteId : realSiteId_(input.siteId, activity, key), rep);
       if (!siteRow || (text_(siteRow.party_id) && text_(siteRow.party_id) !== partyId)) return fail_(NOT_YOURS_MESSAGE);
     }
     const before = siteRow ? currentSiteOf_(siteRow) : null;

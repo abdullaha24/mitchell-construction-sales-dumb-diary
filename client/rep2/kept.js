@@ -84,6 +84,8 @@ function wonStage() { return rules().closedStages.filter((st) => st !== rules().
 function repSaved(entry, r) {
   if (entry.card.x) xDone(entry, r);
   if (r.party && entry.fn !== 'repEditParty') realParty(entry, r.party);
+  // a site added offline got its real ID: the saves waiting for it (an order on it) name the real one
+  if (entry.fn === 'repAddSite' && r.site && r.site.id !== entry.card.id) realSite(entry.card.id, r.site.id);
   // (a win made an order on Google's side that his page doesn't hold: his orders come again)
   var won = !!r.site && r.site.stage === wonStage() && /^rep(UpdateSite|AddSite)$/.test(entry.fn);
   if (won) refreshAll();
