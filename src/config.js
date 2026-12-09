@@ -93,6 +93,13 @@ const SCHEMA_KEY = 'schema_version';
 /** Its value once `menuMigrateV2` has finished. */
 const SCHEMA_V2 = '2';
 
+/**
+ * The version of the pages this code serves (spec 017 §8.2.7). The v2 admin page gets it from `doGet` (as `data.v`);
+ * every v2 reply carries it as `appVersion`. A page whose own version differs from a reply's is an old one: it shows
+ * "New version — tap to reload" once its queue is empty. Change it when a page change must reach open pages.
+ */
+const APP_VERSION = '2.0';
+
 /** Where a new order's day may be: today, or this many days back (owner S17-12). Never the future. */
 const ORDER_DAYS_BACK = 7;
 /** `Orders.source`: `pipeline` (a site won), `direct` (straight to Won), `repeat` (a later order). */

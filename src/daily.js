@@ -252,6 +252,6 @@ function dailyFor_(diary, dayArg, now) {
 function adminPageDaily(k, day) {
   return forAdminPage_(() => {
     const { diary } = requireAdminLink_(k);
-    return dailyFor_(diary, day, new Date());
+    return withVersion_(diary, dailyFor_(diary, day, new Date()));
   });
 }

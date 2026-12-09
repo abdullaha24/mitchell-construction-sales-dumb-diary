@@ -60,13 +60,14 @@ function world(options = {}) {
 
 // ----------------------------------------------------------------------------------- Safety
 
-test('the only public functions are the 29 specs 002 to 017 list', () => {
+test('the only public functions are the 36 specs 002 to 017 list', () => {
   const { src } = world();
   const publicFunctions = Object.keys(src.sandbox)
     .filter((name) => !src.globalNamesBefore.has(name))
     .filter((name) => typeof src.sandbox[name] === 'function' && !name.endsWith('_'));
   assert.deepEqual(publicFunctions.sort(), [
-    'adminPageDaily', 'adminPageLoad', 'adminPageSaveStatus', 'adminPageSummary', 'adminPageUpdateSite',
+    'adminPageCancelOrder', 'adminPageDaily', 'adminPageEditParty', 'adminPageEditSite', 'adminPageFixOrder', 'adminPageLoad',
+    'adminPagePartyHistory', 'adminPageSaveStatus', 'adminPageSearchIndex', 'adminPageSiteHistory', 'adminPageSummary', 'adminPageUpdateSite',
     'doGet', 'menuCheckSetup', 'menuHandOver', 'menuLinks', 'menuMigrateV2', 'menuPreviewV2', 'menuRefreshSalesmen', 'onOpen',
     'ownerCancelLink', 'ownerHandOver', 'ownerHandOverList', 'ownerHandOverOptions', 'ownerListLinks', 'ownerNewLink',
     'repAddSite', 'repCheckPhone', 'repEditSite', 'repLoad', 'repSaveStatus', 'repScoreboard', 'repSiteHistory', 'repSnoozeSite',

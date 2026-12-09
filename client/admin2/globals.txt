@@ -1,0 +1,8 @@
+# The v2 admin page's own names the browser checks use (see client/globals.txt).
+A
+DM
+F
+H
+aDailyGo
+aSumCards
+aIndexLoad

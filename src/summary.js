@@ -964,7 +964,7 @@ function repSummary(k, period) {
 function adminPageSummary(k, period, since) {
   return forAdminPage_(() => {
     const { diary } = requireAdminLink_(k);
-    return teamSummaryFor_(diary, period, new Date(), since);
+    return withVersion_(diary, teamSummaryFor_(diary, period, new Date(), since));
   });
 }
 

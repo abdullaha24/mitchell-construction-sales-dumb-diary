@@ -5,7 +5,8 @@
 //
 // dist/ holds:
 //   - every `src/*.js` and `src/appsscript.json`, copied byte for byte;
-//   - `RepPage.html` (the salesman's page) and `AdminPage.html` (the admin's page): one complete
+//   - `RepPage.html` (the salesman's page), `AdminPage.html` (the admin's page) and `AdminPage2.html` (the admin's v2 page,
+//     spec 017 M4: served only once the sheet is on v2): one complete
 //     page each, its script and styles minified by esbuild as ONE unit (so every name the markup and
 //     the script share survives together). The only template scriptlet left in either is
 //     `<?= data ?>` (src/webapp.js fills it in);
@@ -34,7 +35,7 @@ const TARGET = ['es2020', 'chrome80', 'safari13'];
 const SHARED_JS = ['state', 'helpers', 'drafts', 'queue', 'sync', 'list-basics', 'snooze', 'areas', 'list', 'site',
   'update-rules', 'update', 'form', 'back', 'screens', 'summary'].map((n) => `shared/${n}.js`);
 
-/** @type {Object<string, { dir: string, js: string[] }>} */
+/** @type {Object<string, { dir: string, js: string[], css?: string[] }>} */
 const VARIANTS = {
   RepPage: {
     dir: 'rep',
@@ -43,6 +44,13 @@ const VARIANTS = {
   AdminPage: {
     dir: 'admin',
     js: ['core', 'summary', 'cards', 'drawing', 'today', 'daily', 'plan', 'team', 'late', 'month'].map((n) => `admin/${n}.js`),
+  },
+  // Spec 017 M4: the Admin's v2 screen (served for the owner's link only once the sheet is on v2); the Daily message is the
+  // v17 admin's own module, as it is.
+  AdminPage2: {
+    dir: 'admin2',
+    js: ['admin2/core.js', 'admin2/summary.js', 'admin/daily.js', 'admin2/today.js', 'admin2/search.js', 'admin2/flags.js', 'admin2/team.js', 'admin2/party.js'],
+    css: ['admin/admin.css', 'admin2/admin2.css'],
   },
 };
 
@@ -59,9 +67,10 @@ function clientScript(/** @type {string} */ variant) {
   return [...VARIANTS[variant].js, ...SHARED_JS].map((rel) => trimEnd(read(rel))).join('\n');
 }
 
-/** The unminified styles of a page: App's, then the variant's. */
+/** The unminified styles of a page: App's, then the variant's (`css`, else `<dir>/<dir>.css`). */
 function clientStyles(/** @type {string} */ variant) {
-  return `${trimEnd(read('styles.css'))}\n${trimEnd(read(`${VARIANTS[variant].dir}/${VARIANTS[variant].dir}.css`))}`;
+  const v = VARIANTS[variant];
+  return [trimEnd(read('styles.css'))].concat((v.css || [`${v.dir}/${v.dir}.css`]).map((rel) => trimEnd(read(rel)))).join('\n');
 }
 
 /** Names the browser checks use on `window` (client/globals.txt and the variant's own), one per line, `#` comments. */
@@ -123,7 +132,7 @@ function assemble(o) {
   return html;
 }
 
-/** @param {string} variant 'RepPage' | 'AdminPage' @param {boolean} [minify] */
+/** @param {string} variant 'RepPage' | 'AdminPage' | 'AdminPage2' @param {boolean} [minify] */
 function buildPage(variant, minify = true) {
   const v = VARIANTS[variant];
   const script = clientScript(variant);

@@ -473,3 +473,42 @@ M1 deploys on its own (no sheet change). M2's schema and migration are built and
 the live sheet**; M3–M5 build on top and deploy **together** at cutover, after the owner's OK to run
 `menuMigrateV2` live (dry-run shown to him first). Every milestone: builder → `npm run check` +
 `npm run check:browser` → cold review → fix rounds re-reviewed until clean.
+
+---
+
+## 10. M4 as built (Admin's v2 screen, 2026-12-09)
+
+**Where this section and §5 / §6 disagree, this section wins.** Built as its own page, `client/admin2/` → `dist/AdminPage2.html`;
+`doGet` serves it to the owner's link **only when `schema_version` = 2** (else the v17 `AdminPage.html`, unchanged). It reuses
+`client/shared/` (site screen, Update form, save queue, summaries) and the v17 Daily message module (`client/admin/daily.js`).
+
+- **Tabs** (phone and laptop, same tabs; wider layout from 900 px): **Today** (per salesman *real work* — new site, Update / stage move,
+  order — apart from *snoozes* and other edits; the idle banner counts real work only, "(only snoozes)"; feed with orders, fixes, cancels,
+  new customers; Daily message unchanged), **Search**, **Red flags**, **Team** (v17 Team + each salesman's last save day = the old Plan
+  tab, + Repeat orders), **Summary** (opens the shared summary screen; WhatsApp share, ‹ Prev / Next ›).
+- **Search**: `adminPageSearchIndex` is fetched when Search (or a customer) is first needed and kept (asked again after Refresh or 5 min).
+  Matches customers / sites / orders on names, contact names, phones (also earlier contacts), area, products, notes; Urdu works. Pills as
+  selects: Salesman · Region · Stage · Buyer type · Product. Results grouped Customers / Sites / Orders (6 each, "Show all").
+- **Red flags** (pills with the number each list holds): **Late** (oldest first; no date counts), **Going cold** (Sample / Quote, no real
+  update ≥ 7 days), **Zombies** (open, `push_count` ≥ 3), **Habits**, **Clashes & missing**. Habits (this month, per salesman, numbers in
+  plain words): `direct` = more than 75% of **at least 3** orders (all counted orders, `source = direct`; the minimum is my call: one order
+  of the month is not a habit); `noLost` = ≥ 14 distinct days of real work and no Lost move; `snooze` = snoozes > real updates (new site,
+  stage move, Update, order). Clashes: one number on **open** sites of ≥ 2 salesmen, main or earlier contact (stand-in numbers ignored),
+  Admin only; plus open sites with no number. No Rs. 5,000, Ugrahi or invoiced flags.
+- **Customer screen** (Party) and **site screen** for the Admin: Call / WhatsApp, Earlier contacts, open sites, orders (Fix / Cancel
+  order), closed sites, **History** (everyone's rows with who; 15 a page, More), **Edit customer**, **Edit details**, the existing Admin Update.
+  Reassign / Links stay in the Sheets menu; no nudges.
+- **Saves**: Update is the queue as in v17. Edit details, Edit customer, Fix and Cancel are **direct calls** (not queued) under one save ID
+  that changes with every edit; no signal keeps the ID (a resend is never run twice); a refusal, "changed a moment ago" and "Not sure it
+  was saved" show under the button with the record as the sheet has it. All follow the M1 rules (reads and IDs first, `gate.begin`, writes,
+  the `Activity` row last, `save_id` on every row). Edit details is `saveDetails_` run as `{ admin: true }` (any site; `Activity.rep` =
+  `admin`; never `worked_at`); Edit customer is `saveEditParty_` (`party_edited`; the old contact goes to Earlier contacts unless "No").
+- **Public functions** (all `requireAdminLink_` inside `forAdminPage_`): `adminPageLoad` (v2 parts when on v2), `adminPageSearchIndex`,
+  `adminPageSiteHistory`, `adminPagePartyHistory`, `adminPageEditSite`, `adminPageEditParty`, `adminPageFixOrder`, `adminPageCancelOrder`,
+  plus `adminPageUpdateSite`, `adminPageSaveStatus`, `adminPageSummary`, `adminPageDaily` (§6's list; the allow-list is 36).
+- **Version bar**: `APP_VERSION` in `src/config.js`; `doGet` puts it in the v2 admin page (`v`) with the web app address (`u`); every v2
+  reply carries `appVersion`; a differing one shows "New version — tap to reload" (`target="_top"`) once the queue is empty.
+- **Size**: `AdminPage2.html` measured **107,000 bytes** against the 85,000 aim (v17 admin page 88,013): the new tabs add about 19 KB
+  minified on top of a shared base that is already the whole of v17. Pinned at 110,000. Cutting it needs the shared salesman-only modules
+  split out of the admin build (M5 / cutover, with the laptop code on demand per §8.2.9).
+- Cards of the Admin's lists gain `party` and `push` on the v2 sheet; this month's `orders` list also holds a customer's orders with no site.

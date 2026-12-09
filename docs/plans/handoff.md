@@ -66,6 +66,7 @@ owner OK first**):
      `Orders`, and exact rupee-parity + idempotency unit tests.
    - **STOP before running `menuMigrateV2` on the live sheet**: get owner OK when M2–M5 are ready to cut over
      (or run additive M2 schema setup with owner OK).
+   **M4 — BUILT (worktree builder, 2026-12-09; not merged, not deployed):** the Admin's v2 screen as its own page `client/admin2/` → `dist/AdminPage2.html`, served to the owner's link only when `schema_version` = 2; `src/adminv2.js` (+ `saveDetails_` run as the admin in `sites.js`); 7 new public functions (allow-list 36); `APP_VERSION` + version bar; tests `adminv2.test.js`, `browser/admin2.check.js` (390 / 1280 px, in `check:browser`). Details and my calls (Habits minimum 3 orders; Clashes over open sites; direct saves for edits): spec 017 §10. `AdminPage2.html` is 107 KB vs the 85 KB aim (pin 110,000). Merge notes: `APP_VERSION` is in `config.js` (the salesman builder may add the same: keep one); `menu.test.js` list/count; `webapp.js` `renderLight_` and `doGet`.
 3. **M3 — Salesman v2 (4 Tabs + Outcome-First Logging + Anti-Gaming):**
    - 4 tabs: `Today's Chase` (strictly Overdue + Due Today, **no route planning/area filter** per `S17-4`),
      `Pipeline`, `Parties` + `Party Profile`, `Orders` (chronological order book).

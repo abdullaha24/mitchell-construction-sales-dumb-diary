@@ -32,6 +32,8 @@ const D = new Date('2026-11-04T05:00:00Z');
  */
 const SALESMAN_PIN = 78000;
 const ADMIN_PIN = 90000;
+/** Spec 017 M4: the v2 admin page (AdminPage2): search, red flags, customers, History and forms. Aim 85,000 (§8.2.9): measured 107,000 (see spec §10). */
+const ADMIN2_PIN = 110000;
 
 ensureBuilt();
 const read = (name) => fs.readFileSync(path.join(DIST_DIR, `${name}.html`), 'utf8');
@@ -111,15 +113,15 @@ test('built pages: no comment, no indentation, only `data` left as a scriptlet; 
     assert.ok(!/^\s*\/\//m.test(scripts[0]), `${who}: no // comment line`);
   }
   // Before Google fills it in, the one scriptlet of a page is the data; the error page's are its words.
-  for (const name of ['RepPage', 'AdminPage']) assert.deepEqual(read(name).match(/<\?[^?]*\?>/g), ['<?= data ?>'], name);
+  for (const name of ['RepPage', 'AdminPage', 'AdminPage2']) assert.deepEqual(read(name).match(/<\?[^?]*\?>/g), ['<?= data ?>'], name);
   assert.deepEqual(read('Page').match(/<\?[^?]*\?>/g), ['<?= heading ?>', '<?= note ?>']);
   assert.equal(read('Links').match(/<\?/), null, 'the Links window has no scriptlet');
   assert.equal(read('HandOver').match(/<\?/), null, 'the Hand over window has no scriptlet');
 });
 
-test('dist/ holds the server code byte for byte, the five built pages, and nothing else', () => {
+test('dist/ holds the server code byte for byte, the six built pages, and nothing else', () => {
   const srcFiles = fs.readdirSync(SRC_DIR).filter((n) => n.endsWith('.js') || n === 'appsscript.json');
-  assert.deepEqual(fs.readdirSync(DIST_DIR).sort(), [...srcFiles, 'AdminPage.html', 'HandOver.html', 'Links.html', 'Page.html', 'RepPage.html'].sort());
+  assert.deepEqual(fs.readdirSync(DIST_DIR).sort(), [...srcFiles, 'AdminPage.html', 'AdminPage2.html', 'HandOver.html', 'Links.html', 'Page.html', 'RepPage.html'].sort());
   for (const name of srcFiles) {
     assert.ok(fs.readFileSync(path.join(DIST_DIR, name)).equals(fs.readFileSync(path.join(SRC_DIR, name))), `${name} is copied as it is`);
   }
@@ -130,14 +132,14 @@ test('the built markup has every element the readable build has (ids), and the s
   const unminified = path.join(require('node:os').tmpdir(), `sd-readable-${process.pid}`);
   build({ outDir: unminified, minify: false });
   try {
-    for (const name of ['RepPage', 'AdminPage']) {
+    for (const name of ['RepPage', 'AdminPage', 'AdminPage2']) {
       const ids = (html) => [...html.replace(/<script>[\s\S]*?<\/script>/g, '').matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]).sort();
       assert.deepEqual(ids(read(name)), ids(fs.readFileSync(path.join(unminified, `${name}.html`), 'utf8')), name);
       // Every id the script looks up with $('…') is still in the built script, as the string it was.
       const script = /<script>([\s\S]*?)<\/script>/.exec(read(name))[1];
       const wanted = new Set([...clientScript(name).matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]));
       // (esbuild drops functions nothing calls: the admin's page never draws the area suggestions of the New Site form.)
-      const unused = name === 'AdminPage' ? ['areaSuggest'] : [];
+      const unused = name === 'RepPage' ? [] : ['areaSuggest'];
       assert.deepEqual([...wanted].filter((id) => !script.includes(`"${id}"`) && !script.includes(`'${id}'`)), unused, `${name}: ids the script asks for`);
       assert.ok(wanted.size > 70, `${name}: ${wanted.size} ids looked up`);
     }
@@ -146,9 +148,10 @@ test('the built markup has every element the readable build has (ids), and the s
   }
 });
 
-test(`built sizes: the salesman's page at most ${SALESMAN_PIN} bytes, the admin's at most ${ADMIN_PIN}`, () => {
+test(`built sizes: the salesman's page at most ${SALESMAN_PIN} bytes, the admin's at most ${ADMIN_PIN}, the v2 admin's at most ${ADMIN2_PIN}`, () => {
   const salesman = Buffer.byteLength(read('RepPage'));
   const admin = Buffer.byteLength(read('AdminPage'));
+  assert.ok(Buffer.byteLength(read('AdminPage2')) <= ADMIN2_PIN, `v2 admin's page: ${Buffer.byteLength(read('AdminPage2'))} bytes built`);
   assert.ok(salesman <= SALESMAN_PIN, `salesman's page: ${salesman} bytes built`);
   assert.ok(admin <= ADMIN_PIN, `admin's page: ${admin} bytes built`);
   // The build really minifies: well under half of the readable sources' size is not the point, but the markup,
@@ -164,17 +167,17 @@ test('no top-level function or const name twice in a page\'s script modules (one
     for (const rel of modules) assert.ok(fs.existsSync(path.join(CLIENT, rel)), `${rel} exists`);
     const names = modules.flatMap((rel) => [...fs.readFileSync(path.join(CLIENT, rel), 'utf8').matchAll(/^(?:function\s+(\w+)\s*\(|(?:const|let)\s+(\w+)\b)/gm)]
       .map((m) => m[1] || m[2]));
-    assert.ok(names.includes('renderSum') && names.includes(variant === 'AdminPage' ? 'aSumCards' : 'repStart'), `${variant}: it finds them`);
+    assert.ok(names.includes('renderSum') && names.includes(variant === 'RepPage' ? 'repStart' : 'aSumCards'), `${variant}: it finds them`);
     assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], variant);
   }
   // Every client module is used by a page (none forgotten out of the build's lists).
   const listed = new Set([...Object.values(VARIANTS).flatMap((v) => v.js), ...SHARED_JS]);
-  const onDisk = ['shared', 'rep', 'admin'].flatMap((d) => fs.readdirSync(path.join(CLIENT, d)).filter((n) => n.endsWith('.js')).map((n) => `${d}/${n}`));
+  const onDisk = ['shared', 'rep', 'admin', 'admin2'].flatMap((d) => fs.readdirSync(path.join(CLIENT, d)).filter((n) => n.endsWith('.js')).map((n) => `${d}/${n}`));
   assert.deepEqual(onDisk.filter((rel) => !listed.has(rel)), []);
 });
 
 test('the names client/globals.txt (and the variant\'s own) re-attach to window: all declared (the build fails if one is not)', () => {
-  for (const name of ['RepPage', 'AdminPage']) {
+  for (const name of ['RepPage', 'AdminPage', 'AdminPage2']) {
     const names = globalNames(name);
     assert.ok(names.includes('fresh') && names.length > 30);
     assert.equal(new Set(names).size, names.length, `${name}: no name twice`);

@@ -1,0 +1,24 @@
+/* The Admin's v2 screen (spec 017 M4): what admin.css doesn't have. */
+.flt { flex: none; min-height: 44px; max-width: 46vw; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--hair);
+       background: #fff; color: var(--ink); font: inherit; font-size: 15px; }
+#areaRow { flex-wrap: wrap; overflow: visible; }
+.card.party .value, .card.order .value { margin-top: 4px; }
+.card.order.off { background: #f7f7f7; color: var(--soft); }
+.card.order .btnrow { margin-top: 10px; }
+.card.hist { cursor: default; font-size: 15px; padding: 10px 14px; overflow-wrap: anywhere; }
+.card.habit, .card.clash { cursor: default; }
+.card.habit .a-line { color: var(--ink); margin-top: 6px; }
+.card.clash .tap { cursor: pointer; color: var(--ink); text-decoration: underline 1px var(--hair); text-underline-offset: 3px; padding: 6px 0; }
+.chip.plainchip { border: 0; background: none; padding-left: 4px; padding-right: 4px; color: var(--soft); display: inline-flex; align-items: center; }
+#aParty { margin-top: 10px; width: 100%; }
+#aformView h2, #ahistView h2 { font-weight: 400; font-size: 24px; letter-spacing: -.5px; margin: 12px 0 0; overflow-wrap: anywhere; }
+#partyHead .btnrow button { flex: 1 1 0; }
+#partyBody { margin-top: 6px; }
+#newVer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--ink); color: #fff; text-align: center;
+          padding: 16px; font-weight: 600; text-decoration: none; }
+@media (min-width: 900px) {
+  #partyBody { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; }
+  #partyBody > .a-sub, #partyBody > .empty { grid-column: 1 / -1; }
+  #aformBody { max-width: 640px; }
+  #areaRow { margin-bottom: 12px; }
+}
