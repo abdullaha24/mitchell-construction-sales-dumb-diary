@@ -57,7 +57,7 @@ function requireAdminLink_(k) {
  * @typedef {{
  *   when: Date, by: string, site: string, action: string, from: string, to: string,
  *   value: number | null, terms: string, lostReason: string, note: string, followUp: string, id?: string,
- *   saveId?: string,
+ *   saveId?: string, orderId?: string,
  * }} MonthMove
  */
 
@@ -105,22 +105,7 @@ function activitySince_(diary, start) {
       if (!isDate_(when) || isNaN(when.getTime())) continue;
       newest = Math.max(newest, when.getTime());
       if (when.getTime() < start) continue;
-      const value = parseRs_(typeof line[c.value_rs] === 'number' ? line[c.value_rs] : text_(line[c.value_rs]));
-      block.push({
-        when,
-        id: text_(line[c.activity_id]),
-        by: actorOf_(line[c.rep]),
-        site: text_(line[c.site_id]),
-        action: looseText_(line[c.action]),
-        from: text_(line[c.from_stage]),
-        to: text_(line[c.to_stage]),
-        value: value !== null && value > 0 ? value : null,
-        terms: text_(line[c.payment_terms]),
-        lostReason: text_(line[c.lost_reason]),
-        note: text_(line[c.note]),
-        followUp: dayText_(line[c.next_followup]),
-        saveId: text_(line[c.save_id]),
-      });
+      block.push(moveOf_((name) => line[c[name]], when));
     }
     moves.unshift(...block);
     // (stops when the block's NEWEST time is older than the start: every row above it was added earlier, so a single
@@ -129,6 +114,31 @@ function activitySince_(diary, start) {
     bottom = top - 1;
   }
   return moves;
+}
+
+/**
+ * One `Activity` row as a MonthMove.
+ * @param {(column: string) => any} get a cell of the row by column name
+ * @param {Date} when its timestamp
+ * @returns {MonthMove}
+ */
+function moveOf_(get, when) {
+  const value = parseRs_(typeof get('value_rs') === 'number' ? get('value_rs') : text_(get('value_rs')));
+  return {
+    when,
+    id: text_(get('activity_id')),
+    by: actorOf_(get('rep')),
+    site: text_(get('site_id')),
+    action: looseText_(get('action')),
+    from: text_(get('from_stage')),
+    to: text_(get('to_stage')),
+    value: value !== null && value > 0 ? value : null,
+    terms: text_(get('payment_terms')),
+    lostReason: text_(get('lost_reason')),
+    note: text_(get('note')),
+    followUp: dayText_(get('next_followup')),
+    saveId: text_(get('save_id')),
+  };
 }
 
 /**
@@ -189,7 +199,16 @@ function adminDataFor_(diary, linked, now) {
     }
     if (day === today) todays.push(m);
   }
-  const inFeed = new Set(todays.map((m) => m.site).concat(orderMoves.map((m) => m.site)));
+  // Spec 017 M2: on the v2 sheet this month's wins and repeat orders come from `Orders` (orderCounts_), not from
+  // the sites' stages and the `order` rows; the page's Team and This month tabs add them up as before.
+  const allOrders = orderFacts_(diary);
+  const monthEnd = `${nextMonthKey_(month)}-01`;
+  const counted = allOrders ? allOrders.filter((o) => orderCounts_(o, `${month}-01`, monthEnd, dayStart_(monthEnd).getTime())) : null;
+  /** @type {Map<string, OrderFact>} */
+  const winOf = new Map();
+  for (const o of counted || []) if (o.site && (o.source === 'pipeline' || o.source === 'direct')) winOf.set(o.site, o);
+  const repeats = counted ? counted.filter((o) => o.source === 'repeat') : [];
+  const inFeed = new Set(todays.map((m) => m.site).concat(counted ? repeats.map((o) => o.site) : orderMoves.map((m) => m.site)));
 
   /** @type {Object<string, string>} */
   const names = {};
@@ -201,10 +220,14 @@ function adminDataFor_(diary, linked, now) {
       names[card.id] = card.name;
       if (!(card.id in repOf)) repOf[card.id] = tidyCode_(r.rep);
       const closedStage = CLOSED_STAGES.includes(card.stage);
-      const closed = closedStage ? ((movedTo[card.id] || {})[card.stage] || '') : '';
+      const win = counted && card.stage === WON_STAGE ? winOf.get(card.id) : undefined;
+      const closed = !closedStage ? '' : counted && card.stage === WON_STAGE ? (win ? win.day : '') : ((movedTo[card.id] || {})[card.stage] || '');
       if (closedStage && !closed && !inFeed.has(card.id)) return null;
       return {
-        card: { ...card, rep: tidyCode_(r.rep), region: text_(r.region), snoozes: siteSnoozes[card.id] || 0, closed },
+        // A Won card of the v2 sheet is the WIN's: its Rs. and Cash / Credit, and its salesman and region (the credit stays with
+        // who won it after a hand-over, ADR-0018), so the Team tab and the region bars add up as the summaries and the Daily message do.
+        card: { ...card, ...(win ? { value: win.value, terms: win.terms } : {}), rep: win && win.rep ? win.rep : tidyCode_(r.rep), region: win && win.region ? win.region : text_(r.region),
+          snoozes: siteSnoozes[card.id] || 0, closed },
         when: isDate_(r.created_at) ? r.created_at.getTime() : 0,
         row: r._row,
       };
@@ -235,8 +258,8 @@ function adminDataFor_(diary, linked, now) {
       note: m.note, followUp: m.followUp, ...(pairedContact_(todays[i - 1], m) ? { paired: true } : {}),
     })).reverse(),
     lostReasons: choicesFor_(lists, '').lostReasons,
-    orders: orderMoves.filter((m) => m.site in repOf)
-      .map((m) => ({ site: m.site, rep: repOf[m.site], value: m.value, day: dayKey_(m.when) })),
+    orders: counted ? repeats.map((o) => ({ site: o.site, rep: o.rep, value: o.value, day: o.day }))
+      : orderMoves.filter((m) => m.site in repOf).map((m) => ({ site: m.site, rep: repOf[m.site], value: m.value, day: dayKey_(m.when) })),
     rules: pageRules_(),
   };
 }

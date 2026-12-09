@@ -1,0 +1,5054 @@
+{
+ "summaries": {
+  "week:2026-10-31|AR": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "79cb687504cd582cbb40"
+  },
+  "week:2026-10-31|AUR": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 35,000",
+    "ids": [
+     "S000023"
+    ],
+    "p": [
+     "Won Rs. 35,000 · Cash"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Maple Traders | Rs. 35,000"
+    ]
+   },
+   "digest": "3965d33fdbbef2f9e999"
+  },
+  "week:2026-10-31|WAK": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "4fc0ebd1f923ee72184a"
+  },
+  "week:2026-10-31|SH": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 495,000",
+    "ids": [
+     "S000024"
+    ],
+    "p": [
+     "Won Rs. 495,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Jade Hardware | Rs. 495,000"
+    ]
+   },
+   "digest": "e02445546626ae3bce52"
+  },
+  "week:2026-10-31|SJ": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 545,000",
+    "ids": [
+     "S000027"
+    ],
+    "p": [
+     "Won Rs. 545,000 · Cash"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Vale Hardware | Rs. 545,000"
+    ]
+   },
+   "digest": "3708ab2bef203fa5ffe8"
+  },
+  "week:2026-10-31|SM": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 200,000",
+    "ids": [
+     "S000036"
+    ],
+    "p": [
+     "Won Rs. 200,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Xylo Traders | Rs. 200,000"
+    ]
+   },
+   "digest": "373b95108eb8110f975e"
+  },
+  "week:2026-10-31|IB": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "54a73abc5bf4396b01e8"
+  },
+  "week:2026-10-31|DSS": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "dba338266e7ccdf2b4d5"
+  },
+  "week:2026-11-07|AR": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 345,000",
+    "ids": [
+     "S000012"
+    ],
+    "p": [
+     "Won Rs. 345,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Apex Heights | Rs. 345,000"
+    ]
+   },
+   "digest": "2d83c9bd743fb6fa3dd4"
+  },
+  "week:2026-11-07|AUR": {
+   "won": {
+    "n": "5",
+    "rs": "Rs. 548,500",
+    "ids": [
+     "S000004",
+     "S000063",
+     "S000069",
+     "S000088",
+     "S000120"
+    ],
+    "p": [
+     "Won Rs. 135,000 · Credit",
+     "Won Rs. 190,000 · Credit",
+     "Won Rs. 60,000 · Cash",
+     "Won Rs. 72,500 · Credit",
+     "Won Rs. 91,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "5",
+    "rows": [
+     "Iris Towers | Rs. 190,000",
+     "Lumen Builders | Rs. 135,000",
+     "Maple Traders | Rs. 72,500",
+     "Maple traders. | Rs. 91,000",
+     "Maple | Rs. 60,000"
+    ]
+   },
+   "digest": "574d8e914a599937be6d"
+  },
+  "week:2026-11-07|WAK": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 685,000",
+    "ids": [
+     "S000017"
+    ],
+    "p": [
+     "Won Rs. 685,000 · Cash"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Sage Traders sb | Rs. 685,000"
+    ]
+   },
+   "digest": "00930e088d93f2783632"
+  },
+  "week:2026-11-07|SH": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 890,000",
+    "ids": [
+     "S000011"
+    ],
+    "p": [
+     "Won Rs. 315,000 · Cash"
+    ],
+    "o": [
+     "S000024 Repeat order Rs. 575,000 · Cash · Tue 10 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "1 + 1 repeat order",
+    "rows": [
+     "Jade Hardware | Rs. 575,000",
+     "Nova Constructions | Rs. 315,000"
+    ]
+   },
+   "digest": "334a7eb41bae694a0494"
+  },
+  "week:2026-11-07|SJ": {
+   "won": {
+    "n": "3",
+    "rs": "Rs. 755,000",
+    "ids": [
+     "S000053",
+     "S000064",
+     "S000103"
+    ],
+    "p": [
+     "Won Rs. 210,000 · Credit",
+     "Won Rs. 225,000 · Cash",
+     "Won Rs. 320,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "3",
+    "rows": [
+     "Apex Traders | Rs. 320,000",
+     "Nova Estate | Rs. 225,000",
+     "Sable Heights | Rs. 210,000"
+    ]
+   },
+   "digest": "16258bece5eb831b8ce1"
+  },
+  "week:2026-11-07|SM": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 990,000",
+    "ids": [
+     "S000007",
+     "S000075"
+    ],
+    "p": [
+     "Won Rs. 290,000 · Cash",
+     "Won Rs. 700,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "2",
+    "rows": [
+     "Mesa Heights | Rs. 700,000",
+     "Xylo Builders | Rs. 290,000"
+    ]
+   },
+   "digest": "a32e7c6a9175a7e4cb98"
+  },
+  "week:2026-11-07|IB": {
+   "won": {
+    "n": "4",
+    "rs": "Rs. 2,739,000",
+    "ids": [
+     "S000071",
+     "S000085",
+     "S000090",
+     "S000107"
+    ],
+    "p": [
+     "Won Rs. 330,000 · Cash",
+     "Won Rs. 625,000 · Credit",
+     "Won Rs. 890,000 · Credit",
+     "Won Rs. 99,000 · Cash"
+    ],
+    "o": [
+     "S000090 Repeat order Rs. 795,000 · Credit · Fri 13 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "4 + 1 repeat order",
+    "rows": [
+     "Onyx Enterprises | Rs. 625,000",
+     "Onyx Enterprises | Rs. 795,000",
+     "Onyx Enterprises | Rs. 890,000",
+     "Onyx Plaza | Rs. 330,000",
+     "Tern Estate | Rs. 99,000"
+    ]
+   },
+   "digest": "4cc3d2683f1f2afffbb3"
+  },
+  "week:2026-11-07|DSS": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "55570e9e322a3895de6d"
+  },
+  "week:2026-11-14|AR": {
+   "won": {
+    "n": "3",
+    "rs": "Rs. 1,394,000",
+    "ids": [
+     "S000147",
+     "S000166",
+     "S000170"
+    ],
+    "p": [
+     "Won Rs. 40,000 · Cash",
+     "Won Rs. 54,000 · Cash",
+     "Won Rs. 800,000 · Credit"
+    ],
+    "o": [
+     "S000012 Repeat order Rs. 390,000 · Cash · Sat 14 Nov",
+     "S000170 Repeat order Rs. 110,000 · Cash · Fri 20 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "3 + 2 repeat orders",
+    "rows": [
+     "Apex Heights | Rs. 390,000",
+     "Cityline Hardware | Rs. 54,000",
+     "Terra Estate | Rs. 40,000",
+     "Wick Heights | Rs. 110,000",
+     "Wick Heights | Rs. 800,000"
+    ]
+   },
+   "digest": "85bbce698df9a7a57988"
+  },
+  "week:2026-11-14|AUR": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 907,000",
+    "ids": [
+     "S000128",
+     "S000134"
+    ],
+    "p": [
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 85,000 · Cash"
+    ],
+    "o": [
+     "S000023 Repeat order Rs. 22,000 · Credit · Thu 19 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "2 + 1 repeat order",
+    "rows": [
+     "Glen Estate | Rs. 800,000",
+     "Maple Traders | Rs. 22,000",
+     "Maple traders. | Rs. 85,000"
+    ]
+   },
+   "digest": "768a3d3ed9916407b49a"
+  },
+  "week:2026-11-14|WAK": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 88,000",
+    "ids": [
+     "S000115"
+    ],
+    "p": [
+     "Won Rs. 88,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Cityline Hardware | Rs. 88,000"
+    ]
+   },
+   "digest": "037876756939e9a71db2"
+  },
+  "week:2026-11-14|SH": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "b6ee0ac2be419073a7f3"
+  },
+  "week:2026-11-14|SJ": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 2,685,000",
+    "ids": [
+     "S000033",
+     "S000060"
+    ],
+    "p": [
+     "Won Rs. 685,000 · Cash",
+     "Won Rs. 800,000 · Credit"
+    ],
+    "o": [
+     "S000033 Repeat order Rs. 695,000 · Credit · Thu 19 Nov",
+     "S000053 Repeat order Rs. 505,000 · Credit · Sat 14 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "2 + 2 repeat orders",
+    "rows": [
+     "Apex Traders | Rs. 505,000",
+     "Dune Hardware | Rs. 685,000",
+     "Nova Plaza | Rs. 695,000",
+     "Nova Plaza | Rs. 800,000"
+    ]
+   },
+   "digest": "3f9c1a9adbc6a39127e9"
+  },
+  "week:2026-11-14|SM": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 1,215,000",
+    "ids": [
+     "S000111",
+     "S000131"
+    ],
+    "p": [
+     "Won Rs. 285,000 · Credit",
+     "Won Rs. 380,000 · Cash"
+    ],
+    "o": [
+     "S000036 Repeat order Rs. 550,000 · Credit · Wed 18 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "2 + 1 repeat order",
+    "rows": [
+     "Quill Traders | Rs. 285,000",
+     "Sage Constructions | Rs. 380,000",
+     "Xylo Traders | Rs. 550,000"
+    ]
+   },
+   "digest": "08d96615aa616fb2bc7b"
+  },
+  "week:2026-11-14|IB": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 160,000",
+    "ids": [
+     "S000106",
+     "S000146"
+    ],
+    "p": [
+     "Won Rs. 75,000 · Cash",
+     "Won Rs. 85,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "2",
+    "rows": [
+     "Bluebird | Rs. 75,000",
+     "Xeno Hardware | Rs. 85,000"
+    ]
+   },
+   "digest": "8a45b67eaa3a1ae6f66f"
+  },
+  "week:2026-11-14|DSS": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 1,500",
+    "ids": [
+     "S000018"
+    ],
+    "p": [
+     "Won Rs. 1,000 · Cash"
+    ],
+    "o": [
+     "S000018 Repeat order Rs. 500 · Credit · Tue 17 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "1 + 1 repeat order",
+    "rows": [
+     "TEST Alpha | Rs. 1,000",
+     "TEST Alpha | Rs. 500"
+    ]
+   },
+   "digest": "8e32271e5a146109e815"
+  },
+  "week:2026-11-21|AR": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 1,000,000",
+    "ids": [
+     "S000194"
+    ],
+    "p": [
+     "Won Rs. 170,000 · Credit"
+    ],
+    "o": [
+     "S000194 Repeat order Rs. 830,000 · Cash · Thu 26 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "1 + 1 repeat order",
+    "rows": [
+     "Zinc Plaza | Rs. 170,000",
+     "Zinc Plaza | Rs. 830,000"
+    ]
+   },
+   "digest": "e812cda2d7a4cc4704ad"
+  },
+  "week:2026-11-21|AUR": {
+   "won": {
+    "n": "3",
+    "rs": "Rs. 327,500",
+    "ids": [
+     "S000158",
+     "S000191",
+     "S000210"
+    ],
+    "p": [
+     "Won Rs. 110,000 · Credit",
+     "Won Rs. 122,500 · Cash",
+     "Won Rs. 95,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "3",
+    "rows": [
+     "Maple Traders | Rs. 110,000",
+     "Maple traders. | Rs. 122,500",
+     "Maple | Rs. 95,000"
+    ]
+   },
+   "digest": "14a221f18edc1728e718"
+  },
+  "week:2026-11-21|WAK": {
+   "won": {
+    "n": "0",
+    "rs": "Rs. 345,000",
+    "ids": [],
+    "p": [],
+    "o": [
+     "S000017 Repeat order Rs. 345,000 · Cash · Fri 27 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "0 + 1 repeat order",
+    "rows": [
+     "Sage Traders sb | Rs. 345,000"
+    ]
+   },
+   "digest": "0495a2242407d46c41f9"
+  },
+  "week:2026-11-21|SH": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 1,465,000",
+    "ids": [
+     "S000043",
+     "S000154"
+    ],
+    "p": [
+     "Won Rs. 140,000 · Cash",
+     "Won Rs. 45,000 · Credit"
+    ],
+    "o": [
+     "S000011 Repeat order Rs. 180,000 · Credit · Fri 27 Nov",
+     "S000011 Repeat order Rs. 495,000 · Cash · Wed 25 Nov",
+     "S000024 Repeat order Rs. 605,000 · Cash · Sat 21 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "2 + 3 repeat orders",
+    "rows": [
+     "Jade Hardware | Rs. 605,000",
+     "Mesa Traders | Rs. 45,000",
+     "Nova Constructions | Rs. 180,000",
+     "Nova Constructions | Rs. 495,000",
+     "Rhea Plaza | Rs. 140,000"
+    ]
+   },
+   "digest": "4263c5923ef0d7b7b9ea"
+  },
+  "week:2026-11-21|SJ": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 225,000",
+    "ids": [
+     "S000064"
+    ],
+    "p": [
+     "Won Rs. 200,000 · Credit"
+    ],
+    "o": [
+     "S000064 Repeat order Rs. 25,000 · Credit · Mon 23 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "1 + 1 repeat order",
+    "rows": [
+     "Sable Heights | Rs. 200,000",
+     "Sable Heights | Rs. 25,000"
+    ]
+   },
+   "digest": "bdb9c22c7145bd51fed9"
+  },
+  "week:2026-11-21|SM": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 1,190,000",
+    "ids": [
+     "S000070",
+     "S000207"
+    ],
+    "p": [
+     "Won Rs. 280,000 · Cash",
+     "Won Rs. 335,000 · Credit"
+    ],
+    "o": [
+     "S000007 Repeat order Rs. 575,000 · Cash · Thu 26 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "2 + 1 repeat order",
+    "rows": [
+     "Glen Towers | Rs. 335,000",
+     "Wren Constructions | Rs. 280,000",
+     "Xylo Builders | Rs. 575,000"
+    ]
+   },
+   "digest": "0459ab1325eed63d34eb"
+  },
+  "week:2026-11-21|IB": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 985,000",
+    "ids": [
+     "S000168"
+    ],
+    "p": [
+     "Won Rs. 270,000 · Cash"
+    ],
+    "o": [
+     "S000168 Repeat order Rs. 715,000 · Cash · Wed 25 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "1 + 1 repeat order",
+    "rows": [
+     "Quill Plaza | Rs. 270,000",
+     "Quill Plaza | Rs. 715,000"
+    ]
+   },
+   "digest": "6553c351dfc45deae1c9"
+  },
+  "week:2026-11-21|DSS": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "63748e1c60dfea6a682e"
+  },
+  "week:2026-11-28|AR": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 985,000",
+    "ids": [
+     "S000180",
+     "S000265"
+    ],
+    "p": [
+     "Won Rs. 410,000 · Cash",
+     "Won Rs. 575,000 · Cash"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "2",
+    "rows": [
+     "Ember Traders | Rs. 575,000",
+     "Yule Traders | Rs. 410,000"
+    ]
+   },
+   "digest": "b086daf8a0e89914cc23"
+  },
+  "week:2026-11-28|AUR": {
+   "won": {
+    "n": "3",
+    "rs": "Rs. 922,500",
+    "ids": [
+     "S000240",
+     "S000242",
+     "S000260"
+    ],
+    "p": [
+     "Won Rs. 135,000 · Cash",
+     "Won Rs. 147,500 · Credit",
+     "Won Rs. 640,000 · Cash"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "3",
+    "rows": [
+     "Maple Traders | Rs. 147,500",
+     "Maple | Rs. 135,000",
+     "Rune Constructions | Rs. 640,000"
+    ]
+   },
+   "digest": "73ed9e3674c1d3f996e3"
+  },
+  "week:2026-11-28|WAK": {
+   "won": {
+    "n": "4",
+    "rs": "Rs. 980,000",
+    "ids": [
+     "S000143",
+     "S000232",
+     "S000243",
+     "S000267"
+    ],
+    "p": [
+     "Won Rs. 175,000 · Credit",
+     "Won Rs. 45,000 · Cash",
+     "Won Rs. 65,000 · Credit",
+     "Won Rs. 70,000 · Credit"
+    ],
+    "o": [
+     "S000017 Repeat order Rs. 625,000 · Credit · Tue 1 Dec"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "4 + 1 repeat order",
+    "rows": [
+     "Brook Enterprises | Rs. 65,000",
+     "Dune Estate | Rs. 175,000",
+     "Odd Prefix Works | Rs. 45,000",
+     "Sage Traders sb | Rs. 625,000",
+     "Vista Villas | Rs. 70,000"
+    ]
+   },
+   "digest": "286a9cc36370293665f6"
+  },
+  "week:2026-11-28|SH": {
+   "won": {
+    "n": "0",
+    "rs": "Rs. 595,000",
+    "ids": [],
+    "p": [],
+    "o": [
+     "S000154 Repeat order Rs. 595,000 · Cash · Thu 3 Dec"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "0 + 1 repeat order",
+    "rows": [
+     "Mesa Traders | Rs. 595,000"
+    ]
+   },
+   "digest": "8ffdeb880ca7c87e192d"
+  },
+  "week:2026-11-28|SJ": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 1,215,000",
+    "ids": [
+     "S000086",
+     "S000247"
+    ],
+    "p": [
+     "Won Rs. 260,000 · Cash",
+     "Won Rs. 840,000 · Cash"
+    ],
+    "o": [
+     "S000033 Repeat order Rs. 115,000 · Credit · Sat 28 Nov"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "2 + 1 repeat order",
+    "rows": [
+     "Dune Towers sb | Rs. 840,000",
+     "Nova Plaza | Rs. 115,000",
+     "Quartz Eng. | Rs. 260,000"
+    ]
+   },
+   "digest": "d729cea5734388251187"
+  },
+  "week:2026-11-28|SM": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 965,000",
+    "ids": [
+     "S000095",
+     "S000151"
+    ],
+    "p": [
+     "Won Rs. 310,000 · Credit",
+     "Won Rs. 615,000 · Credit"
+    ],
+    "o": [
+     "S000207 Repeat order Rs. 40,000 · Credit · Tue 1 Dec"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "2 + 1 repeat order",
+    "rows": [
+     "Kilo Builders | Rs. 615,000",
+     "Ravi eng | Rs. 310,000",
+     "Wren Constructions | Rs. 40,000"
+    ]
+   },
+   "digest": "4d4218e53e5dab79977f"
+  },
+  "week:2026-11-28|IB": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 635,000",
+    "ids": [
+     "S000161"
+    ],
+    "p": [
+     "Won Rs. 635,000 · Credit"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Cedar Estate sb | Rs. 635,000"
+    ]
+   },
+   "digest": "e93479ec442dbb35062d"
+  },
+  "week:2026-11-28|DSS": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "110eee865edf8e23f0f7"
+  },
+  "last-month|AR": {
+   "won": {
+    "n": "5",
+    "rs": "Rs. 2,739,000",
+    "ids": [
+     "S000012",
+     "S000147",
+     "S000166",
+     "S000170",
+     "S000194"
+    ],
+    "p": [
+     "Won Rs. 170,000 · Credit",
+     "Won Rs. 345,000 · Credit",
+     "Won Rs. 40,000 · Cash",
+     "Won Rs. 54,000 · Cash",
+     "Won Rs. 800,000 · Credit"
+    ],
+    "o": [
+     "S000012 Repeat order Rs. 390,000 · Cash · Sat 14 Nov",
+     "S000170 Repeat order Rs. 110,000 · Cash · Fri 20 Nov",
+     "S000194 Repeat order Rs. 830,000 · Cash · Thu 26 Nov"
+    ]
+   },
+   "target": {
+    "none": "No target for November"
+   },
+   "table": {
+    "n": "5 + 3 repeat orders",
+    "rows": [
+     "Apex Heights | Rs. 345,000",
+     "Apex Heights | Rs. 390,000",
+     "Cityline Hardware | Rs. 54,000",
+     "Terra Estate | Rs. 40,000",
+     "Wick Heights | Rs. 110,000",
+     "Wick Heights | Rs. 800,000",
+     "Zinc Plaza | Rs. 170,000",
+     "Zinc Plaza | Rs. 830,000"
+    ]
+   },
+   "digest": "eb92948bb16a77ee94a2"
+  },
+  "last-month|AUR": {
+   "won": {
+    "n": "14",
+    "rs": "Rs. 3,073,000",
+    "ids": [
+     "S000004",
+     "S000023",
+     "S000063",
+     "S000069",
+     "S000088",
+     "S000120",
+     "S000128",
+     "S000134",
+     "S000158",
+     "S000191",
+     "S000210",
+     "S000234",
+     "S000240",
+     "S000242"
+    ],
+    "p": [
+     "Won Rs. 110,000 · Credit",
+     "Won Rs. 122,500 · Cash",
+     "Won Rs. 135,000 · Cash",
+     "Won Rs. 135,000 · Credit",
+     "Won Rs. 190,000 · Credit",
+     "Won Rs. 35,000 · Cash",
+     "Won Rs. 480,000 · Credit",
+     "Won Rs. 60,000 · Cash",
+     "Won Rs. 640,000 · Cash",
+     "Won Rs. 72,500 · Credit",
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 85,000 · Cash",
+     "Won Rs. 91,000 · Credit",
+     "Won Rs. 95,000 · Credit"
+    ],
+    "o": [
+     "S000023 Repeat order Rs. 22,000 · Credit · Thu 19 Nov"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 229,
+    "won": "Won Rs. 3,073,000",
+    "of": "of Rs. 1,340,000"
+   },
+   "table": {
+    "n": "14 + 1 repeat order",
+    "rows": [
+     "Glen Estate | Rs. 800,000",
+     "Iris Towers | Rs. 190,000",
+     "Lumen Builders | Rs. 135,000",
+     "Maple Traders | Rs. 110,000",
+     "Maple traders. | Rs. 122,500",
+     "Maple traders. | Rs. 91,000",
+     "Maple | Rs. 135,000",
+     "Maple | Rs. 95,000",
+     "Rune Constructions | Rs. 640,000",
+     "Umber Towers | Rs. 480,000"
+    ]
+   },
+   "digest": "05727ed83936557611d0"
+  },
+  "last-month|WAK": {
+   "won": {
+    "n": "5",
+    "rs": "Rs. 1,404,000",
+    "ids": [
+     "S000017",
+     "S000115",
+     "S000143",
+     "S000232",
+     "S000243"
+    ],
+    "p": [
+     "Won Rs. 175,000 · Credit",
+     "Won Rs. 45,000 · Cash",
+     "Won Rs. 66,000 · Cash",
+     "Won Rs. 685,000 · Cash",
+     "Won Rs. 88,000 · Credit"
+    ],
+    "o": [
+     "S000017 Repeat order Rs. 345,000 · Cash · Fri 27 Nov"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 97,
+    "won": "Won Rs. 1,404,000",
+    "of": "of Rs. 1,440,000"
+   },
+   "table": {
+    "n": "5 + 1 repeat order",
+    "rows": [
+     "Cityline Hardware | Rs. 88,000",
+     "Dune Estate | Rs. 175,000",
+     "Odd Prefix Works | Rs. 45,000",
+     "Sage Traders sb | Rs. 345,000",
+     "Sage Traders sb | Rs. 685,000",
+     "Vista Villas | Rs. 66,000"
+    ]
+   },
+   "digest": "b50ee80a308e8a066c8d"
+  },
+  "last-month|SH": {
+   "won": {
+    "n": "4",
+    "rs": "Rs. 2,850,000",
+    "ids": [
+     "S000011",
+     "S000024",
+     "S000043",
+     "S000154"
+    ],
+    "p": [
+     "Won Rs. 140,000 · Cash",
+     "Won Rs. 315,000 · Cash",
+     "Won Rs. 45,000 · Credit",
+     "Won Rs. 495,000 · Credit"
+    ],
+    "o": [
+     "S000011 Repeat order Rs. 180,000 · Credit · Fri 27 Nov",
+     "S000011 Repeat order Rs. 495,000 · Cash · Wed 25 Nov",
+     "S000024 Repeat order Rs. 575,000 · Cash · Tue 10 Nov",
+     "S000024 Repeat order Rs. 605,000 · Cash · Sat 21 Nov"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 229,
+    "won": "Won Rs. 2,850,000",
+    "of": "of Rs. 1,240,000"
+   },
+   "table": {
+    "n": "4 + 4 repeat orders",
+    "rows": [
+     "Jade Hardware | Rs. 495,000",
+     "Jade Hardware | Rs. 575,000",
+     "Jade Hardware | Rs. 605,000",
+     "Mesa Traders | Rs. 45,000",
+     "Nova Constructions | Rs. 180,000",
+     "Nova Constructions | Rs. 315,000",
+     "Nova Constructions | Rs. 495,000",
+     "Rhea Plaza | Rs. 140,000"
+    ]
+   },
+   "digest": "eea13cc41f5b657f9011"
+  },
+  "last-month|SJ": {
+   "won": {
+    "n": "6",
+    "rs": "Rs. 4,410,000",
+    "ids": [
+     "S000033",
+     "S000053",
+     "S000060",
+     "S000064",
+     "S000103",
+     "S000247"
+    ],
+    "p": [
+     "Won Rs. 200,000 · Credit",
+     "Won Rs. 225,000 · Cash",
+     "Won Rs. 320,000 · Credit",
+     "Won Rs. 685,000 · Cash",
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 840,000 · Cash"
+    ],
+    "o": [
+     "S000033 Repeat order Rs. 115,000 · Credit · Sat 28 Nov",
+     "S000033 Repeat order Rs. 695,000 · Credit · Thu 19 Nov",
+     "S000053 Repeat order Rs. 505,000 · Credit · Sat 14 Nov",
+     "S000064 Repeat order Rs. 25,000 · Credit · Mon 23 Nov"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 268,
+    "won": "Won Rs. 4,410,000",
+    "of": "of Rs. 1,640,000"
+   },
+   "table": {
+    "n": "6 + 4 repeat orders",
+    "rows": [
+     "Apex Traders | Rs. 320,000",
+     "Apex Traders | Rs. 505,000",
+     "Dune Hardware | Rs. 685,000",
+     "Dune Towers sb | Rs. 840,000",
+     "Nova Estate | Rs. 225,000",
+     "Nova Plaza | Rs. 115,000",
+     "Nova Plaza | Rs. 695,000",
+     "Nova Plaza | Rs. 800,000",
+     "Sable Heights | Rs. 200,000",
+     "Sable Heights | Rs. 25,000"
+    ]
+   },
+   "digest": "8d75a4c1e641e365cc40"
+  },
+  "last-month|SM": {
+   "won": {
+    "n": "9",
+    "rs": "Rs. 4,520,000",
+    "ids": [
+     "S000007",
+     "S000036",
+     "S000070",
+     "S000075",
+     "S000095",
+     "S000111",
+     "S000131",
+     "S000151",
+     "S000207"
+    ],
+    "p": [
+     "Won Rs. 200,000 · Credit",
+     "Won Rs. 280,000 · Cash",
+     "Won Rs. 285,000 · Credit",
+     "Won Rs. 290,000 · Cash",
+     "Won Rs. 310,000 · Credit",
+     "Won Rs. 335,000 · Credit",
+     "Won Rs. 380,000 · Cash",
+     "Won Rs. 615,000 · Credit",
+     "Won Rs. 700,000 · Credit"
+    ],
+    "o": [
+     "S000007 Repeat order Rs. 575,000 · Cash · Thu 26 Nov",
+     "S000036 Repeat order Rs. 550,000 · Credit · Wed 18 Nov"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 245,
+    "won": "Won Rs. 4,520,000",
+    "of": "of Rs. 1,840,000"
+   },
+   "table": {
+    "n": "9 + 2 repeat orders",
+    "rows": [
+     "Glen Towers | Rs. 335,000",
+     "Kilo Builders | Rs. 615,000",
+     "Mesa Heights | Rs. 700,000",
+     "Quill Traders | Rs. 285,000",
+     "Ravi eng | Rs. 310,000",
+     "Sage Constructions | Rs. 380,000",
+     "Wren Constructions | Rs. 280,000",
+     "Xylo Builders | Rs. 290,000",
+     "Xylo Builders | Rs. 575,000",
+     "Xylo Traders | Rs. 550,000"
+    ]
+   },
+   "digest": "e0c8ba23372a513bea91"
+  },
+  "last-month|IB": {
+   "won": {
+    "n": "6",
+    "rs": "Rs. 3,785,000",
+    "ids": [
+     "S000085",
+     "S000090",
+     "S000106",
+     "S000107",
+     "S000146",
+     "S000168"
+    ],
+    "p": [
+     "Won Rs. 270,000 · Cash",
+     "Won Rs. 330,000 · Cash",
+     "Won Rs. 625,000 · Credit",
+     "Won Rs. 75,000 · Cash",
+     "Won Rs. 85,000 · Credit",
+     "Won Rs. 890,000 · Credit"
+    ],
+    "o": [
+     "S000090 Repeat order Rs. 795,000 · Credit · Fri 13 Nov",
+     "S000168 Repeat order Rs. 715,000 · Cash · Wed 25 Nov"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 217,
+    "won": "Won Rs. 3,785,000",
+    "of": "of Rs. 1,740,000"
+   },
+   "table": {
+    "n": "6 + 2 repeat orders",
+    "rows": [
+     "Bluebird | Rs. 75,000",
+     "Onyx Enterprises | Rs. 625,000",
+     "Onyx Enterprises | Rs. 795,000",
+     "Onyx Enterprises | Rs. 890,000",
+     "Onyx Plaza | Rs. 330,000",
+     "Quill Plaza | Rs. 270,000",
+     "Quill Plaza | Rs. 715,000",
+     "Xeno Hardware | Rs. 85,000"
+    ]
+   },
+   "digest": "f1808b8e3f0119ddfbf8"
+  },
+  "last-month|DSS": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 1,500",
+    "ids": [
+     "S000018"
+    ],
+    "p": [
+     "Won Rs. 1,000 · Cash"
+    ],
+    "o": [
+     "S000018 Repeat order Rs. 500 · Credit · Tue 17 Nov"
+    ]
+   },
+   "target": {
+    "none": "No target for November"
+   },
+   "table": {
+    "n": "1 + 1 repeat order",
+    "rows": [
+     "TEST Alpha | Rs. 1,000",
+     "TEST Alpha | Rs. 500"
+    ]
+   },
+   "digest": "969565fcec1332449309"
+  },
+  "this-month|AR": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 2,220,000",
+    "ids": [
+     "S000180",
+     "S000265"
+    ],
+    "p": [
+     "Won Rs. 410,000 · Cash",
+     "Won Rs. 575,000 · Cash"
+    ],
+    "o": [
+     "S000180 Repeat order Rs. 700,000 · Credit · Sat 5 Dec",
+     "S000194 Repeat order Rs. 535,000 · Cash · Mon 7 Dec"
+    ]
+   },
+   "target": {
+    "none": "No target for December"
+   },
+   "table": {
+    "n": "2 + 2 repeat orders",
+    "rows": [
+     "Ember Traders | Rs. 575,000",
+     "Ember Traders | Rs. 700,000",
+     "Yule Traders | Rs. 410,000",
+     "Zinc Plaza | Rs. 535,000"
+    ]
+   },
+   "digest": "9edc1601c246d8a152b7"
+  },
+  "this-month|AUR": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 307,500",
+    "ids": [
+     "S000260",
+     "S000284"
+    ],
+    "p": [
+     "Won Rs. 147,500 · Credit",
+     "Won Rs. 160,000 · Cash"
+    ],
+    "o": []
+   },
+   "target": {
+    "h": "Target",
+    "pct": 22,
+    "won": "Won Rs. 307,500",
+    "of": "of Rs. 1,350,000"
+   },
+   "table": {
+    "n": "2",
+    "rows": [
+     "Maple Traders | Rs. 147,500",
+     "Maple traders. | Rs. 160,000"
+    ]
+   },
+   "digest": "874254771ec1e9110cca"
+  },
+  "this-month|WAK": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 760,000",
+    "ids": [
+     "S000243",
+     "S000267"
+    ],
+    "p": [
+     "Won Rs. 65,000 · Credit",
+     "Won Rs. 70,000 · Credit"
+    ],
+    "o": [
+     "S000017 Repeat order Rs. 625,000 · Credit · Tue 1 Dec"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 52,
+    "won": "Won Rs. 760,000",
+    "of": "of Rs. 1,450,000"
+   },
+   "table": {
+    "n": "2 + 1 repeat order",
+    "rows": [
+     "Brook Enterprises | Rs. 65,000",
+     "Sage Traders sb | Rs. 625,000",
+     "Vista Villas | Rs. 70,000"
+    ]
+   },
+   "digest": "33e649d324cd418ac5e8"
+  },
+  "this-month|SH": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 713,000",
+    "ids": [
+     "S000306"
+    ],
+    "p": [
+     "Won Rs. 100,000 · Cash"
+    ],
+    "o": [
+     "S000043 Repeat order Rs. 18,000 · Cash · Sun 6 Dec",
+     "S000154 Repeat order Rs. 595,000 · Cash · Thu 3 Dec"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 57,
+    "won": "Won Rs. 713,000",
+    "of": "of Rs. 1,250,000"
+   },
+   "table": {
+    "n": "1 + 2 repeat orders",
+    "rows": [
+     "Apex Traders | Rs. 100,000",
+     "Mesa Traders | Rs. 595,000",
+     "Rhea Plaza | Rs. 18,000"
+    ]
+   },
+   "digest": "582e38c08bf2a28d1c6f"
+  },
+  "this-month|SJ": {
+   "won": {
+    "n": "2",
+    "rs": "Rs. 1,495,000",
+    "ids": [
+     "S000086",
+     "S000173"
+    ],
+    "p": [
+     "Won Rs. 260,000 · Cash",
+     "Won Rs. 675,000 · Credit"
+    ],
+    "o": [
+     "S000053 Repeat order Rs. 560,000 · Credit · Wed 9 Dec"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 90,
+    "won": "Won Rs. 1,495,000",
+    "of": "of Rs. 1,650,000"
+   },
+   "table": {
+    "n": "2 + 1 repeat order",
+    "rows": [
+     "Apex Traders | Rs. 560,000",
+     "Onyx Estate | Rs. 675,000",
+     "Quartz Eng. | Rs. 260,000"
+    ]
+   },
+   "digest": "6387b159fb559feb14c0"
+  },
+  "this-month|SM": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 1,860,000",
+    "ids": [
+     "S000238"
+    ],
+    "p": [
+     "Won Rs. 875,000 · Cash"
+    ],
+    "o": [
+     "S000036 Repeat order Rs. 890,000 · Credit · Sat 5 Dec",
+     "S000207 Repeat order Rs. 40,000 · Credit · Tue 1 Dec",
+     "S000207 Repeat order Rs. 55,000 · Cash · Wed 9 Dec"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 100,
+    "won": "Won Rs. 1,860,000",
+    "of": "of Rs. 1,850,000"
+   },
+   "table": {
+    "n": "1 + 3 repeat orders",
+    "rows": [
+     "Quill Villas | Rs. 875,000",
+     "Wren Constructions | Rs. 40,000",
+     "Wren Constructions | Rs. 55,000",
+     "Xylo Traders | Rs. 890,000"
+    ]
+   },
+   "digest": "9fa45c19f7065f08a6d1"
+  },
+  "this-month|IB": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 1,045,000",
+    "ids": [
+     "S000161"
+    ],
+    "p": [
+     "Won Rs. 635,000 · Credit"
+    ],
+    "o": [
+     "S000090 Repeat order Rs. 165,000 · Credit · Sat 5 Dec",
+     "S000090 Repeat order Rs. 245,000 · Cash · Mon 7 Dec"
+    ]
+   },
+   "target": {
+    "h": "Target",
+    "pct": 59,
+    "won": "Won Rs. 1,045,000",
+    "of": "of Rs. 1,750,000"
+   },
+   "table": {
+    "n": "1 + 2 repeat orders",
+    "rows": [
+     "Cedar Estate sb | Rs. 635,000",
+     "Onyx Enterprises | Rs. 165,000",
+     "Onyx Enterprises | Rs. 245,000"
+    ]
+   },
+   "digest": "9aca1f49ddea10c82572"
+  },
+  "this-month|DSS": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": {
+    "none": "No target for December"
+   },
+   "table": null,
+   "digest": "ce742414af414b188497"
+  },
+  "this-week|AR": {
+   "won": {
+    "n": "0",
+    "rs": "Rs. 1,235,000",
+    "ids": [],
+    "p": [],
+    "o": [
+     "S000180 Repeat order Rs. 700,000 · Credit · Sat 5 Dec",
+     "S000194 Repeat order Rs. 535,000 · Cash · Mon 7 Dec"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "0 + 2 repeat orders",
+    "rows": [
+     "Ember Traders | Rs. 700,000",
+     "Zinc Plaza | Rs. 535,000"
+    ]
+   },
+   "digest": "0d5b88d42c747dbac48a"
+  },
+  "this-week|AUR": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 160,000",
+    "ids": [
+     "S000284"
+    ],
+    "p": [
+     "Won Rs. 160,000 · Cash"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": {
+    "n": "1",
+    "rows": [
+     "Maple traders. | Rs. 160,000"
+    ]
+   },
+   "digest": "0a4cccf20d66428da9d7"
+  },
+  "this-week|WAK": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "98681384ae9d020bcd82"
+  },
+  "this-week|SH": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 118,000",
+    "ids": [
+     "S000306"
+    ],
+    "p": [
+     "Won Rs. 100,000 · Cash"
+    ],
+    "o": [
+     "S000043 Repeat order Rs. 18,000 · Cash · Sun 6 Dec"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "1 + 1 repeat order",
+    "rows": [
+     "Apex Traders | Rs. 100,000",
+     "Rhea Plaza | Rs. 18,000"
+    ]
+   },
+   "digest": "92a47f1e3872e83b87ba"
+  },
+  "this-week|SJ": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 1,235,000",
+    "ids": [
+     "S000173"
+    ],
+    "p": [
+     "Won Rs. 675,000 · Credit"
+    ],
+    "o": [
+     "S000053 Repeat order Rs. 560,000 · Credit · Wed 9 Dec"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "1 + 1 repeat order",
+    "rows": [
+     "Apex Traders | Rs. 560,000",
+     "Onyx Estate | Rs. 675,000"
+    ]
+   },
+   "digest": "daa1c94743dde94d91f9"
+  },
+  "this-week|SM": {
+   "won": {
+    "n": "1",
+    "rs": "Rs. 1,820,000",
+    "ids": [
+     "S000238"
+    ],
+    "p": [
+     "Won Rs. 875,000 · Cash"
+    ],
+    "o": [
+     "S000036 Repeat order Rs. 890,000 · Credit · Sat 5 Dec",
+     "S000207 Repeat order Rs. 55,000 · Cash · Wed 9 Dec"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "1 + 2 repeat orders",
+    "rows": [
+     "Quill Villas | Rs. 875,000",
+     "Wren Constructions | Rs. 55,000",
+     "Xylo Traders | Rs. 890,000"
+    ]
+   },
+   "digest": "335fcf769a5fa666d8f1"
+  },
+  "this-week|IB": {
+   "won": {
+    "n": "0",
+    "rs": "Rs. 410,000",
+    "ids": [],
+    "p": [],
+    "o": [
+     "S000090 Repeat order Rs. 165,000 · Credit · Sat 5 Dec",
+     "S000090 Repeat order Rs. 245,000 · Cash · Mon 7 Dec"
+    ]
+   },
+   "target": null,
+   "table": {
+    "n": "0 + 2 repeat orders",
+    "rows": [
+     "Onyx Enterprises | Rs. 165,000",
+     "Onyx Enterprises | Rs. 245,000"
+    ]
+   },
+   "digest": "1e66fff6c9a82298e1c5"
+  },
+  "this-week|DSS": {
+   "won": {
+    "n": "0",
+    "rs": "",
+    "ids": [],
+    "p": [],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "50329f7be3341f463f72"
+  }
+ },
+ "teams": {
+  "week:2026-10-31": {
+   "won": {
+    "n": "4",
+    "rs": "Rs. 1,275,000",
+    "ids": [
+     "S000023",
+     "S000024",
+     "S000027",
+     "S000036"
+    ],
+    "p": [
+     "Won Rs. 200,000 · Credit",
+     "Won Rs. 35,000 · Cash",
+     "Won Rs. 495,000 · Credit",
+     "Won Rs. 545,000 · Cash"
+    ],
+    "o": []
+   },
+   "target": null,
+   "table": null,
+   "digest": "9e5dc5bdcfa3f71b8a65",
+   "rows": [
+    "North | 21 | 1 | 0.04M | 0",
+    "AR | 4 | 0 | 0 | 0",
+    "AUR | 10 | 0 | 0.04M | 0",
+    "WAK | 7 | 1 | 0 | 0",
+    "Center | 16 | 0 | 1.24M | 0",
+    "SH | 4 | 0 | 0.5M | 0",
+    "SJ | 5 | 0 | 0.55M | 0",
+    "SM | 6 | 0 | 0.2M | 0",
+    "DSS | 1 | 0 | 0 | 0",
+    "South | 2 | 0 | 0 | 0",
+    "IB | 2 | 0 | 0 | 0",
+    "Team | 39 | 1 | 1.28M | 0"
+   ],
+   "salesmen": {
+    "AR": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "8346ee58d2dab01dd9a4"
+    },
+    "AUR": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 35,000",
+      "ids": [
+       "S000023"
+      ],
+      "p": [
+       "Won Rs. 35,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Maple Traders | Rs. 35,000"
+      ]
+     },
+     "digest": "a244e056e3d9014df39a"
+    },
+    "WAK": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "922eea91e94ef51fcce5"
+    },
+    "SH": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 495,000",
+      "ids": [
+       "S000024"
+      ],
+      "p": [
+       "Won Rs. 495,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Jade Hardware | Rs. 495,000"
+      ]
+     },
+     "digest": "8ebb9e2b2813d1781fdd"
+    },
+    "SJ": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 545,000",
+      "ids": [
+       "S000027"
+      ],
+      "p": [
+       "Won Rs. 545,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Vale Hardware | Rs. 545,000"
+      ]
+     },
+     "digest": "10afd14ef83457354edd"
+    },
+    "SM": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 200,000",
+      "ids": [
+       "S000036"
+      ],
+      "p": [
+       "Won Rs. 200,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Xylo Traders | Rs. 200,000"
+      ]
+     },
+     "digest": "02a58b635144834eed90"
+    },
+    "DSS": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "fd2f8e0bc1e8e107443b"
+    },
+    "IB": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "d7e755b6632ee32f12cd"
+    }
+   },
+   "regions": {
+    "North": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 35,000",
+      "ids": [
+       "S000023"
+      ],
+      "p": [
+       "Won Rs. 35,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Maple Traders | Rs. 35,000"
+      ]
+     },
+     "digest": "ca207b922279d3f3b744"
+    },
+    "Center": {
+     "won": {
+      "n": "3",
+      "rs": "Rs. 1,240,000",
+      "ids": [
+       "S000024",
+       "S000027",
+       "S000036"
+      ],
+      "p": [
+       "Won Rs. 200,000 · Credit",
+       "Won Rs. 495,000 · Credit",
+       "Won Rs. 545,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "3",
+      "rows": [
+       "Jade Hardware | Rs. 495,000",
+       "Vale Hardware | Rs. 545,000",
+       "Xylo Traders | Rs. 200,000"
+      ]
+     },
+     "digest": "46ff7ef1bd9cb4e3ad1e"
+    },
+    "South": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "38516d83d6ebd6aecf3f"
+    }
+   }
+  },
+  "week:2026-11-07": {
+   "won": {
+    "n": "17",
+    "rs": "Rs. 6,952,500",
+    "ids": [
+     "S000004",
+     "S000007",
+     "S000011",
+     "S000012",
+     "S000017",
+     "S000053",
+     "S000063",
+     "S000064",
+     "S000069",
+     "S000071",
+     "S000075",
+     "S000085",
+     "S000088",
+     "S000090",
+     "S000103",
+     "S000107",
+     "S000120"
+    ],
+    "p": [
+     "Won Rs. 135,000 · Credit",
+     "Won Rs. 190,000 · Credit",
+     "Won Rs. 210,000 · Credit",
+     "Won Rs. 225,000 · Cash",
+     "Won Rs. 290,000 · Cash",
+     "Won Rs. 315,000 · Cash",
+     "Won Rs. 320,000 · Credit",
+     "Won Rs. 330,000 · Cash",
+     "Won Rs. 345,000 · Credit",
+     "Won Rs. 60,000 · Cash",
+     "Won Rs. 625,000 · Credit",
+     "Won Rs. 685,000 · Cash",
+     "Won Rs. 700,000 · Credit",
+     "Won Rs. 72,500 · Credit",
+     "Won Rs. 890,000 · Credit",
+     "Won Rs. 91,000 · Credit",
+     "Won Rs. 99,000 · Cash"
+    ],
+    "o": [
+     "S000024 Repeat order Rs. 575,000 · Cash · Tue 10 Nov",
+     "S000090 Repeat order Rs. 795,000 · Credit · Fri 13 Nov"
+    ]
+   },
+   "target": null,
+   "table": null,
+   "digest": "9d234475d9a9820ea8e0",
+   "rows": [
+    "North | 38 | 6 | 1.58M | 4",
+    "AR | 9 | 2 | 0.35M | 1",
+    "AUR | 14 | 2 | 0.55M | 1",
+    "WAK | 15 | 2 | 0.69M | 2",
+    "Center | 44 | 4 | 2.64M | 3",
+    "SH | 12 | 2 | 0.89M | 3",
+    "SJ | 13 | 1 | 0.76M | 0",
+    "SM | 14 | 1 | 0.99M | 0",
+    "DSS | 5 | 0 | 0 | 0",
+    "South | 19 | 2 | 2.74M | 0",
+    "IB | 19 | 2 | 2.74M | 0",
+    "Team | 101 | 12 | 6.95M | 7"
+   ],
+   "salesmen": {
+    "AR": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 345,000",
+      "ids": [
+       "S000012"
+      ],
+      "p": [
+       "Won Rs. 345,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Apex Heights | Rs. 345,000"
+      ]
+     },
+     "digest": "af2be327669fcd92130b"
+    },
+    "AUR": {
+     "won": {
+      "n": "5",
+      "rs": "Rs. 548,500",
+      "ids": [
+       "S000004",
+       "S000063",
+       "S000069",
+       "S000088",
+       "S000120"
+      ],
+      "p": [
+       "Won Rs. 135,000 · Credit",
+       "Won Rs. 190,000 · Credit",
+       "Won Rs. 60,000 · Cash",
+       "Won Rs. 72,500 · Credit",
+       "Won Rs. 91,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "5",
+      "rows": [
+       "Iris Towers | Rs. 190,000",
+       "Lumen Builders | Rs. 135,000",
+       "Maple Traders | Rs. 72,500",
+       "Maple traders. | Rs. 91,000",
+       "Maple | Rs. 60,000"
+      ]
+     },
+     "digest": "02e02ea9499ad23019e3"
+    },
+    "WAK": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 685,000",
+      "ids": [
+       "S000017"
+      ],
+      "p": [
+       "Won Rs. 685,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Sage Traders sb | Rs. 685,000"
+      ]
+     },
+     "digest": "220877346197e4c7dc8b"
+    },
+    "SH": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 890,000",
+      "ids": [
+       "S000011"
+      ],
+      "p": [
+       "Won Rs. 315,000 · Cash"
+      ],
+      "o": [
+       "S000024 Repeat order Rs. 575,000 · Cash · Tue 10 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "Jade Hardware | Rs. 575,000",
+       "Nova Constructions | Rs. 315,000"
+      ]
+     },
+     "digest": "c5805ff34169227b770b"
+    },
+    "SJ": {
+     "won": {
+      "n": "3",
+      "rs": "Rs. 755,000",
+      "ids": [
+       "S000053",
+       "S000064",
+       "S000103"
+      ],
+      "p": [
+       "Won Rs. 210,000 · Credit",
+       "Won Rs. 225,000 · Cash",
+       "Won Rs. 320,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "3",
+      "rows": [
+       "Apex Traders | Rs. 320,000",
+       "Nova Estate | Rs. 225,000",
+       "Sable Heights | Rs. 210,000"
+      ]
+     },
+     "digest": "59ba79914216e47d4a68"
+    },
+    "SM": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 990,000",
+      "ids": [
+       "S000007",
+       "S000075"
+      ],
+      "p": [
+       "Won Rs. 290,000 · Cash",
+       "Won Rs. 700,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "2",
+      "rows": [
+       "Mesa Heights | Rs. 700,000",
+       "Xylo Builders | Rs. 290,000"
+      ]
+     },
+     "digest": "5e45ba3e6f1e6069deec"
+    },
+    "DSS": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "52d8503096ca35c67f29"
+    },
+    "IB": {
+     "won": {
+      "n": "4",
+      "rs": "Rs. 2,739,000",
+      "ids": [
+       "S000071",
+       "S000085",
+       "S000090",
+       "S000107"
+      ],
+      "p": [
+       "Won Rs. 330,000 · Cash",
+       "Won Rs. 625,000 · Credit",
+       "Won Rs. 890,000 · Credit",
+       "Won Rs. 99,000 · Cash"
+      ],
+      "o": [
+       "S000090 Repeat order Rs. 795,000 · Credit · Fri 13 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "4 + 1 repeat order",
+      "rows": [
+       "Onyx Enterprises | Rs. 625,000",
+       "Onyx Enterprises | Rs. 795,000",
+       "Onyx Enterprises | Rs. 890,000",
+       "Onyx Plaza | Rs. 330,000",
+       "Tern Estate | Rs. 99,000"
+      ]
+     },
+     "digest": "c123be8d966e20b6b129"
+    }
+   },
+   "regions": {
+    "North": {
+     "won": {
+      "n": "7",
+      "rs": "Rs. 1,578,500",
+      "ids": [
+       "S000004",
+       "S000012",
+       "S000017",
+       "S000063",
+       "S000069",
+       "S000088",
+       "S000120"
+      ],
+      "p": [
+       "Won Rs. 135,000 · Credit",
+       "Won Rs. 190,000 · Credit",
+       "Won Rs. 345,000 · Credit",
+       "Won Rs. 60,000 · Cash",
+       "Won Rs. 685,000 · Cash",
+       "Won Rs. 72,500 · Credit",
+       "Won Rs. 91,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "7",
+      "rows": [
+       "Apex Heights | Rs. 345,000",
+       "Iris Towers | Rs. 190,000",
+       "Lumen Builders | Rs. 135,000",
+       "Maple Traders | Rs. 72,500",
+       "Maple traders. | Rs. 91,000",
+       "Maple | Rs. 60,000",
+       "Sage Traders sb | Rs. 685,000"
+      ]
+     },
+     "digest": "f0f2cae009fd04c4b13f"
+    },
+    "Center": {
+     "won": {
+      "n": "6",
+      "rs": "Rs. 2,635,000",
+      "ids": [
+       "S000007",
+       "S000011",
+       "S000053",
+       "S000064",
+       "S000075",
+       "S000103"
+      ],
+      "p": [
+       "Won Rs. 210,000 · Credit",
+       "Won Rs. 225,000 · Cash",
+       "Won Rs. 290,000 · Cash",
+       "Won Rs. 315,000 · Cash",
+       "Won Rs. 320,000 · Credit",
+       "Won Rs. 700,000 · Credit"
+      ],
+      "o": [
+       "S000024 Repeat order Rs. 575,000 · Cash · Tue 10 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "6 + 1 repeat order",
+      "rows": [
+       "Apex Traders | Rs. 320,000",
+       "Jade Hardware | Rs. 575,000",
+       "Mesa Heights | Rs. 700,000",
+       "Nova Constructions | Rs. 315,000",
+       "Nova Estate | Rs. 225,000",
+       "Sable Heights | Rs. 210,000",
+       "Xylo Builders | Rs. 290,000"
+      ]
+     },
+     "digest": "7a52dbcc75c6ecac1e2c"
+    },
+    "South": {
+     "won": {
+      "n": "4",
+      "rs": "Rs. 2,739,000",
+      "ids": [
+       "S000071",
+       "S000085",
+       "S000090",
+       "S000107"
+      ],
+      "p": [
+       "Won Rs. 330,000 · Cash",
+       "Won Rs. 625,000 · Credit",
+       "Won Rs. 890,000 · Credit",
+       "Won Rs. 99,000 · Cash"
+      ],
+      "o": [
+       "S000090 Repeat order Rs. 795,000 · Credit · Fri 13 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "4 + 1 repeat order",
+      "rows": [
+       "Onyx Enterprises | Rs. 625,000",
+       "Onyx Enterprises | Rs. 795,000",
+       "Onyx Enterprises | Rs. 890,000",
+       "Onyx Plaza | Rs. 330,000",
+       "Tern Estate | Rs. 99,000"
+      ]
+     },
+     "digest": "a575c26a3d6070589f2c"
+    }
+   }
+  },
+  "week:2026-11-14": {
+   "won": {
+    "n": "13",
+    "rs": "Rs. 6,450,500",
+    "ids": [
+     "S000018",
+     "S000033",
+     "S000060",
+     "S000106",
+     "S000111",
+     "S000115",
+     "S000128",
+     "S000131",
+     "S000134",
+     "S000146",
+     "S000147",
+     "S000166",
+     "S000170"
+    ],
+    "p": [
+     "Won Rs. 1,000 · Cash",
+     "Won Rs. 285,000 · Credit",
+     "Won Rs. 380,000 · Cash",
+     "Won Rs. 40,000 · Cash",
+     "Won Rs. 54,000 · Cash",
+     "Won Rs. 685,000 · Cash",
+     "Won Rs. 75,000 · Cash",
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 85,000 · Cash",
+     "Won Rs. 85,000 · Credit",
+     "Won Rs. 88,000 · Credit"
+    ],
+    "o": [
+     "S000012 Repeat order Rs. 390,000 · Cash · Sat 14 Nov",
+     "S000018 Repeat order Rs. 500 · Credit · Tue 17 Nov",
+     "S000023 Repeat order Rs. 22,000 · Credit · Thu 19 Nov",
+     "S000033 Repeat order Rs. 695,000 · Credit · Thu 19 Nov",
+     "S000036 Repeat order Rs. 550,000 · Credit · Wed 18 Nov",
+     "S000053 Repeat order Rs. 505,000 · Credit · Sat 14 Nov",
+     "S000170 Repeat order Rs. 110,000 · Cash · Fri 20 Nov"
+    ]
+   },
+   "target": null,
+   "table": null,
+   "digest": "e1558d8cb9b98ba61641",
+   "rows": [
+    "North | 42 | 5 | 2.39M | 4",
+    "AR | 16 | 0 | 1.39M | 1",
+    "AUR | 14 | 3 | 0.91M | 2",
+    "WAK | 12 | 2 | 0.09M | 1",
+    "Center | 41 | 7 | 3.9M | 6",
+    "SH | 12 | 3 | 0 | 2",
+    "SJ | 13 | 0 | 2.69M | 1",
+    "SM | 14 | 3 | 1.22M | 2",
+    "DSS | 2 | 1 | <0.01M | 1",
+    "South | 13 | 2 | 0.16M | 1",
+    "IB | 13 | 2 | 0.16M | 1",
+    "Team | 96 | 14 | 6.45M | 11"
+   ],
+   "salesmen": {
+    "AR": {
+     "won": {
+      "n": "3",
+      "rs": "Rs. 1,394,000",
+      "ids": [
+       "S000147",
+       "S000166",
+       "S000170"
+      ],
+      "p": [
+       "Won Rs. 40,000 · Cash",
+       "Won Rs. 54,000 · Cash",
+       "Won Rs. 800,000 · Credit"
+      ],
+      "o": [
+       "S000012 Repeat order Rs. 390,000 · Cash · Sat 14 Nov",
+       "S000170 Repeat order Rs. 110,000 · Cash · Fri 20 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "3 + 2 repeat orders",
+      "rows": [
+       "Apex Heights | Rs. 390,000",
+       "Cityline Hardware | Rs. 54,000",
+       "Terra Estate | Rs. 40,000",
+       "Wick Heights | Rs. 110,000",
+       "Wick Heights | Rs. 800,000"
+      ]
+     },
+     "digest": "7d268a2e6ab390db8a86"
+    },
+    "AUR": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 907,000",
+      "ids": [
+       "S000128",
+       "S000134"
+      ],
+      "p": [
+       "Won Rs. 800,000 · Credit",
+       "Won Rs. 85,000 · Cash"
+      ],
+      "o": [
+       "S000023 Repeat order Rs. 22,000 · Credit · Thu 19 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "2 + 1 repeat order",
+      "rows": [
+       "Glen Estate | Rs. 800,000",
+       "Maple Traders | Rs. 22,000",
+       "Maple traders. | Rs. 85,000"
+      ]
+     },
+     "digest": "33154e25f20a6c4ca6d7"
+    },
+    "WAK": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 88,000",
+      "ids": [
+       "S000115"
+      ],
+      "p": [
+       "Won Rs. 88,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Cityline Hardware | Rs. 88,000"
+      ]
+     },
+     "digest": "b17585dcc6ff8d3fb415"
+    },
+    "SH": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "082f3885dc51000898c0"
+    },
+    "SJ": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 2,685,000",
+      "ids": [
+       "S000033",
+       "S000060"
+      ],
+      "p": [
+       "Won Rs. 685,000 · Cash",
+       "Won Rs. 800,000 · Credit"
+      ],
+      "o": [
+       "S000033 Repeat order Rs. 695,000 · Credit · Thu 19 Nov",
+       "S000053 Repeat order Rs. 505,000 · Credit · Sat 14 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "2 + 2 repeat orders",
+      "rows": [
+       "Apex Traders | Rs. 505,000",
+       "Dune Hardware | Rs. 685,000",
+       "Nova Plaza | Rs. 695,000",
+       "Nova Plaza | Rs. 800,000"
+      ]
+     },
+     "digest": "b8a457b9d92cbaf67e37"
+    },
+    "SM": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 1,215,000",
+      "ids": [
+       "S000111",
+       "S000131"
+      ],
+      "p": [
+       "Won Rs. 285,000 · Credit",
+       "Won Rs. 380,000 · Cash"
+      ],
+      "o": [
+       "S000036 Repeat order Rs. 550,000 · Credit · Wed 18 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "2 + 1 repeat order",
+      "rows": [
+       "Quill Traders | Rs. 285,000",
+       "Sage Constructions | Rs. 380,000",
+       "Xylo Traders | Rs. 550,000"
+      ]
+     },
+     "digest": "7dd86662c936818ccd18"
+    },
+    "DSS": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,500",
+      "ids": [
+       "S000018"
+      ],
+      "p": [
+       "Won Rs. 1,000 · Cash"
+      ],
+      "o": [
+       "S000018 Repeat order Rs. 500 · Credit · Tue 17 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "TEST Alpha | Rs. 1,000",
+       "TEST Alpha | Rs. 500"
+      ]
+     },
+     "digest": "985a8cb169004864ea14"
+    },
+    "IB": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 160,000",
+      "ids": [
+       "S000106",
+       "S000146"
+      ],
+      "p": [
+       "Won Rs. 75,000 · Cash",
+       "Won Rs. 85,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "2",
+      "rows": [
+       "Bluebird | Rs. 75,000",
+       "Xeno Hardware | Rs. 85,000"
+      ]
+     },
+     "digest": "afa3f54d155343d44345"
+    }
+   },
+   "regions": {
+    "North": {
+     "won": {
+      "n": "6",
+      "rs": "Rs. 2,389,000",
+      "ids": [
+       "S000115",
+       "S000128",
+       "S000134",
+       "S000147",
+       "S000166",
+       "S000170"
+      ],
+      "p": [
+       "Won Rs. 40,000 · Cash",
+       "Won Rs. 54,000 · Cash",
+       "Won Rs. 800,000 · Credit",
+       "Won Rs. 800,000 · Credit",
+       "Won Rs. 85,000 · Cash",
+       "Won Rs. 88,000 · Credit"
+      ],
+      "o": [
+       "S000012 Repeat order Rs. 390,000 · Cash · Sat 14 Nov",
+       "S000023 Repeat order Rs. 22,000 · Credit · Thu 19 Nov",
+       "S000170 Repeat order Rs. 110,000 · Cash · Fri 20 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "6 + 3 repeat orders",
+      "rows": [
+       "Apex Heights | Rs. 390,000",
+       "Cityline Hardware | Rs. 54,000",
+       "Cityline Hardware | Rs. 88,000",
+       "Glen Estate | Rs. 800,000",
+       "Maple Traders | Rs. 22,000",
+       "Maple traders. | Rs. 85,000",
+       "Terra Estate | Rs. 40,000",
+       "Wick Heights | Rs. 110,000",
+       "Wick Heights | Rs. 800,000"
+      ]
+     },
+     "digest": "c1f93bff3487b8f03e3e"
+    },
+    "Center": {
+     "won": {
+      "n": "5",
+      "rs": "Rs. 3,901,500",
+      "ids": [
+       "S000018",
+       "S000033",
+       "S000060",
+       "S000111",
+       "S000131"
+      ],
+      "p": [
+       "Won Rs. 1,000 · Cash",
+       "Won Rs. 285,000 · Credit",
+       "Won Rs. 380,000 · Cash",
+       "Won Rs. 685,000 · Cash",
+       "Won Rs. 800,000 · Credit"
+      ],
+      "o": [
+       "S000018 Repeat order Rs. 500 · Credit · Tue 17 Nov",
+       "S000033 Repeat order Rs. 695,000 · Credit · Thu 19 Nov",
+       "S000036 Repeat order Rs. 550,000 · Credit · Wed 18 Nov",
+       "S000053 Repeat order Rs. 505,000 · Credit · Sat 14 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "5 + 4 repeat orders",
+      "rows": [
+       "Apex Traders | Rs. 505,000",
+       "Dune Hardware | Rs. 685,000",
+       "Nova Plaza | Rs. 695,000",
+       "Nova Plaza | Rs. 800,000",
+       "Quill Traders | Rs. 285,000",
+       "Sage Constructions | Rs. 380,000",
+       "TEST Alpha | Rs. 1,000",
+       "TEST Alpha | Rs. 500",
+       "Xylo Traders | Rs. 550,000"
+      ]
+     },
+     "digest": "ab267ad398faa0d6d96b"
+    },
+    "South": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 160,000",
+      "ids": [
+       "S000106",
+       "S000146"
+      ],
+      "p": [
+       "Won Rs. 75,000 · Cash",
+       "Won Rs. 85,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "2",
+      "rows": [
+       "Bluebird | Rs. 75,000",
+       "Xeno Hardware | Rs. 85,000"
+      ]
+     },
+     "digest": "e424abfd0aefe3bfe22a"
+    }
+   }
+  },
+  "week:2026-11-21": {
+   "won": {
+    "n": "10",
+    "rs": "Rs. 5,537,500",
+    "ids": [
+     "S000043",
+     "S000064",
+     "S000070",
+     "S000154",
+     "S000158",
+     "S000168",
+     "S000191",
+     "S000194",
+     "S000207",
+     "S000210"
+    ],
+    "p": [
+     "Won Rs. 110,000 · Credit",
+     "Won Rs. 122,500 · Cash",
+     "Won Rs. 140,000 · Cash",
+     "Won Rs. 170,000 · Credit",
+     "Won Rs. 200,000 · Credit",
+     "Won Rs. 270,000 · Cash",
+     "Won Rs. 280,000 · Cash",
+     "Won Rs. 335,000 · Credit",
+     "Won Rs. 45,000 · Credit",
+     "Won Rs. 95,000 · Credit"
+    ],
+    "o": [
+     "S000007 Repeat order Rs. 575,000 · Cash · Thu 26 Nov",
+     "S000011 Repeat order Rs. 180,000 · Credit · Fri 27 Nov",
+     "S000011 Repeat order Rs. 495,000 · Cash · Wed 25 Nov",
+     "S000017 Repeat order Rs. 345,000 · Cash · Fri 27 Nov",
+     "S000024 Repeat order Rs. 605,000 · Cash · Sat 21 Nov",
+     "S000064 Repeat order Rs. 25,000 · Credit · Mon 23 Nov",
+     "S000168 Repeat order Rs. 715,000 · Cash · Wed 25 Nov",
+     "S000194 Repeat order Rs. 830,000 · Cash · Thu 26 Nov"
+    ]
+   },
+   "target": null,
+   "table": null,
+   "digest": "7eee67a9d8c5e40fe41b",
+   "rows": [
+    "North | 35 | 8 | 1.67M | 2",
+    "AR | 9 | 1 | 1M | 1",
+    "AUR | 15 | 4 | 0.33M | 1",
+    "WAK | 11 | 3 | 0.35M | 0",
+    "Center | 37 | 7 | 2.88M | 2",
+    "SH | 13 | 1 | 1.47M | 1",
+    "SJ | 11 | 2 | 0.23M | 1",
+    "SM | 13 | 4 | 1.19M | 0",
+    "DSS | — | — | — | —",
+    "South | 16 | 3 | 0.99M | 1",
+    "IB | 16 | 3 | 0.99M | 1",
+    "Team | 88 | 18 | 5.54M | 5"
+   ],
+   "salesmen": {
+    "AR": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,000,000",
+      "ids": [
+       "S000194"
+      ],
+      "p": [
+       "Won Rs. 170,000 · Credit"
+      ],
+      "o": [
+       "S000194 Repeat order Rs. 830,000 · Cash · Thu 26 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "Zinc Plaza | Rs. 170,000",
+       "Zinc Plaza | Rs. 830,000"
+      ]
+     },
+     "digest": "b9baf87cce0d9ee3fd84"
+    },
+    "AUR": {
+     "won": {
+      "n": "3",
+      "rs": "Rs. 327,500",
+      "ids": [
+       "S000158",
+       "S000191",
+       "S000210"
+      ],
+      "p": [
+       "Won Rs. 110,000 · Credit",
+       "Won Rs. 122,500 · Cash",
+       "Won Rs. 95,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "3",
+      "rows": [
+       "Maple Traders | Rs. 110,000",
+       "Maple traders. | Rs. 122,500",
+       "Maple | Rs. 95,000"
+      ]
+     },
+     "digest": "cf009ef85e2e871869d0"
+    },
+    "WAK": {
+     "won": {
+      "n": "0",
+      "rs": "Rs. 345,000",
+      "ids": [],
+      "p": [],
+      "o": [
+       "S000017 Repeat order Rs. 345,000 · Cash · Fri 27 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "0 + 1 repeat order",
+      "rows": [
+       "Sage Traders sb | Rs. 345,000"
+      ]
+     },
+     "digest": "25de81869d3262db089f"
+    },
+    "SH": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 1,465,000",
+      "ids": [
+       "S000043",
+       "S000154"
+      ],
+      "p": [
+       "Won Rs. 140,000 · Cash",
+       "Won Rs. 45,000 · Credit"
+      ],
+      "o": [
+       "S000011 Repeat order Rs. 180,000 · Credit · Fri 27 Nov",
+       "S000011 Repeat order Rs. 495,000 · Cash · Wed 25 Nov",
+       "S000024 Repeat order Rs. 605,000 · Cash · Sat 21 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "2 + 3 repeat orders",
+      "rows": [
+       "Jade Hardware | Rs. 605,000",
+       "Mesa Traders | Rs. 45,000",
+       "Nova Constructions | Rs. 180,000",
+       "Nova Constructions | Rs. 495,000",
+       "Rhea Plaza | Rs. 140,000"
+      ]
+     },
+     "digest": "496081d76f466718f90d"
+    },
+    "SJ": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 225,000",
+      "ids": [
+       "S000064"
+      ],
+      "p": [
+       "Won Rs. 200,000 · Credit"
+      ],
+      "o": [
+       "S000064 Repeat order Rs. 25,000 · Credit · Mon 23 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "Sable Heights | Rs. 200,000",
+       "Sable Heights | Rs. 25,000"
+      ]
+     },
+     "digest": "0a9f3d822260f95159a8"
+    },
+    "SM": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 1,190,000",
+      "ids": [
+       "S000070",
+       "S000207"
+      ],
+      "p": [
+       "Won Rs. 280,000 · Cash",
+       "Won Rs. 335,000 · Credit"
+      ],
+      "o": [
+       "S000007 Repeat order Rs. 575,000 · Cash · Thu 26 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "2 + 1 repeat order",
+      "rows": [
+       "Glen Towers | Rs. 335,000",
+       "Wren Constructions | Rs. 280,000",
+       "Xylo Builders | Rs. 575,000"
+      ]
+     },
+     "digest": "ca12c145578c68fff28b"
+    },
+    "DSS": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "f3e7eebe3c0975a1e6a0"
+    },
+    "IB": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 985,000",
+      "ids": [
+       "S000168"
+      ],
+      "p": [
+       "Won Rs. 270,000 · Cash"
+      ],
+      "o": [
+       "S000168 Repeat order Rs. 715,000 · Cash · Wed 25 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "Quill Plaza | Rs. 270,000",
+       "Quill Plaza | Rs. 715,000"
+      ]
+     },
+     "digest": "b79a7c5b9e4eaad6920f"
+    }
+   },
+   "regions": {
+    "North": {
+     "won": {
+      "n": "4",
+      "rs": "Rs. 1,672,500",
+      "ids": [
+       "S000158",
+       "S000191",
+       "S000194",
+       "S000210"
+      ],
+      "p": [
+       "Won Rs. 110,000 · Credit",
+       "Won Rs. 122,500 · Cash",
+       "Won Rs. 170,000 · Credit",
+       "Won Rs. 95,000 · Credit"
+      ],
+      "o": [
+       "S000017 Repeat order Rs. 345,000 · Cash · Fri 27 Nov",
+       "S000194 Repeat order Rs. 830,000 · Cash · Thu 26 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "4 + 2 repeat orders",
+      "rows": [
+       "Maple Traders | Rs. 110,000",
+       "Maple traders. | Rs. 122,500",
+       "Maple | Rs. 95,000",
+       "Sage Traders sb | Rs. 345,000",
+       "Zinc Plaza | Rs. 170,000",
+       "Zinc Plaza | Rs. 830,000"
+      ]
+     },
+     "digest": "432d12be020508b5f980"
+    },
+    "Center": {
+     "won": {
+      "n": "5",
+      "rs": "Rs. 2,880,000",
+      "ids": [
+       "S000043",
+       "S000064",
+       "S000070",
+       "S000154",
+       "S000207"
+      ],
+      "p": [
+       "Won Rs. 140,000 · Cash",
+       "Won Rs. 200,000 · Credit",
+       "Won Rs. 280,000 · Cash",
+       "Won Rs. 335,000 · Credit",
+       "Won Rs. 45,000 · Credit"
+      ],
+      "o": [
+       "S000007 Repeat order Rs. 575,000 · Cash · Thu 26 Nov",
+       "S000011 Repeat order Rs. 180,000 · Credit · Fri 27 Nov",
+       "S000011 Repeat order Rs. 495,000 · Cash · Wed 25 Nov",
+       "S000024 Repeat order Rs. 605,000 · Cash · Sat 21 Nov",
+       "S000064 Repeat order Rs. 25,000 · Credit · Mon 23 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "5 + 5 repeat orders",
+      "rows": [
+       "Glen Towers | Rs. 335,000",
+       "Jade Hardware | Rs. 605,000",
+       "Mesa Traders | Rs. 45,000",
+       "Nova Constructions | Rs. 180,000",
+       "Nova Constructions | Rs. 495,000",
+       "Rhea Plaza | Rs. 140,000",
+       "Sable Heights | Rs. 200,000",
+       "Sable Heights | Rs. 25,000",
+       "Wren Constructions | Rs. 280,000",
+       "Xylo Builders | Rs. 575,000"
+      ]
+     },
+     "digest": "80f26ae8bf7f4036e196"
+    },
+    "South": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 985,000",
+      "ids": [
+       "S000168"
+      ],
+      "p": [
+       "Won Rs. 270,000 · Cash"
+      ],
+      "o": [
+       "S000168 Repeat order Rs. 715,000 · Cash · Wed 25 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "Quill Plaza | Rs. 270,000",
+       "Quill Plaza | Rs. 715,000"
+      ]
+     },
+     "digest": "cdf69dd960ff293ddf30"
+    }
+   }
+  },
+  "week:2026-11-28": {
+   "won": {
+    "n": "14",
+    "rs": "Rs. 6,297,500",
+    "ids": [
+     "S000086",
+     "S000095",
+     "S000143",
+     "S000151",
+     "S000161",
+     "S000180",
+     "S000232",
+     "S000240",
+     "S000242",
+     "S000243",
+     "S000247",
+     "S000260",
+     "S000265",
+     "S000267"
+    ],
+    "p": [
+     "Won Rs. 135,000 · Cash",
+     "Won Rs. 147,500 · Credit",
+     "Won Rs. 175,000 · Credit",
+     "Won Rs. 260,000 · Cash",
+     "Won Rs. 310,000 · Credit",
+     "Won Rs. 410,000 · Cash",
+     "Won Rs. 45,000 · Cash",
+     "Won Rs. 575,000 · Cash",
+     "Won Rs. 615,000 · Credit",
+     "Won Rs. 635,000 · Credit",
+     "Won Rs. 640,000 · Cash",
+     "Won Rs. 65,000 · Credit",
+     "Won Rs. 70,000 · Credit",
+     "Won Rs. 840,000 · Cash"
+    ],
+    "o": [
+     "S000017 Repeat order Rs. 625,000 · Credit · Tue 1 Dec",
+     "S000033 Repeat order Rs. 115,000 · Credit · Sat 28 Nov",
+     "S000154 Repeat order Rs. 595,000 · Cash · Thu 3 Dec",
+     "S000207 Repeat order Rs. 40,000 · Credit · Tue 1 Dec"
+    ]
+   },
+   "target": null,
+   "table": null,
+   "digest": "a7f2c32022d639876324",
+   "rows": [
+    "North | 38 | 9 | 2.89M | 6",
+    "AR | 9 | 4 | 0.99M | 3",
+    "AUR | 18 | 4 | 0.92M | 2",
+    "WAK | 11 | 1 | 0.98M | 1",
+    "Center | 34 | 3 | 2.78M | 0",
+    "SH | 13 | 1 | 0.6M | 0",
+    "SJ | 9 | 0 | 1.22M | 0",
+    "SM | 12 | 2 | 0.97M | 0",
+    "DSS | — | — | — | —",
+    "South | 13 | 1 | 0.64M | 0",
+    "IB | 13 | 1 | 0.64M | 0",
+    "Team | 85 | 13 | 6.3M | 6"
+   ],
+   "salesmen": {
+    "AR": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 985,000",
+      "ids": [
+       "S000180",
+       "S000265"
+      ],
+      "p": [
+       "Won Rs. 410,000 · Cash",
+       "Won Rs. 575,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "2",
+      "rows": [
+       "Ember Traders | Rs. 575,000",
+       "Yule Traders | Rs. 410,000"
+      ]
+     },
+     "digest": "c34c9d634f58cb00207b"
+    },
+    "AUR": {
+     "won": {
+      "n": "3",
+      "rs": "Rs. 922,500",
+      "ids": [
+       "S000240",
+       "S000242",
+       "S000260"
+      ],
+      "p": [
+       "Won Rs. 135,000 · Cash",
+       "Won Rs. 147,500 · Credit",
+       "Won Rs. 640,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "3",
+      "rows": [
+       "Maple Traders | Rs. 147,500",
+       "Maple | Rs. 135,000",
+       "Rune Constructions | Rs. 640,000"
+      ]
+     },
+     "digest": "5db9292e08c3b461f713"
+    },
+    "WAK": {
+     "won": {
+      "n": "4",
+      "rs": "Rs. 980,000",
+      "ids": [
+       "S000143",
+       "S000232",
+       "S000243",
+       "S000267"
+      ],
+      "p": [
+       "Won Rs. 175,000 · Credit",
+       "Won Rs. 45,000 · Cash",
+       "Won Rs. 65,000 · Credit",
+       "Won Rs. 70,000 · Credit"
+      ],
+      "o": [
+       "S000017 Repeat order Rs. 625,000 · Credit · Tue 1 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "4 + 1 repeat order",
+      "rows": [
+       "Brook Enterprises | Rs. 65,000",
+       "Dune Estate | Rs. 175,000",
+       "Odd Prefix Works | Rs. 45,000",
+       "Sage Traders sb | Rs. 625,000",
+       "Vista Villas | Rs. 70,000"
+      ]
+     },
+     "digest": "dde32971e179cc0a37a7"
+    },
+    "SH": {
+     "won": {
+      "n": "0",
+      "rs": "Rs. 595,000",
+      "ids": [],
+      "p": [],
+      "o": [
+       "S000154 Repeat order Rs. 595,000 · Cash · Thu 3 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "0 + 1 repeat order",
+      "rows": [
+       "Mesa Traders | Rs. 595,000"
+      ]
+     },
+     "digest": "cbbef068969047525bf9"
+    },
+    "SJ": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 1,215,000",
+      "ids": [
+       "S000086",
+       "S000247"
+      ],
+      "p": [
+       "Won Rs. 260,000 · Cash",
+       "Won Rs. 840,000 · Cash"
+      ],
+      "o": [
+       "S000033 Repeat order Rs. 115,000 · Credit · Sat 28 Nov"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "2 + 1 repeat order",
+      "rows": [
+       "Dune Towers sb | Rs. 840,000",
+       "Nova Plaza | Rs. 115,000",
+       "Quartz Eng. | Rs. 260,000"
+      ]
+     },
+     "digest": "049dae19f6763b74328b"
+    },
+    "SM": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 965,000",
+      "ids": [
+       "S000095",
+       "S000151"
+      ],
+      "p": [
+       "Won Rs. 310,000 · Credit",
+       "Won Rs. 615,000 · Credit"
+      ],
+      "o": [
+       "S000207 Repeat order Rs. 40,000 · Credit · Tue 1 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "2 + 1 repeat order",
+      "rows": [
+       "Kilo Builders | Rs. 615,000",
+       "Ravi eng | Rs. 310,000",
+       "Wren Constructions | Rs. 40,000"
+      ]
+     },
+     "digest": "cc09620a1e8ae8f72421"
+    },
+    "DSS": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "6c70c0ecee535c3395e7"
+    },
+    "IB": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 635,000",
+      "ids": [
+       "S000161"
+      ],
+      "p": [
+       "Won Rs. 635,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Cedar Estate sb | Rs. 635,000"
+      ]
+     },
+     "digest": "b88dce09a5baddcd0b7c"
+    }
+   },
+   "regions": {
+    "North": {
+     "won": {
+      "n": "9",
+      "rs": "Rs. 2,887,500",
+      "ids": [
+       "S000143",
+       "S000180",
+       "S000232",
+       "S000240",
+       "S000242",
+       "S000243",
+       "S000260",
+       "S000265",
+       "S000267"
+      ],
+      "p": [
+       "Won Rs. 135,000 · Cash",
+       "Won Rs. 147,500 · Credit",
+       "Won Rs. 175,000 · Credit",
+       "Won Rs. 410,000 · Cash",
+       "Won Rs. 45,000 · Cash",
+       "Won Rs. 575,000 · Cash",
+       "Won Rs. 640,000 · Cash",
+       "Won Rs. 65,000 · Credit",
+       "Won Rs. 70,000 · Credit"
+      ],
+      "o": [
+       "S000017 Repeat order Rs. 625,000 · Credit · Tue 1 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "9 + 1 repeat order",
+      "rows": [
+       "Brook Enterprises | Rs. 65,000",
+       "Dune Estate | Rs. 175,000",
+       "Ember Traders | Rs. 575,000",
+       "Maple Traders | Rs. 147,500",
+       "Maple | Rs. 135,000",
+       "Odd Prefix Works | Rs. 45,000",
+       "Rune Constructions | Rs. 640,000",
+       "Sage Traders sb | Rs. 625,000",
+       "Vista Villas | Rs. 70,000",
+       "Yule Traders | Rs. 410,000"
+      ]
+     },
+     "digest": "5a8fcfbd3f1e3d8e9e7f"
+    },
+    "Center": {
+     "won": {
+      "n": "4",
+      "rs": "Rs. 2,775,000",
+      "ids": [
+       "S000086",
+       "S000095",
+       "S000151",
+       "S000247"
+      ],
+      "p": [
+       "Won Rs. 260,000 · Cash",
+       "Won Rs. 310,000 · Credit",
+       "Won Rs. 615,000 · Credit",
+       "Won Rs. 840,000 · Cash"
+      ],
+      "o": [
+       "S000033 Repeat order Rs. 115,000 · Credit · Sat 28 Nov",
+       "S000154 Repeat order Rs. 595,000 · Cash · Thu 3 Dec",
+       "S000207 Repeat order Rs. 40,000 · Credit · Tue 1 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "4 + 3 repeat orders",
+      "rows": [
+       "Dune Towers sb | Rs. 840,000",
+       "Kilo Builders | Rs. 615,000",
+       "Mesa Traders | Rs. 595,000",
+       "Nova Plaza | Rs. 115,000",
+       "Quartz Eng. | Rs. 260,000",
+       "Ravi eng | Rs. 310,000",
+       "Wren Constructions | Rs. 40,000"
+      ]
+     },
+     "digest": "48aab324063c2b43b4e2"
+    },
+    "South": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 635,000",
+      "ids": [
+       "S000161"
+      ],
+      "p": [
+       "Won Rs. 635,000 · Credit"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Cedar Estate sb | Rs. 635,000"
+      ]
+     },
+     "digest": "0f79df65db2131429337"
+    }
+   }
+  },
+  "last-month": {
+   "won": {
+    "n": "50",
+    "rs": "Rs. 22,782,500",
+    "ids": [
+     "S000004",
+     "S000007",
+     "S000011",
+     "S000012",
+     "S000017",
+     "S000018",
+     "S000023",
+     "S000024",
+     "S000033",
+     "S000036",
+     "S000043",
+     "S000053",
+     "S000060",
+     "S000063",
+     "S000064",
+     "S000069",
+     "S000070",
+     "S000075",
+     "S000085",
+     "S000088",
+     "S000090",
+     "S000095",
+     "S000103",
+     "S000106",
+     "S000107",
+     "S000111",
+     "S000115",
+     "S000120",
+     "S000128",
+     "S000131",
+     "S000134",
+     "S000143",
+     "S000146",
+     "S000147",
+     "S000151",
+     "S000154",
+     "S000158",
+     "S000166",
+     "S000168",
+     "S000170",
+     "S000191",
+     "S000194",
+     "S000207",
+     "S000210",
+     "S000232",
+     "S000234",
+     "S000240",
+     "S000242",
+     "S000243",
+     "S000247"
+    ],
+    "p": [
+     "Won Rs. 1,000 · Cash",
+     "Won Rs. 110,000 · Credit",
+     "Won Rs. 122,500 · Cash",
+     "Won Rs. 135,000 · Cash",
+     "Won Rs. 135,000 · Credit",
+     "Won Rs. 140,000 · Cash",
+     "Won Rs. 170,000 · Credit",
+     "Won Rs. 175,000 · Credit",
+     "Won Rs. 190,000 · Credit",
+     "Won Rs. 200,000 · Credit",
+     "Won Rs. 200,000 · Credit",
+     "Won Rs. 225,000 · Cash",
+     "Won Rs. 270,000 · Cash",
+     "Won Rs. 280,000 · Cash",
+     "Won Rs. 285,000 · Credit",
+     "Won Rs. 290,000 · Cash",
+     "Won Rs. 310,000 · Credit",
+     "Won Rs. 315,000 · Cash",
+     "Won Rs. 320,000 · Credit",
+     "Won Rs. 330,000 · Cash",
+     "Won Rs. 335,000 · Credit",
+     "Won Rs. 345,000 · Credit",
+     "Won Rs. 35,000 · Cash",
+     "Won Rs. 380,000 · Cash",
+     "Won Rs. 40,000 · Cash",
+     "Won Rs. 45,000 · Cash",
+     "Won Rs. 45,000 · Credit",
+     "Won Rs. 480,000 · Credit",
+     "Won Rs. 495,000 · Credit",
+     "Won Rs. 54,000 · Cash",
+     "Won Rs. 60,000 · Cash",
+     "Won Rs. 615,000 · Credit",
+     "Won Rs. 625,000 · Credit",
+     "Won Rs. 640,000 · Cash",
+     "Won Rs. 66,000 · Cash",
+     "Won Rs. 685,000 · Cash",
+     "Won Rs. 685,000 · Cash",
+     "Won Rs. 700,000 · Credit",
+     "Won Rs. 72,500 · Credit",
+     "Won Rs. 75,000 · Cash",
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 800,000 · Credit",
+     "Won Rs. 840,000 · Cash",
+     "Won Rs. 85,000 · Cash",
+     "Won Rs. 85,000 · Credit",
+     "Won Rs. 88,000 · Credit",
+     "Won Rs. 890,000 · Credit",
+     "Won Rs. 91,000 · Credit",
+     "Won Rs. 95,000 · Credit"
+    ],
+    "o": [
+     "S000007 Repeat order Rs. 575,000 · Cash · Thu 26 Nov",
+     "S000011 Repeat order Rs. 180,000 · Credit · Fri 27 Nov",
+     "S000011 Repeat order Rs. 495,000 · Cash · Wed 25 Nov",
+     "S000012 Repeat order Rs. 390,000 · Cash · Sat 14 Nov",
+     "S000017 Repeat order Rs. 345,000 · Cash · Fri 27 Nov",
+     "S000018 Repeat order Rs. 500 · Credit · Tue 17 Nov",
+     "S000023 Repeat order Rs. 22,000 · Credit · Thu 19 Nov",
+     "S000024 Repeat order Rs. 575,000 · Cash · Tue 10 Nov",
+     "S000024 Repeat order Rs. 605,000 · Cash · Sat 21 Nov",
+     "S000033 Repeat order Rs. 115,000 · Credit · Sat 28 Nov",
+     "S000033 Repeat order Rs. 695,000 · Credit · Thu 19 Nov",
+     "S000036 Repeat order Rs. 550,000 · Credit · Wed 18 Nov",
+     "S000053 Repeat order Rs. 505,000 · Credit · Sat 14 Nov",
+     "S000064 Repeat order Rs. 25,000 · Credit · Mon 23 Nov",
+     "S000090 Repeat order Rs. 795,000 · Credit · Fri 13 Nov",
+     "S000168 Repeat order Rs. 715,000 · Cash · Wed 25 Nov",
+     "S000170 Repeat order Rs. 110,000 · Cash · Fri 20 Nov",
+     "S000194 Repeat order Rs. 830,000 · Cash · Thu 26 Nov"
+    ]
+   },
+   "target": {
+    "h": "Team target",
+    "pct": 339,
+    "won": "Won Rs. 22,782,500",
+    "of": "of Rs. 6,720,000",
+    "note": "House / office target Rs. 2,440,000 · not in the diary"
+   },
+   "table": null,
+   "digest": "d5f561ec7816c6393c82",
+   "rows": [
+    "North | 106 | 21 | 7.22M | 337",
+    "AR | 29 | 3 | 2.74M | —",
+    "AUR | 43 | 9 | 3.07M | 229",
+    "WAK | 34 | 9 | 1.4M | 97",
+    "Center | 103 | 18 | 11.78M | 525",
+    "SH | 31 | 5 | 2.85M | 229",
+    "SJ | 29 | 3 | 4.41M | 268",
+    "SM | 37 | 9 | 4.52M | 245",
+    "DSS | 6 | 1 | <0.01M | —",
+    "South | 43 | 7 | 3.79M | 161",
+    "IB | 43 | 7 | 3.79M | 217",
+    "Team | 252 | 46 | 22.78M | 339"
+   ],
+   "salesmen": {
+    "AR": {
+     "won": {
+      "n": "5",
+      "rs": "Rs. 2,739,000",
+      "ids": [
+       "S000012",
+       "S000147",
+       "S000166",
+       "S000170",
+       "S000194"
+      ],
+      "p": [
+       "Won Rs. 170,000 · Credit",
+       "Won Rs. 345,000 · Credit",
+       "Won Rs. 40,000 · Cash",
+       "Won Rs. 54,000 · Cash",
+       "Won Rs. 800,000 · Credit"
+      ],
+      "o": [
+       "S000012 Repeat order Rs. 390,000 · Cash · Sat 14 Nov",
+       "S000170 Repeat order Rs. 110,000 · Cash · Fri 20 Nov",
+       "S000194 Repeat order Rs. 830,000 · Cash · Thu 26 Nov"
+      ]
+     },
+     "target": {
+      "none": "No target for November"
+     },
+     "table": {
+      "n": "5 + 3 repeat orders",
+      "rows": [
+       "Apex Heights | Rs. 345,000",
+       "Apex Heights | Rs. 390,000",
+       "Cityline Hardware | Rs. 54,000",
+       "Terra Estate | Rs. 40,000",
+       "Wick Heights | Rs. 110,000",
+       "Wick Heights | Rs. 800,000",
+       "Zinc Plaza | Rs. 170,000",
+       "Zinc Plaza | Rs. 830,000"
+      ]
+     },
+     "digest": "89994975bb3e08f4ed77"
+    },
+    "AUR": {
+     "won": {
+      "n": "14",
+      "rs": "Rs. 3,073,000",
+      "ids": [
+       "S000004",
+       "S000023",
+       "S000063",
+       "S000069",
+       "S000088",
+       "S000120",
+       "S000128",
+       "S000134",
+       "S000158",
+       "S000191",
+       "S000210",
+       "S000234",
+       "S000240",
+       "S000242"
+      ],
+      "p": [
+       "Won Rs. 110,000 · Credit",
+       "Won Rs. 122,500 · Cash",
+       "Won Rs. 135,000 · Cash",
+       "Won Rs. 135,000 · Credit",
+       "Won Rs. 190,000 · Credit",
+       "Won Rs. 35,000 · Cash",
+       "Won Rs. 480,000 · Credit",
+       "Won Rs. 60,000 · Cash",
+       "Won Rs. 640,000 · Cash",
+       "Won Rs. 72,500 · Credit",
+       "Won Rs. 800,000 · Credit",
+       "Won Rs. 85,000 · Cash",
+       "Won Rs. 91,000 · Credit",
+       "Won Rs. 95,000 · Credit"
+      ],
+      "o": [
+       "S000023 Repeat order Rs. 22,000 · Credit · Thu 19 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 229,
+      "won": "Won Rs. 3,073,000",
+      "of": "of Rs. 1,340,000"
+     },
+     "table": {
+      "n": "14 + 1 repeat order",
+      "rows": [
+       "Glen Estate | Rs. 800,000",
+       "Iris Towers | Rs. 190,000",
+       "Lumen Builders | Rs. 135,000",
+       "Maple Traders | Rs. 110,000",
+       "Maple traders. | Rs. 122,500",
+       "Maple traders. | Rs. 91,000",
+       "Maple | Rs. 135,000",
+       "Maple | Rs. 95,000",
+       "Rune Constructions | Rs. 640,000",
+       "Umber Towers | Rs. 480,000"
+      ]
+     },
+     "digest": "62f59192d1b9aa9ea2e2"
+    },
+    "WAK": {
+     "won": {
+      "n": "5",
+      "rs": "Rs. 1,404,000",
+      "ids": [
+       "S000017",
+       "S000115",
+       "S000143",
+       "S000232",
+       "S000243"
+      ],
+      "p": [
+       "Won Rs. 175,000 · Credit",
+       "Won Rs. 45,000 · Cash",
+       "Won Rs. 66,000 · Cash",
+       "Won Rs. 685,000 · Cash",
+       "Won Rs. 88,000 · Credit"
+      ],
+      "o": [
+       "S000017 Repeat order Rs. 345,000 · Cash · Fri 27 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 97,
+      "won": "Won Rs. 1,404,000",
+      "of": "of Rs. 1,440,000"
+     },
+     "table": {
+      "n": "5 + 1 repeat order",
+      "rows": [
+       "Cityline Hardware | Rs. 88,000",
+       "Dune Estate | Rs. 175,000",
+       "Odd Prefix Works | Rs. 45,000",
+       "Sage Traders sb | Rs. 345,000",
+       "Sage Traders sb | Rs. 685,000",
+       "Vista Villas | Rs. 66,000"
+      ]
+     },
+     "digest": "430d66a17218145649e1"
+    },
+    "SH": {
+     "won": {
+      "n": "4",
+      "rs": "Rs. 2,850,000",
+      "ids": [
+       "S000011",
+       "S000024",
+       "S000043",
+       "S000154"
+      ],
+      "p": [
+       "Won Rs. 140,000 · Cash",
+       "Won Rs. 315,000 · Cash",
+       "Won Rs. 45,000 · Credit",
+       "Won Rs. 495,000 · Credit"
+      ],
+      "o": [
+       "S000011 Repeat order Rs. 180,000 · Credit · Fri 27 Nov",
+       "S000011 Repeat order Rs. 495,000 · Cash · Wed 25 Nov",
+       "S000024 Repeat order Rs. 575,000 · Cash · Tue 10 Nov",
+       "S000024 Repeat order Rs. 605,000 · Cash · Sat 21 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 229,
+      "won": "Won Rs. 2,850,000",
+      "of": "of Rs. 1,240,000"
+     },
+     "table": {
+      "n": "4 + 4 repeat orders",
+      "rows": [
+       "Jade Hardware | Rs. 495,000",
+       "Jade Hardware | Rs. 575,000",
+       "Jade Hardware | Rs. 605,000",
+       "Mesa Traders | Rs. 45,000",
+       "Nova Constructions | Rs. 180,000",
+       "Nova Constructions | Rs. 315,000",
+       "Nova Constructions | Rs. 495,000",
+       "Rhea Plaza | Rs. 140,000"
+      ]
+     },
+     "digest": "3a9fe246164012b7fea1"
+    },
+    "SJ": {
+     "won": {
+      "n": "6",
+      "rs": "Rs. 4,410,000",
+      "ids": [
+       "S000033",
+       "S000053",
+       "S000060",
+       "S000064",
+       "S000103",
+       "S000247"
+      ],
+      "p": [
+       "Won Rs. 200,000 · Credit",
+       "Won Rs. 225,000 · Cash",
+       "Won Rs. 320,000 · Credit",
+       "Won Rs. 685,000 · Cash",
+       "Won Rs. 800,000 · Credit",
+       "Won Rs. 840,000 · Cash"
+      ],
+      "o": [
+       "S000033 Repeat order Rs. 115,000 · Credit · Sat 28 Nov",
+       "S000033 Repeat order Rs. 695,000 · Credit · Thu 19 Nov",
+       "S000053 Repeat order Rs. 505,000 · Credit · Sat 14 Nov",
+       "S000064 Repeat order Rs. 25,000 · Credit · Mon 23 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 268,
+      "won": "Won Rs. 4,410,000",
+      "of": "of Rs. 1,640,000"
+     },
+     "table": {
+      "n": "6 + 4 repeat orders",
+      "rows": [
+       "Apex Traders | Rs. 320,000",
+       "Apex Traders | Rs. 505,000",
+       "Dune Hardware | Rs. 685,000",
+       "Dune Towers sb | Rs. 840,000",
+       "Nova Estate | Rs. 225,000",
+       "Nova Plaza | Rs. 115,000",
+       "Nova Plaza | Rs. 695,000",
+       "Nova Plaza | Rs. 800,000",
+       "Sable Heights | Rs. 200,000",
+       "Sable Heights | Rs. 25,000"
+      ]
+     },
+     "digest": "9f3da017e7d473c326f6"
+    },
+    "SM": {
+     "won": {
+      "n": "9",
+      "rs": "Rs. 4,520,000",
+      "ids": [
+       "S000007",
+       "S000036",
+       "S000070",
+       "S000075",
+       "S000095",
+       "S000111",
+       "S000131",
+       "S000151",
+       "S000207"
+      ],
+      "p": [
+       "Won Rs. 200,000 · Credit",
+       "Won Rs. 280,000 · Cash",
+       "Won Rs. 285,000 · Credit",
+       "Won Rs. 290,000 · Cash",
+       "Won Rs. 310,000 · Credit",
+       "Won Rs. 335,000 · Credit",
+       "Won Rs. 380,000 · Cash",
+       "Won Rs. 615,000 · Credit",
+       "Won Rs. 700,000 · Credit"
+      ],
+      "o": [
+       "S000007 Repeat order Rs. 575,000 · Cash · Thu 26 Nov",
+       "S000036 Repeat order Rs. 550,000 · Credit · Wed 18 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 245,
+      "won": "Won Rs. 4,520,000",
+      "of": "of Rs. 1,840,000"
+     },
+     "table": {
+      "n": "9 + 2 repeat orders",
+      "rows": [
+       "Glen Towers | Rs. 335,000",
+       "Kilo Builders | Rs. 615,000",
+       "Mesa Heights | Rs. 700,000",
+       "Quill Traders | Rs. 285,000",
+       "Ravi eng | Rs. 310,000",
+       "Sage Constructions | Rs. 380,000",
+       "Wren Constructions | Rs. 280,000",
+       "Xylo Builders | Rs. 290,000",
+       "Xylo Builders | Rs. 575,000",
+       "Xylo Traders | Rs. 550,000"
+      ]
+     },
+     "digest": "01f9eba1c1a0317d880b"
+    },
+    "DSS": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,500",
+      "ids": [
+       "S000018"
+      ],
+      "p": [
+       "Won Rs. 1,000 · Cash"
+      ],
+      "o": [
+       "S000018 Repeat order Rs. 500 · Credit · Tue 17 Nov"
+      ]
+     },
+     "target": {
+      "none": "No target for November"
+     },
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "TEST Alpha | Rs. 1,000",
+       "TEST Alpha | Rs. 500"
+      ]
+     },
+     "digest": "f1eadf28f1bc386f4db7"
+    },
+    "IB": {
+     "won": {
+      "n": "6",
+      "rs": "Rs. 3,785,000",
+      "ids": [
+       "S000085",
+       "S000090",
+       "S000106",
+       "S000107",
+       "S000146",
+       "S000168"
+      ],
+      "p": [
+       "Won Rs. 270,000 · Cash",
+       "Won Rs. 330,000 · Cash",
+       "Won Rs. 625,000 · Credit",
+       "Won Rs. 75,000 · Cash",
+       "Won Rs. 85,000 · Credit",
+       "Won Rs. 890,000 · Credit"
+      ],
+      "o": [
+       "S000090 Repeat order Rs. 795,000 · Credit · Fri 13 Nov",
+       "S000168 Repeat order Rs. 715,000 · Cash · Wed 25 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 217,
+      "won": "Won Rs. 3,785,000",
+      "of": "of Rs. 1,740,000"
+     },
+     "table": {
+      "n": "6 + 2 repeat orders",
+      "rows": [
+       "Bluebird | Rs. 75,000",
+       "Onyx Enterprises | Rs. 625,000",
+       "Onyx Enterprises | Rs. 795,000",
+       "Onyx Enterprises | Rs. 890,000",
+       "Onyx Plaza | Rs. 330,000",
+       "Quill Plaza | Rs. 270,000",
+       "Quill Plaza | Rs. 715,000",
+       "Xeno Hardware | Rs. 85,000"
+      ]
+     },
+     "digest": "a201b7b30378432da2cb"
+    }
+   },
+   "regions": {
+    "North": {
+     "won": {
+      "n": "24",
+      "rs": "Rs. 7,216,000",
+      "ids": [
+       "S000004",
+       "S000012",
+       "S000017",
+       "S000023",
+       "S000063",
+       "S000069",
+       "S000088",
+       "S000115",
+       "S000120",
+       "S000128",
+       "S000134",
+       "S000143",
+       "S000147",
+       "S000158",
+       "S000166",
+       "S000170",
+       "S000191",
+       "S000194",
+       "S000210",
+       "S000232",
+       "S000234",
+       "S000240",
+       "S000242",
+       "S000243"
+      ],
+      "p": [
+       "Won Rs. 110,000 · Credit",
+       "Won Rs. 122,500 · Cash",
+       "Won Rs. 135,000 · Cash",
+       "Won Rs. 135,000 · Credit",
+       "Won Rs. 170,000 · Credit",
+       "Won Rs. 175,000 · Credit",
+       "Won Rs. 190,000 · Credit",
+       "Won Rs. 345,000 · Credit",
+       "Won Rs. 35,000 · Cash",
+       "Won Rs. 40,000 · Cash",
+       "Won Rs. 45,000 · Cash",
+       "Won Rs. 480,000 · Credit",
+       "Won Rs. 54,000 · Cash",
+       "Won Rs. 60,000 · Cash",
+       "Won Rs. 640,000 · Cash",
+       "Won Rs. 66,000 · Cash",
+       "Won Rs. 685,000 · Cash",
+       "Won Rs. 72,500 · Credit",
+       "Won Rs. 800,000 · Credit",
+       "Won Rs. 800,000 · Credit",
+       "Won Rs. 85,000 · Cash",
+       "Won Rs. 88,000 · Credit",
+       "Won Rs. 91,000 · Credit",
+       "Won Rs. 95,000 · Credit"
+      ],
+      "o": [
+       "S000012 Repeat order Rs. 390,000 · Cash · Sat 14 Nov",
+       "S000017 Repeat order Rs. 345,000 · Cash · Fri 27 Nov",
+       "S000023 Repeat order Rs. 22,000 · Credit · Thu 19 Nov",
+       "S000170 Repeat order Rs. 110,000 · Cash · Fri 20 Nov",
+       "S000194 Repeat order Rs. 830,000 · Cash · Thu 26 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 337,
+      "won": "Won Rs. 7,216,000",
+      "of": "of Rs. 2,140,000"
+     },
+     "table": {
+      "n": "24 + 5 repeat orders",
+      "rows": [
+       "Apex Heights | Rs. 345,000",
+       "Apex Heights | Rs. 390,000",
+       "Glen Estate | Rs. 800,000",
+       "Iris Towers | Rs. 190,000",
+       "Rune Constructions | Rs. 640,000",
+       "Sage Traders sb | Rs. 345,000",
+       "Sage Traders sb | Rs. 685,000",
+       "Umber Towers | Rs. 480,000",
+       "Wick Heights | Rs. 800,000",
+       "Zinc Plaza | Rs. 830,000"
+      ]
+     },
+     "digest": "bcee66630db3d1ac13b4"
+    },
+    "Center": {
+     "won": {
+      "n": "20",
+      "rs": "Rs. 11,781,500",
+      "ids": [
+       "S000007",
+       "S000011",
+       "S000018",
+       "S000024",
+       "S000033",
+       "S000036",
+       "S000043",
+       "S000053",
+       "S000060",
+       "S000064",
+       "S000070",
+       "S000075",
+       "S000095",
+       "S000103",
+       "S000111",
+       "S000131",
+       "S000151",
+       "S000154",
+       "S000207",
+       "S000247"
+      ],
+      "p": [
+       "Won Rs. 1,000 · Cash",
+       "Won Rs. 140,000 · Cash",
+       "Won Rs. 200,000 · Credit",
+       "Won Rs. 200,000 · Credit",
+       "Won Rs. 225,000 · Cash",
+       "Won Rs. 280,000 · Cash",
+       "Won Rs. 285,000 · Credit",
+       "Won Rs. 290,000 · Cash",
+       "Won Rs. 310,000 · Credit",
+       "Won Rs. 315,000 · Cash",
+       "Won Rs. 320,000 · Credit",
+       "Won Rs. 335,000 · Credit",
+       "Won Rs. 380,000 · Cash",
+       "Won Rs. 45,000 · Credit",
+       "Won Rs. 495,000 · Credit",
+       "Won Rs. 615,000 · Credit",
+       "Won Rs. 685,000 · Cash",
+       "Won Rs. 700,000 · Credit",
+       "Won Rs. 800,000 · Credit",
+       "Won Rs. 840,000 · Cash"
+      ],
+      "o": [
+       "S000007 Repeat order Rs. 575,000 · Cash · Thu 26 Nov",
+       "S000011 Repeat order Rs. 180,000 · Credit · Fri 27 Nov",
+       "S000011 Repeat order Rs. 495,000 · Cash · Wed 25 Nov",
+       "S000018 Repeat order Rs. 500 · Credit · Tue 17 Nov",
+       "S000024 Repeat order Rs. 575,000 · Cash · Tue 10 Nov",
+       "S000024 Repeat order Rs. 605,000 · Cash · Sat 21 Nov",
+       "S000033 Repeat order Rs. 115,000 · Credit · Sat 28 Nov",
+       "S000033 Repeat order Rs. 695,000 · Credit · Thu 19 Nov",
+       "S000036 Repeat order Rs. 550,000 · Credit · Wed 18 Nov",
+       "S000053 Repeat order Rs. 505,000 · Credit · Sat 14 Nov",
+       "S000064 Repeat order Rs. 25,000 · Credit · Mon 23 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 525,
+      "won": "Won Rs. 11,781,500",
+      "of": "of Rs. 2,240,000"
+     },
+     "table": {
+      "n": "20 + 11 repeat orders",
+      "rows": [
+       "Dune Hardware | Rs. 685,000",
+       "Dune Towers sb | Rs. 840,000",
+       "Jade Hardware | Rs. 575,000",
+       "Jade Hardware | Rs. 605,000",
+       "Kilo Builders | Rs. 615,000",
+       "Mesa Heights | Rs. 700,000",
+       "Nova Plaza | Rs. 695,000",
+       "Nova Plaza | Rs. 800,000",
+       "Xylo Builders | Rs. 575,000",
+       "Xylo Traders | Rs. 550,000"
+      ]
+     },
+     "digest": "57cd539f69e59d842123"
+    },
+    "South": {
+     "won": {
+      "n": "6",
+      "rs": "Rs. 3,785,000",
+      "ids": [
+       "S000085",
+       "S000090",
+       "S000106",
+       "S000107",
+       "S000146",
+       "S000168"
+      ],
+      "p": [
+       "Won Rs. 270,000 · Cash",
+       "Won Rs. 330,000 · Cash",
+       "Won Rs. 625,000 · Credit",
+       "Won Rs. 75,000 · Cash",
+       "Won Rs. 85,000 · Credit",
+       "Won Rs. 890,000 · Credit"
+      ],
+      "o": [
+       "S000090 Repeat order Rs. 795,000 · Credit · Fri 13 Nov",
+       "S000168 Repeat order Rs. 715,000 · Cash · Wed 25 Nov"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 161,
+      "won": "Won Rs. 3,785,000",
+      "of": "of Rs. 2,340,000"
+     },
+     "table": {
+      "n": "6 + 2 repeat orders",
+      "rows": [
+       "Bluebird | Rs. 75,000",
+       "Onyx Enterprises | Rs. 625,000",
+       "Onyx Enterprises | Rs. 795,000",
+       "Onyx Enterprises | Rs. 890,000",
+       "Onyx Plaza | Rs. 330,000",
+       "Quill Plaza | Rs. 270,000",
+       "Quill Plaza | Rs. 715,000",
+       "Xeno Hardware | Rs. 85,000"
+      ]
+     },
+     "digest": "0c52f29cdf92131d9bf0"
+    }
+   }
+  },
+  "this-month": {
+   "won": {
+    "n": "11",
+    "rs": "Rs. 8,400,500",
+    "ids": [
+     "S000086",
+     "S000161",
+     "S000173",
+     "S000180",
+     "S000238",
+     "S000243",
+     "S000260",
+     "S000265",
+     "S000267",
+     "S000284",
+     "S000306"
+    ],
+    "p": [
+     "Won Rs. 100,000 · Cash",
+     "Won Rs. 147,500 · Credit",
+     "Won Rs. 160,000 · Cash",
+     "Won Rs. 260,000 · Cash",
+     "Won Rs. 410,000 · Cash",
+     "Won Rs. 575,000 · Cash",
+     "Won Rs. 635,000 · Credit",
+     "Won Rs. 65,000 · Credit",
+     "Won Rs. 675,000 · Credit",
+     "Won Rs. 70,000 · Credit",
+     "Won Rs. 875,000 · Cash"
+    ],
+    "o": [
+     "S000017 Repeat order Rs. 625,000 · Credit · Tue 1 Dec",
+     "S000036 Repeat order Rs. 890,000 · Credit · Sat 5 Dec",
+     "S000043 Repeat order Rs. 18,000 · Cash · Sun 6 Dec",
+     "S000053 Repeat order Rs. 560,000 · Credit · Wed 9 Dec",
+     "S000090 Repeat order Rs. 165,000 · Credit · Sat 5 Dec",
+     "S000090 Repeat order Rs. 245,000 · Cash · Mon 7 Dec",
+     "S000154 Repeat order Rs. 595,000 · Cash · Thu 3 Dec",
+     "S000180 Repeat order Rs. 700,000 · Credit · Sat 5 Dec",
+     "S000194 Repeat order Rs. 535,000 · Cash · Mon 7 Dec",
+     "S000207 Repeat order Rs. 40,000 · Credit · Tue 1 Dec",
+     "S000207 Repeat order Rs. 55,000 · Cash · Wed 9 Dec"
+    ]
+   },
+   "target": {
+    "h": "Team target",
+    "pct": 124,
+    "won": "Won Rs. 8,400,500",
+    "of": "of Rs. 6,750,000",
+    "note": "House / office target Rs. 2,450,000 · not in the diary"
+   },
+   "table": null,
+   "digest": "7aee29085b490c1f8b74",
+   "rows": [
+    "North | 48 | 11 | 3.29M | 152",
+    "AR | 15 | 5 | 2.22M | —",
+    "AUR | 19 | 5 | 0.31M | 22",
+    "WAK | 14 | 1 | 0.76M | 52",
+    "Center | 45 | 3 | 4.07M | 180",
+    "SH | 19 | 0 | 0.71M | 57",
+    "SJ | 11 | 1 | 1.5M | 90",
+    "SM | 15 | 2 | 1.86M | 100",
+    "DSS | — | — | — | —",
+    "South | 20 | 6 | 1.05M | 44",
+    "IB | 20 | 6 | 1.05M | 59",
+    "Team | 113 | 20 | 8.4M | 124"
+   ],
+   "salesmen": {
+    "AR": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 2,220,000",
+      "ids": [
+       "S000180",
+       "S000265"
+      ],
+      "p": [
+       "Won Rs. 410,000 · Cash",
+       "Won Rs. 575,000 · Cash"
+      ],
+      "o": [
+       "S000180 Repeat order Rs. 700,000 · Credit · Sat 5 Dec",
+       "S000194 Repeat order Rs. 535,000 · Cash · Mon 7 Dec"
+      ]
+     },
+     "target": {
+      "none": "No target for December"
+     },
+     "table": {
+      "n": "2 + 2 repeat orders",
+      "rows": [
+       "Ember Traders | Rs. 575,000",
+       "Ember Traders | Rs. 700,000",
+       "Yule Traders | Rs. 410,000",
+       "Zinc Plaza | Rs. 535,000"
+      ]
+     },
+     "digest": "222cbe27b5dd51c16ad7"
+    },
+    "AUR": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 307,500",
+      "ids": [
+       "S000260",
+       "S000284"
+      ],
+      "p": [
+       "Won Rs. 147,500 · Credit",
+       "Won Rs. 160,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": {
+      "h": "Target",
+      "pct": 22,
+      "won": "Won Rs. 307,500",
+      "of": "of Rs. 1,350,000"
+     },
+     "table": {
+      "n": "2",
+      "rows": [
+       "Maple Traders | Rs. 147,500",
+       "Maple traders. | Rs. 160,000"
+      ]
+     },
+     "digest": "5d8b331b222a1370be04"
+    },
+    "WAK": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 760,000",
+      "ids": [
+       "S000243",
+       "S000267"
+      ],
+      "p": [
+       "Won Rs. 65,000 · Credit",
+       "Won Rs. 70,000 · Credit"
+      ],
+      "o": [
+       "S000017 Repeat order Rs. 625,000 · Credit · Tue 1 Dec"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 52,
+      "won": "Won Rs. 760,000",
+      "of": "of Rs. 1,450,000"
+     },
+     "table": {
+      "n": "2 + 1 repeat order",
+      "rows": [
+       "Brook Enterprises | Rs. 65,000",
+       "Sage Traders sb | Rs. 625,000",
+       "Vista Villas | Rs. 70,000"
+      ]
+     },
+     "digest": "23fee88095cfaf01436a"
+    },
+    "SH": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 713,000",
+      "ids": [
+       "S000306"
+      ],
+      "p": [
+       "Won Rs. 100,000 · Cash"
+      ],
+      "o": [
+       "S000043 Repeat order Rs. 18,000 · Cash · Sun 6 Dec",
+       "S000154 Repeat order Rs. 595,000 · Cash · Thu 3 Dec"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 57,
+      "won": "Won Rs. 713,000",
+      "of": "of Rs. 1,250,000"
+     },
+     "table": {
+      "n": "1 + 2 repeat orders",
+      "rows": [
+       "Apex Traders | Rs. 100,000",
+       "Mesa Traders | Rs. 595,000",
+       "Rhea Plaza | Rs. 18,000"
+      ]
+     },
+     "digest": "3c2f5e0f6c77f0ca508f"
+    },
+    "SJ": {
+     "won": {
+      "n": "2",
+      "rs": "Rs. 1,495,000",
+      "ids": [
+       "S000086",
+       "S000173"
+      ],
+      "p": [
+       "Won Rs. 260,000 · Cash",
+       "Won Rs. 675,000 · Credit"
+      ],
+      "o": [
+       "S000053 Repeat order Rs. 560,000 · Credit · Wed 9 Dec"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 90,
+      "won": "Won Rs. 1,495,000",
+      "of": "of Rs. 1,650,000"
+     },
+     "table": {
+      "n": "2 + 1 repeat order",
+      "rows": [
+       "Apex Traders | Rs. 560,000",
+       "Onyx Estate | Rs. 675,000",
+       "Quartz Eng. | Rs. 260,000"
+      ]
+     },
+     "digest": "945fd68bf4c541d872de"
+    },
+    "SM": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,860,000",
+      "ids": [
+       "S000238"
+      ],
+      "p": [
+       "Won Rs. 875,000 · Cash"
+      ],
+      "o": [
+       "S000036 Repeat order Rs. 890,000 · Credit · Sat 5 Dec",
+       "S000207 Repeat order Rs. 40,000 · Credit · Tue 1 Dec",
+       "S000207 Repeat order Rs. 55,000 · Cash · Wed 9 Dec"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 100,
+      "won": "Won Rs. 1,860,000",
+      "of": "of Rs. 1,850,000"
+     },
+     "table": {
+      "n": "1 + 3 repeat orders",
+      "rows": [
+       "Quill Villas | Rs. 875,000",
+       "Wren Constructions | Rs. 40,000",
+       "Wren Constructions | Rs. 55,000",
+       "Xylo Traders | Rs. 890,000"
+      ]
+     },
+     "digest": "22e2cf900f3e1e974b10"
+    },
+    "DSS": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": {
+      "none": "No target for December"
+     },
+     "table": null,
+     "digest": "01d40a9f210749ac4f45"
+    },
+    "IB": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,045,000",
+      "ids": [
+       "S000161"
+      ],
+      "p": [
+       "Won Rs. 635,000 · Credit"
+      ],
+      "o": [
+       "S000090 Repeat order Rs. 165,000 · Credit · Sat 5 Dec",
+       "S000090 Repeat order Rs. 245,000 · Cash · Mon 7 Dec"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 59,
+      "won": "Won Rs. 1,045,000",
+      "of": "of Rs. 1,750,000"
+     },
+     "table": {
+      "n": "1 + 2 repeat orders",
+      "rows": [
+       "Cedar Estate sb | Rs. 635,000",
+       "Onyx Enterprises | Rs. 165,000",
+       "Onyx Enterprises | Rs. 245,000"
+      ]
+     },
+     "digest": "979cb47fff3b04ceef2d"
+    }
+   },
+   "regions": {
+    "North": {
+     "won": {
+      "n": "6",
+      "rs": "Rs. 3,287,500",
+      "ids": [
+       "S000180",
+       "S000243",
+       "S000260",
+       "S000265",
+       "S000267",
+       "S000284"
+      ],
+      "p": [
+       "Won Rs. 147,500 · Credit",
+       "Won Rs. 160,000 · Cash",
+       "Won Rs. 410,000 · Cash",
+       "Won Rs. 575,000 · Cash",
+       "Won Rs. 65,000 · Credit",
+       "Won Rs. 70,000 · Credit"
+      ],
+      "o": [
+       "S000017 Repeat order Rs. 625,000 · Credit · Tue 1 Dec",
+       "S000180 Repeat order Rs. 700,000 · Credit · Sat 5 Dec",
+       "S000194 Repeat order Rs. 535,000 · Cash · Mon 7 Dec"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 152,
+      "won": "Won Rs. 3,287,500",
+      "of": "of Rs. 2,150,000"
+     },
+     "table": {
+      "n": "6 + 3 repeat orders",
+      "rows": [
+       "Brook Enterprises | Rs. 65,000",
+       "Ember Traders | Rs. 575,000",
+       "Ember Traders | Rs. 700,000",
+       "Maple Traders | Rs. 147,500",
+       "Maple traders. | Rs. 160,000",
+       "Sage Traders sb | Rs. 625,000",
+       "Vista Villas | Rs. 70,000",
+       "Yule Traders | Rs. 410,000",
+       "Zinc Plaza | Rs. 535,000"
+      ]
+     },
+     "digest": "fa47dfe8d2f2567cb4ef"
+    },
+    "Center": {
+     "won": {
+      "n": "4",
+      "rs": "Rs. 4,068,000",
+      "ids": [
+       "S000086",
+       "S000173",
+       "S000238",
+       "S000306"
+      ],
+      "p": [
+       "Won Rs. 100,000 · Cash",
+       "Won Rs. 260,000 · Cash",
+       "Won Rs. 675,000 · Credit",
+       "Won Rs. 875,000 · Cash"
+      ],
+      "o": [
+       "S000036 Repeat order Rs. 890,000 · Credit · Sat 5 Dec",
+       "S000043 Repeat order Rs. 18,000 · Cash · Sun 6 Dec",
+       "S000053 Repeat order Rs. 560,000 · Credit · Wed 9 Dec",
+       "S000154 Repeat order Rs. 595,000 · Cash · Thu 3 Dec",
+       "S000207 Repeat order Rs. 40,000 · Credit · Tue 1 Dec",
+       "S000207 Repeat order Rs. 55,000 · Cash · Wed 9 Dec"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 180,
+      "won": "Won Rs. 4,068,000",
+      "of": "of Rs. 2,250,000"
+     },
+     "table": {
+      "n": "4 + 6 repeat orders",
+      "rows": [
+       "Apex Traders | Rs. 100,000",
+       "Apex Traders | Rs. 560,000",
+       "Mesa Traders | Rs. 595,000",
+       "Onyx Estate | Rs. 675,000",
+       "Quartz Eng. | Rs. 260,000",
+       "Quill Villas | Rs. 875,000",
+       "Rhea Plaza | Rs. 18,000",
+       "Wren Constructions | Rs. 40,000",
+       "Wren Constructions | Rs. 55,000",
+       "Xylo Traders | Rs. 890,000"
+      ]
+     },
+     "digest": "58f84fd1a7b69d25b424"
+    },
+    "South": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,045,000",
+      "ids": [
+       "S000161"
+      ],
+      "p": [
+       "Won Rs. 635,000 · Credit"
+      ],
+      "o": [
+       "S000090 Repeat order Rs. 165,000 · Credit · Sat 5 Dec",
+       "S000090 Repeat order Rs. 245,000 · Cash · Mon 7 Dec"
+      ]
+     },
+     "target": {
+      "h": "Target",
+      "pct": 44,
+      "won": "Won Rs. 1,045,000",
+      "of": "of Rs. 2,350,000"
+     },
+     "table": {
+      "n": "1 + 2 repeat orders",
+      "rows": [
+       "Cedar Estate sb | Rs. 635,000",
+       "Onyx Enterprises | Rs. 165,000",
+       "Onyx Enterprises | Rs. 245,000"
+      ]
+     },
+     "digest": "ce5023ac4ae0a8f682be"
+    }
+   }
+  },
+  "this-week": {
+   "won": {
+    "n": "4",
+    "rs": "Rs. 4,978,000",
+    "ids": [
+     "S000173",
+     "S000238",
+     "S000284",
+     "S000306"
+    ],
+    "p": [
+     "Won Rs. 100,000 · Cash",
+     "Won Rs. 160,000 · Cash",
+     "Won Rs. 675,000 · Credit",
+     "Won Rs. 875,000 · Cash"
+    ],
+    "o": [
+     "S000036 Repeat order Rs. 890,000 · Credit · Sat 5 Dec",
+     "S000043 Repeat order Rs. 18,000 · Cash · Sun 6 Dec",
+     "S000053 Repeat order Rs. 560,000 · Credit · Wed 9 Dec",
+     "S000090 Repeat order Rs. 165,000 · Credit · Sat 5 Dec",
+     "S000090 Repeat order Rs. 245,000 · Cash · Mon 7 Dec",
+     "S000180 Repeat order Rs. 700,000 · Credit · Sat 5 Dec",
+     "S000194 Repeat order Rs. 535,000 · Cash · Mon 7 Dec",
+     "S000207 Repeat order Rs. 55,000 · Cash · Wed 9 Dec"
+    ]
+   },
+   "target": null,
+   "table": null,
+   "digest": "fe32ed6a871ccd87bba6",
+   "rows": [
+    "North | 24 | 4 | 1.4M | 1",
+    "AR | 10 | 2 | 1.24M | 0",
+    "AUR | 6 | 1 | 0.16M | 1",
+    "WAK | 8 | 1 | 0 | 0",
+    "Center | 26 | 2 | 3.17M | 1",
+    "SH | 10 | 0 | 0.12M | 1",
+    "SJ | 7 | 1 | 1.24M | 0",
+    "SM | 9 | 1 | 1.82M | 0",
+    "DSS | — | — | — | —",
+    "South | 13 | 5 | 0.41M | 0",
+    "IB | 13 | 5 | 0.41M | 0",
+    "Team | 63 | 11 | 4.98M | 2"
+   ],
+   "salesmen": {
+    "AR": {
+     "won": {
+      "n": "0",
+      "rs": "Rs. 1,235,000",
+      "ids": [],
+      "p": [],
+      "o": [
+       "S000180 Repeat order Rs. 700,000 · Credit · Sat 5 Dec",
+       "S000194 Repeat order Rs. 535,000 · Cash · Mon 7 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "0 + 2 repeat orders",
+      "rows": [
+       "Ember Traders | Rs. 700,000",
+       "Zinc Plaza | Rs. 535,000"
+      ]
+     },
+     "digest": "2920c363b3adc2bbb78f"
+    },
+    "AUR": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 160,000",
+      "ids": [
+       "S000284"
+      ],
+      "p": [
+       "Won Rs. 160,000 · Cash"
+      ],
+      "o": []
+     },
+     "target": null,
+     "table": {
+      "n": "1",
+      "rows": [
+       "Maple traders. | Rs. 160,000"
+      ]
+     },
+     "digest": "050d9a80e58d566847b1"
+    },
+    "WAK": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "87391c0b9b71bb5e6ed5"
+    },
+    "SH": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 118,000",
+      "ids": [
+       "S000306"
+      ],
+      "p": [
+       "Won Rs. 100,000 · Cash"
+      ],
+      "o": [
+       "S000043 Repeat order Rs. 18,000 · Cash · Sun 6 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "Apex Traders | Rs. 100,000",
+       "Rhea Plaza | Rs. 18,000"
+      ]
+     },
+     "digest": "a182d7fba4d83fe2a571"
+    },
+    "SJ": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,235,000",
+      "ids": [
+       "S000173"
+      ],
+      "p": [
+       "Won Rs. 675,000 · Credit"
+      ],
+      "o": [
+       "S000053 Repeat order Rs. 560,000 · Credit · Wed 9 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 1 repeat order",
+      "rows": [
+       "Apex Traders | Rs. 560,000",
+       "Onyx Estate | Rs. 675,000"
+      ]
+     },
+     "digest": "587a953729f6b239cd90"
+    },
+    "SM": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,820,000",
+      "ids": [
+       "S000238"
+      ],
+      "p": [
+       "Won Rs. 875,000 · Cash"
+      ],
+      "o": [
+       "S000036 Repeat order Rs. 890,000 · Credit · Sat 5 Dec",
+       "S000207 Repeat order Rs. 55,000 · Cash · Wed 9 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 2 repeat orders",
+      "rows": [
+       "Quill Villas | Rs. 875,000",
+       "Wren Constructions | Rs. 55,000",
+       "Xylo Traders | Rs. 890,000"
+      ]
+     },
+     "digest": "11fb80282266420c112d"
+    },
+    "DSS": {
+     "won": {
+      "n": "0",
+      "rs": "",
+      "ids": [],
+      "p": [],
+      "o": []
+     },
+     "target": null,
+     "table": null,
+     "digest": "edf0d4c0a20c44235657"
+    },
+    "IB": {
+     "won": {
+      "n": "0",
+      "rs": "Rs. 410,000",
+      "ids": [],
+      "p": [],
+      "o": [
+       "S000090 Repeat order Rs. 165,000 · Credit · Sat 5 Dec",
+       "S000090 Repeat order Rs. 245,000 · Cash · Mon 7 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "0 + 2 repeat orders",
+      "rows": [
+       "Onyx Enterprises | Rs. 165,000",
+       "Onyx Enterprises | Rs. 245,000"
+      ]
+     },
+     "digest": "a0bfa239c1ce48018dbb"
+    }
+   },
+   "regions": {
+    "North": {
+     "won": {
+      "n": "1",
+      "rs": "Rs. 1,395,000",
+      "ids": [
+       "S000284"
+      ],
+      "p": [
+       "Won Rs. 160,000 · Cash"
+      ],
+      "o": [
+       "S000180 Repeat order Rs. 700,000 · Credit · Sat 5 Dec",
+       "S000194 Repeat order Rs. 535,000 · Cash · Mon 7 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "1 + 2 repeat orders",
+      "rows": [
+       "Ember Traders | Rs. 700,000",
+       "Maple traders. | Rs. 160,000",
+       "Zinc Plaza | Rs. 535,000"
+      ]
+     },
+     "digest": "8c5915f56c4ba3fa48b4"
+    },
+    "Center": {
+     "won": {
+      "n": "3",
+      "rs": "Rs. 3,173,000",
+      "ids": [
+       "S000173",
+       "S000238",
+       "S000306"
+      ],
+      "p": [
+       "Won Rs. 100,000 · Cash",
+       "Won Rs. 675,000 · Credit",
+       "Won Rs. 875,000 · Cash"
+      ],
+      "o": [
+       "S000036 Repeat order Rs. 890,000 · Credit · Sat 5 Dec",
+       "S000043 Repeat order Rs. 18,000 · Cash · Sun 6 Dec",
+       "S000053 Repeat order Rs. 560,000 · Credit · Wed 9 Dec",
+       "S000207 Repeat order Rs. 55,000 · Cash · Wed 9 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "3 + 4 repeat orders",
+      "rows": [
+       "Apex Traders | Rs. 100,000",
+       "Apex Traders | Rs. 560,000",
+       "Onyx Estate | Rs. 675,000",
+       "Quill Villas | Rs. 875,000",
+       "Rhea Plaza | Rs. 18,000",
+       "Wren Constructions | Rs. 55,000",
+       "Xylo Traders | Rs. 890,000"
+      ]
+     },
+     "digest": "84448aa6510b55dc6ed7"
+    },
+    "South": {
+     "won": {
+      "n": "0",
+      "rs": "Rs. 410,000",
+      "ids": [],
+      "p": [],
+      "o": [
+       "S000090 Repeat order Rs. 165,000 · Credit · Sat 5 Dec",
+       "S000090 Repeat order Rs. 245,000 · Cash · Mon 7 Dec"
+      ]
+     },
+     "target": null,
+     "table": {
+      "n": "0 + 2 repeat orders",
+      "rows": [
+       "Onyx Enterprises | Rs. 165,000",
+       "Onyx Enterprises | Rs. 245,000"
+      ]
+     },
+     "digest": "93a27a959283a01475f5"
+    }
+   }
+  }
+ },
+ "scoreboards": {
+  "AR": 2220000,
+  "AUR": 307500,
+  "WAK": 760000,
+  "SH": 713000,
+  "SJ": 1495000,
+  "SM": 1860000,
+  "IB": 1045000,
+  "DSS": 0
+ },
+ "admin": {
+  "closed": [
+   "S000015|AR|Lost / Dead|665000|Cash|2026-12-03",
+   "S000074|AR|Lost / Dead|120000|Cash|2026-12-04",
+   "S000086|SJ|Won (Order)|260000|Cash|2026-12-01",
+   "S000144|AUR|Lost / Dead|760000|Cash|2026-12-07",
+   "S000150|AUR|Lost / Dead|null||2026-12-03",
+   "S000161|IB|Won (Order)|635000|Credit|2026-12-01",
+   "S000173|SJ|Won (Order)|675000|Credit|2026-12-09",
+   "S000180|AR|Won (Order)|575000|Cash|2026-12-02",
+   "S000238|SM|Won (Order)|875000|Cash|2026-12-09",
+   "S000243|WAK|Won (Order)|70000|Credit|2026-12-04",
+   "S000260|AUR|Won (Order)|147500|Credit|2026-12-02",
+   "S000265|AR|Won (Order)|410000|Cash|2026-12-03",
+   "S000267|WAK|Won (Order)|65000|Credit|2026-12-03",
+   "S000273|SH|Lost / Dead|null||2026-12-05",
+   "S000284|AUR|Won (Order)|160000|Cash|2026-12-06",
+   "S000306|SH|Won (Order)|100000|Cash|2026-12-09"
+  ],
+  "orders": [
+   "S000017|WAK|625000|2026-12-01",
+   "S000036|SM|890000|2026-12-05",
+   "S000043|SH|18000|2026-12-06",
+   "S000053|SJ|560000|2026-12-09",
+   "S000090|IB|165000|2026-12-05",
+   "S000090|IB|245000|2026-12-07",
+   "S000154|SH|595000|2026-12-03",
+   "S000180|AR|700000|2026-12-05",
+   "S000194|AR|535000|2026-12-07",
+   "S000207|SM|40000|2026-12-01",
+   "S000207|SM|55000|2026-12-09"
+  ],
+  "salesmen": [
+   "AR|1|2026-12-09",
+   "AUR|1|2026-12-09",
+   "WAK|2|2026-12-09",
+   "SH|0|2026-12-09",
+   "SJ|1|2026-12-09",
+   "SM|1|2026-12-09",
+   "IB|0|2026-12-09",
+   "DSS|0|"
+  ]
+ },
+ "daily": {
+  "2026-11-05": {
+   "North": "*North · Thu 5 Nov*\n12 activities · New 12 · Sample given 2\n\n*AR* · 3 activities\nSample given: Apex Heights\nNew: Apex Heights, Ultra Traders, Sage Constructions\n\n*AUR* · 4 activities\nNew: Lumen Builders, Zinc Constructions sb, Brook Constructions, Jade Plaza\n\n*WAK* · 5 activities\nSample given: Sage Traders sb\nNew: Apex Estate, Onyx Heights, Vale Traders, Xylo Plaza, Sage Traders sb",
+   "Center": "*Center · Thu 5 Nov*\n5 activities · New 5\n\n*SH* · 2 activities\nNew: Xylo Heights, Nova Constructions\n\n*SJ* · no activity\n\n*SM* · 3 activities\nNew: Xylo Builders, Zinc Enterprises, Vale Estate\n\n*DSS* · no activity",
+   "South": "*South · Thu 5 Nov*\nNo activity\n\n*IB* · no activity"
+  },
+  "2026-11-06": {
+   "North": "*North · Fri 6 Nov*\n9 activities · New 9 · Quoted 1 · Won 1 Rs. 35,000\n\n*AR* · 1 activity\nNew: Quill Enterprises\n\n*AUR* · 6 activities\nWon: Maple Traders Rs. 35,000\nNew: Snooze Four, Maple Traders, Apex Constructions, Terra Enterprises, Nova Towers, Jade Estate\n\n*WAK* · 2 activities\nQuoted: Onyx Heights\nNew: Onyx Heights, Ultra Hardware",
+   "Center": "*Center · Fri 6 Nov*\n12 activities · New 11 · Sample given 2 · Won 3 Rs. 1,240,000\n\n*SH* · 2 activities\nWon: Jade Hardware Rs. 495,000\nSample given: Snooze Nine\nNew: Snooze Nine, Jade Hardware\n\n*SJ* · 5 activities\nWon: Vale Hardware Rs. 545,000\nNew: Edit Me Limited, Vale Hardware, Quill Estate, Nova Plaza, Fjord Plaza\n\n*SM* · 4 activities\nWon: Xylo Traders Rs. 200,000\nSample given: Vale Estate\nNew: Pine Heights, Wick Heights, Xylo Traders\n\n*DSS* · 1 activity\nNew: TEST Alpha",
+   "South": "*South · Fri 6 Nov*\n2 activities · New 2\n\n*IB* · 2 activities\nNew: Empty Pushes, Fjord Heights"
+  },
+  "2026-11-07": {
+   "North": "*North · Sat 7 Nov*\n6 activities · New 6 · Quoted 1\n\n*AR* · no activity\n\n*AUR* · 2 activities\nNew: Sage Builders, Wick Traders\n\n*WAK* · 4 activities\nQuoted: Fjord Enterprises\nNew: Fjord Enterprises, Brook Villas, Quill Traders, Ultra Plaza",
+   "Center": "*Center · Sat 7 Nov*\n12 activities · New 12 · Quoted 1 · Won 1 Rs. 320,000\n\n*SH* · 1 activity\nQuoted: Rhea Plaza\nNew: Rhea Plaza\n\n*SJ* · 5 activities\nWon: Apex Traders Rs. 320,000\nNew: Quartz Eng, Cedar Heights, Apex Traders, Sage Villas, Dune Hardware\n\n*SM* · 5 activities\nNew: Cedar Enterprises, Glen Heights, Zinc Plaza, Nova Estate, Sage Constructions\n\n*DSS* · 1 activity\nNew: TEST Beta",
+   "South": "*South · Sat 7 Nov*\n4 activities · New 3 · Sample given 1\n\n*IB* · 4 activities\nSample given: Empty Pushes\nNew: Ember Constructions, Jade Builders, Xylo Estate"
+  },
+  "2026-11-08": {
+   "North": "*North · Sun 8 Nov*\n1 activity · New 1 · Quoted 1\n\n*AR* · no activity\n\n*AUR* · 1 activity\nQuoted: Maple traders.\nNew: Maple traders.\n\n*WAK* · no activity",
+   "Center": "*Center · Sun 8 Nov*\n2 activities · New 2 · Won 1 Rs. 210,000\n\n*SH* · no activity\n\n*SJ* · 1 activity\nWon: Sable Heights Rs. 210,000\nNew: Sable Heights\n\n*SM* · no activity\n\n*DSS* · 1 activity\nNew: TEST Gamma",
+   "South": "*South · Sun 8 Nov*\n1 activity · New 1\n\n*IB* · 1 activity\nNew: Bluebird"
+  },
+  "2026-11-09": {
+   "North": "*North · Mon 9 Nov*\n8 activities · New 6 · Won 2 Rs. 875,000 · Lost 1\n\n*AR* · 2 activities\nNew: Hamza sb, Kilo Enterprises\n\n*AUR* · 3 activities\nWon: Iris Towers Rs. 190,000\nNew: Xylo Enterprises sb, Iris Towers, Nova Heights\n\n*WAK* · 3 activities\nWon: Sage Traders sb Rs. 685,000\nLost: Ultra Hardware (Competitor Approved)\nNew: Brook Villas",
+   "Center": "*Center · Mon 9 Nov*\n9 activities · New 6 · Sample given 1 · Won 3 Rs. 1,305,000\n\n*SH* · 3 activities\nWon: Nova Constructions Rs. 315,000\nSample given: Xylo Heights\nNew: Zed Associates\n\n*SJ* · 2 activities\nNew: Mesa Heights, Onyx Enterprises\n\n*SM* · 3 activities\nWon: Mesa Heights Rs. 700,000, Xylo Builders Rs. 290,000\nNew: Glen Towers, Mesa Heights\n\n*DSS* · 1 activity\nNew: TEST Delta",
+   "South": "*South · Mon 9 Nov*\n5 activities · New 4 · Quoted 1 · Won 1 Rs. 99,000\n\n*IB* · 5 activities\nWon: Tern Estate Rs. 99,000\nQuoted: Mesa Plaza\nNew: Mesa Plaza, Tern Estate, Apex Plaza, Yule Hardware\nFollowed up: Empty Pushes"
+  },
+  "2026-11-10": {
+   "North": "*North · Tue 10 Nov*\n8 activities · New 4 · Sample given 1 · Quoted 1 · Won 1 Rs. 60,000 · Lost 1\n\n*AR* · 2 activities\nLost: Quill Enterprises (Price Too High)\nFollowed up: Apex Heights\n\n*AUR* · 3 activities\nWon: Maple Rs. 60,000\nSample given: Wick Traders\nNew: No Number Co, Maple\n\n*WAK* · 3 activities\nQuoted: Onyx Heights\nNew: Mesa Villas, Apex Plaza",
+   "Center": "*Center · Tue 10 Nov*\n6 activities · New 2 · Sample given 2 · Quoted 1 · Won 0 Rs. 575,000 (repeat orders)\n\n*SH* · 1 activity\nWon: Jade Hardware Rs. 575,000 (repeat)\n\n*SJ* · 3 activities\nSample given: Cedar Heights\nNew: Quartz Eng.\nFollowed up: Fjord Plaza\n\n*SM* · 1 activity\nQuoted: Nova Estate\nSample given: Nova Estate\n\n*DSS* · 1 activity\nNew: TEST Epsilon",
+   "South": "*South · Tue 10 Nov*\n4 activities · New 4 · Won 1 Rs. 890,000\n\n*IB* · 4 activities\nWon: Onyx Enterprises Rs. 890,000\nNew: Fjord Builders, Bluebird Mr., Onyx Enterprises, Onyx Enterprises"
+  },
+  "2026-11-11": {
+   "North": "*North · Wed 11 Nov*\n7 activities · New 4 · Sample given 1\n\n*AR* · 3 activities\nNew: Hamza Sb.\nFollowed up: Sage Constructions, Apex Heights\n\n*AUR* · 2 activities\nNew: Pine Plaza, Xylo Builders\n\n*WAK* · 2 activities\nSample given: Ultra Plaza\nNew: Harbor Enterprises",
+   "Center": "*Center · Wed 11 Nov*\n9 activities · New 6 · Won 1 Rs. 225,000 · Lost 1\n\n*SH* · 4 activities\nLost: Rhea Plaza (Competitor Approved)\nNew: No Number Co, Cedar Constructions, Apex Estate sb\n\n*SJ* · 1 activity\nWon: Nova Estate Rs. 225,000\nNew: Nova Estate\n\n*SM* · 3 activities\nNew: Ravi eng\nFollowed up: Vale Estate, Pine Heights\n\n*DSS* · 1 activity\nNew: TEST Zeta",
+   "South": "*South · Wed 11 Nov*\n4 activities · New 3 · Won 1 Rs. 625,000\n\n*IB* · 4 activities\nWon: Onyx Enterprises Rs. 625,000\nNew: Lumen Traders, Wick Builders, Jade Plaza"
+  },
+  "2026-11-12": {
+   "North": "*North · Thu 12 Nov*\n10 activities · New 2 · Sample given 1 · Quoted 2 · Won 3 Rs. 571,000 · Lost 1\n\n*AR* · 2 activities\nWon: Apex Heights Rs. 345,000\nQuoted: Sage Constructions\n\n*AUR* · 5 activities\nWon: Lumen Builders Rs. 135,000, Maple traders. Rs. 91,000\nLost: Sage Builders (Price Too High)\nQuoted: Jade Plaza\nSample given: Apex Constructions\n\n*WAK* · 3 activities\nNew: Ember Heights, Glen Villas\nFollowed up: Brook Villas",
+   "Center": "*Center · Thu 12 Nov*\n7 activities · New 4 · Sample given 1 · Lost 1\n\n*SH* · 5 activities\nLost: Apex Estate sb (Price Too High)\nNew: No Number Co, Onyx Traders, Ember Builders sb\nFollowed up: Xylo Heights\n\n*SJ* · 1 activity\nSample given: Quill Estate\n\n*SM* · 1 activity\nNew: Quill Traders\n\n*DSS* · no activity",
+   "South": "*South · Thu 12 Nov*\n6 activities · New 3 · Won 2 Rs. 505,000\n\n*IB* · 6 activities\nWon: Onyx Plaza Rs. 330,000, Lumen Traders Rs. 175,000\nNew: No Number Co, Bluebird, Onyx Plaza\nFollowed up: Empty Pushes, Jade Builders"
+  },
+  "2026-11-13": {
+   "North": "*North · Fri 13 Nov*\n10 activities · New 6 · Quoted 1 · Won 1 Rs. 72,500 · Lost 1\n\n*AR* · 4 activities\nQuoted: Kilo Enterprises\nNew: No Number Co, Hamza shb, Dune Estate\n\n*AUR* · 1 activity\nWon: Maple Traders Rs. 72,500\nNew: Maple Traders\n\n*WAK* · 5 activities\nLost: Ultra Plaza (Competitor Approved)\nNew: Cityline Hardware, Ultra Estate\nFollowed up: Mesa Villas, Brook Villas",
+   "Center": "*Center · Fri 13 Nov*\n6 activities · New 4 · Quoted 2 · Lost 1\n\n*SH* · 2 activities\nLost: Dune Builders (Competitor Approved)\nQuoted: Dune Builders\nNew: Dune Builders\nFollowed up: Xylo Heights\n\n*SJ* · 2 activities\nQuoted: Onyx Enterprises\nNew: quartz eng\n\n*SM* · 2 activities\nNew: Dune Heights sb, Cedar Villas sb\n\n*DSS* · no activity",
+   "South": "*South · Fri 13 Nov*\n3 activities · Quoted 1 · Won 0 Rs. 795,000 (repeat orders)\n\n*IB* · 3 activities\nWon: Onyx Enterprises Rs. 795,000 (repeat)\nQuoted: Fjord Builders\nFollowed up: Lumen Traders"
+  },
+  "2026-11-14": {
+   "North": "*North · Sat 14 Nov*\n4 activities · New 1 · Sample given 1 · Won 0 Rs. 390,000 (repeat orders)\n\n*AR* · 2 activities\nWon: Apex Heights Rs. 390,000 (repeat)\nSample given: Ultra Traders\n\n*AUR* · 1 activity\nNew: Glen Estate\n\n*WAK* · 1 activity\nFollowed up: Ember Heights",
+   "Center": "*Center · Sat 14 Nov*\n10 activities · New 4 · Sample given 1 · Quoted 1 · Won 2 Rs. 1,570,000\n\n*SH* · 1 activity\nQuoted: Ember Builders sb\nSample given: Ember Builders sb\n\n*SJ* · 6 activities\nWon: Dune Hardware Rs. 685,000, Apex Traders Rs. 505,000 (repeat)\nNew: Apex Heights, Sage Traders\nFollowed up: Sable Heights, Edit Me Limited\n\n*SM* · 3 activities\nWon: Sage Constructions Rs. 380,000\nNew: Zinc Builders sb, Sage Constructions\nFollowed up: Nova Estate\n\n*DSS* · no activity",
+   "South": "*South · Sat 14 Nov*\n6 activities · New 4 · Sample given 1\n\n*IB* · 6 activities\nSample given: Lumen Enterprises\nNew: Falcon, Glen Constructions, Mesa Hardware, Lumen Enterprises\nFollowed up: Empty Pushes, Fjord Builders"
+  },
+  "2026-11-15": {
+   "North": "*North · Sun 15 Nov*\n1 activity · New 1 · Won 1 Rs. 85,000\n\n*AR* · no activity\n\n*AUR* · 1 activity\nWon: Maple traders. Rs. 85,000\nNew: Maple traders.\n\n*WAK* · no activity",
+   "Center": "*Center · Sun 15 Nov*\n5 activities · New 4 · Quoted 1\n\n*SH* · 1 activity\nNew: Zed Associates\n\n*SJ* · no activity\n\n*SM* · 3 activities\nNew: Tariq sb, Dummy One, Dummy Two\n\n*DSS* · 1 activity\nQuoted: TEST Alpha",
+   "South": "*South · Sun 15 Nov*\nNo activity\n\n*IB* · no activity"
+  },
+  "2026-11-16": {
+   "North": "*North · Mon 16 Nov*\n6 activities · New 5 · Sample given 1 · Lost 1\n\n*AR* · 2 activities\nLost: Ultra Traders (Price Too High)\nNew: Wick Hardware sb\n\n*AUR* · 3 activities\nSample given: Zinc Hardware\nNew: Zinc Hardware, Terra Enterprises, Lumen Traders\n\n*WAK* · 1 activity\nNew: Odd Prefix Works",
+   "Center": "*Center · Mon 16 Nov*\n9 activities · New 4 · Quoted 1 · Won 1 Rs. 1,000 · Lost 2\n\n*SH* · 3 activities\nNew: Yule Plaza, Zinc Constructions\nFollowed up: Ember Builders sb\n\n*SJ* · 3 activities\nLost: Cedar Heights (Credit Terms)\nNew: Wick Hardware\nFollowed up: Apex Heights\n\n*SM* · 2 activities\nLost: Sage Constructions (Credit Terms)\nQuoted: Jade Villas\nNew: Jade Villas\n\n*DSS* · 1 activity\nWon: TEST Alpha Rs. 1,000",
+   "South": "*South · Mon 16 Nov*\nNo activity\n\n*IB* · no activity"
+  },
+  "2026-11-17": {
+   "North": "*North · Tue 17 Nov*\n6 activities · New 5 · Won 1 Rs. 54,000 · Lost 1\n\n*AR* · 3 activities\nWon: Cityline Hardware Rs. 54,000\nNew: Cityline Hardware, Cedar Constructions, Nova Towers\n\n*AUR* · 3 activities\nLost: Terra Enterprises (Competitor Approved)\nNew: Kilo Hardware, Onyx Hardware\n\n*WAK* · no activity",
+   "Center": "*Center · Tue 17 Nov*\n11 activities · New 4 · Sample given 1 · Quoted 2 · Won 1 Rs. 800,500 · Lost 2\n\n*SH* · 4 activities\nLost: Zinc Constructions (Site Delayed)\nQuoted: Dune Builders\nNew: Wick Towers, Mesa Traders\n\n*SJ* · 3 activities\nWon: Nova Plaza Rs. 800,000\nSample given: Wick Hardware\nNew: Harbor Builders sb\n\n*SM* · 3 activities\nLost: Wick Heights (Competitor Approved)\nQuoted: Cedar Enterprises\nNew: Kilo Builders\n\n*DSS* · 1 activity\nWon: TEST Alpha Rs. 500 (repeat)",
+   "South": "*South · Tue 17 Nov*\n4 activities · New 1 · Quoted 2 · Lost 1\n\n*IB* · 4 activities\nLost: Mesa Hardware (Credit Terms)\nQuoted: Xeno Hardware, Tern Estate\nNew: Xeno Hardware\nFollowed up: Empty Pushes"
+  },
+  "2026-11-18": {
+   "North": "*North · Wed 18 Nov*\n12 activities · New 9 · Sample given 1 · Quoted 4 · Won 1 Rs. 40,000\n\n*AR* · 4 activities\nWon: Terra Estate Rs. 40,000\nSample given: Yarrow Estate\nNew: Yarrow Estate, Fjord Estate, Xylo Hardware, Terra Estate\n\n*AUR* · 5 activities\nQuoted: Maple, Terra Enterprises, Glen Estate\nNew: Maple, Glen Traders, Yule Constructions\n\n*WAK* · 3 activities\nQuoted: Ember Heights\nNew: Brook Heights, Iris Estate",
+   "Center": "*Center · Wed 18 Nov*\n6 activities · New 1 · Sample given 1 · Quoted 1 · Won 1 Rs. 835,000\n\n*SH* · 4 activities\nQuoted: Rhea Plaza\nSample given: Mesa Traders\nNew: Vale Towers sb\nFollowed up: Xylo Heights\n\n*SJ* · no activity\n\n*SM* · 2 activities\nWon: Xylo Traders Rs. 550,000 (repeat), Quill Traders Rs. 285,000\n\n*DSS* · no activity",
+   "South": "*South · Wed 18 Nov*\n1 activity · New 1\n\n*IB* · 1 activity\nNew: Cedar Estate sb"
+  },
+  "2026-11-19": {
+   "North": "*North · Thu 19 Nov*\n9 activities · New 3 · Sample given 2 · Quoted 1 · Won 2 Rs. 910,000 · Lost 1\n\n*AR* · 3 activities\nWon: Wick Heights Rs. 800,000\nSample given: Kilo Enterprises\nNew: Wick Heights, Xylo Towers\n\n*AUR* · 4 activities\nWon: Maple Traders Rs. 22,000 (repeat)\nLost: Glen Traders (Price Too High)\nSample given: Glen Traders\nNew: Cedar Constructions sb\nFollowed up: Zinc Hardware\n\n*WAK* · 2 activities\nWon: Cityline Hardware Rs. 88,000\nQuoted: Ultra Estate",
+   "Center": "*Center · Thu 19 Nov*\n9 activities · New 5 · Quoted 1 · Won 0 Rs. 695,000 (repeat orders) · Lost 2\n\n*SH* · 3 activities\nLost: Wick Towers (Competitor Approved)\nNew: Cedar Towers, Iris Heights\n\n*SJ* · 3 activities\nWon: Nova Plaza Rs. 695,000 (repeat)\nNew: Onyx Estate, Kilo Constructions\n\n*SM* · 2 activities\nQuoted: Kilo Builders\nNew: Nadir sb\n\n*DSS* · 1 activity\nLost: TEST Beta (Other)",
+   "South": "*South · Thu 19 Nov*\n2 activities · New 1 · Sample given 1\n\n*IB* · 2 activities\nSample given: Wick Builders\nNew: Quill Plaza"
+  },
+  "2026-11-20": {
+   "North": "*North · Fri 20 Nov*\n12 activities · New 7 · Won 1 Rs. 910,000 · Lost 1\n\n*AR* · 4 activities\nWon: Wick Heights Rs. 110,000 (repeat)\nNew: Ember Traders, Lumen Builders, Mesa Hardware\n\n*AUR* · 2 activities\nWon: Glen Estate Rs. 800,000\nFollowed up: Zinc Constructions sb\n\n*WAK* · 6 activities\nLost: Xylo Plaza (Price Too High)\nNew: Onyx Villas, Wick Hardware, Quill Plaza, Fjord Plaza\nFollowed up: Glen Villas",
+   "Center": "*Center · Fri 20 Nov*\n1 activity\n\n*SH* · no activity\n\n*SJ* · 1 activity\nFollowed up: Quill Estate\n\n*SM* · no activity\n\n*DSS* · no activity",
+   "South": "*South · Fri 20 Nov*\n3 activities · New 1 · Won 1 Rs. 75,000\n\n*IB* · 3 activities\nWon: Bluebird Rs. 75,000\nNew: Yule Constructions\nFollowed up: Cedar Estate sb"
+  },
+  "2026-11-21": {
+   "North": "*North · Sat 21 Nov*\n6 activities · New 4 · Won 1 Rs. 110,000\n\n*AR* · 3 activities\nNew: Kilo Constructions, Zinc Plaza\nFollowed up: Wick Hardware sb\n\n*AUR* · 2 activities\nWon: Maple Traders Rs. 110,000\nNew: Ember Estate, Maple Traders\n\n*WAK* · 1 activity\nFollowed up: Brook Villas",
+   "Center": "*Center · Sat 21 Nov*\n8 activities · New 4 · Quoted 2 · Won 1 Rs. 805,000\n\n*SH* · 3 activities\nWon: Jade Hardware Rs. 605,000 (repeat)\nNew: Quill Constructions, Zed Associates\n\n*SJ* · 2 activities\nWon: Sable Heights Rs. 200,000\nNew: Rune Villas\n\n*SM* · 3 activities\nQuoted: Sage Constructions, Vale Estate\nNew: Harbor Heights\n\n*DSS* · no activity",
+   "South": "*South · Sat 21 Nov*\n6 activities · New 5 · Quoted 1\n\n*IB* · 6 activities\nQuoted: Lumen Traders\nNew: Cedar Plaza, Sage Estate, Terra Enterprises, Pine Towers, Zinc Villas"
+  },
+  "2026-11-22": {
+   "North": "*North · Sun 22 Nov*\n1 activity · Won 1 Rs. 95,000\n\n*AR* · no activity\n\n*AUR* · 1 activity\nWon: Maple Rs. 95,000\n\n*WAK* · no activity",
+   "Center": "*Center · Sun 22 Nov*\nNo activity\n\n*SH* · no activity\n\n*SJ* · no activity\n\n*SM* · no activity\n\n*DSS* · no activity",
+   "South": "*South · Sun 22 Nov*\nNo activity\n\n*IB* · no activity"
+  },
+  "2026-11-23": {
+   "North": "*North · Mon 23 Nov*\n7 activities · New 2 · Sample given 2 · Quoted 1 · Won 1 Rs. 170,000\n\n*AR* · 2 activities\nWon: Zinc Plaza Rs. 170,000\nSample given: Xylo Towers\n\n*AUR* · 4 activities\nSample given: Nova Heights\nNew: Rune Enterprises, Ultra Towers sb\nFollowed up: Onyx Hardware\n\n*WAK* · 1 activity\nQuoted: Odd Prefix Works",
+   "Center": "*Center · Mon 23 Nov*\n6 activities · New 2 · Sample given 1 · Quoted 1 · Won 1 Rs. 70,000\n\n*SH* · 3 activities\nWon: Mesa Traders Rs. 45,000\nNew: Jade Builders, Terra Traders\n\n*SJ* · 3 activities\nWon: Sable Heights Rs. 25,000 (repeat)\nQuoted: Onyx Estate\nSample given: Sage Villas\n\n*SM* · no activity\n\n*DSS* · no activity",
+   "South": "*South · Mon 23 Nov*\n3 activities · New 1 · Quoted 1 · Won 1 Rs. 270,000\n\n*IB* · 3 activities\nWon: Quill Plaza Rs. 270,000\nQuoted: Yule Hardware\nNew: Harbor Hardware"
+  },
+  "2026-11-24": {
+   "North": "*North · Tue 24 Nov*\n5 activities · New 1 · Quoted 4\n\n*AR* · 1 activity\nNew: Ultra Hardware\n\n*AUR* · 3 activities\nQuoted: Wick Traders, Nova Towers, Onyx Hardware\n\n*WAK* · 1 activity\nQuoted: Iris Estate",
+   "Center": "*Center · Tue 24 Nov*\n8 activities · New 4 · Won 1 Rs. 140,000 · Lost 1\n\n*SH* · 3 activities\nWon: Rhea Plaza Rs. 140,000\nNew: Cedar Constructions\nFollowed up: Iris Heights\n\n*SJ* · 3 activities\nLost: Sage Traders (Competitor Approved)\nNew: Terra Builders\nFollowed up: Vale Hardware\n\n*SM* · 2 activities\nNew: Apex Traders, Ultra Hardware\n\n*DSS* · no activity",
+   "South": "*South · Tue 24 Nov*\n1 activity · Sample given 1\n\n*IB* · 1 activity\nSample given: Lumen Traders"
+  },
+  "2026-11-25": {
+   "North": "*North · Wed 25 Nov*\n5 activities · New 2 · Quoted 1 · Won 1 Rs. 122,500\n\n*AR* · 1 activity\nFollowed up: Sage Constructions\n\n*AUR* · 3 activities\nWon: Maple traders. Rs. 122,500\nQuoted: Glen Traders\nNew: Maple traders.\nFollowed up: Kilo Hardware\n\n*WAK* · 1 activity\nNew: Yule Estate",
+   "Center": "*Center · Wed 25 Nov*\n7 activities · New 2 · Sample given 2 · Quoted 3 · Won 0 Rs. 495,000 (repeat orders) · Lost 1\n\n*SH* · 3 activities\nWon: Nova Constructions Rs. 495,000 (repeat)\nLost: Jade Builders (Site Delayed)\nQuoted: Zinc Constructions\n\n*SJ* · 2 activities\nQuoted: Pine Traders\nSample given: Quartz Eng.\nNew: Pine Traders\n\n*SM* · 2 activities\nQuoted: Wren Constructions\nSample given: Glen Towers\nNew: Wren Constructions\n\n*DSS* · no activity",
+   "South": "*South · Wed 25 Nov*\n7 activities · New 4 · Sample given 2 · Won 0 Rs. 715,000 (repeat orders)\n\n*IB* · 7 activities\nWon: Quill Plaza Rs. 715,000 (repeat)\nSample given: Xylo Estate, Zinc Villas\nNew: Zinc Estate, Jade Builders sb, Nova Heights, Rune Builders"
+  },
+  "2026-11-26": {
+   "North": "*North · Thu 26 Nov*\n8 activities · New 3 · Sample given 3 · Quoted 1 · Won 0 Rs. 830,000 (repeat orders) · Lost 1\n\n*AR* · 2 activities\nWon: Zinc Plaza Rs. 830,000 (repeat)\nSample given: Ember Traders\n\n*AUR* · 3 activities\nLost: Xylo Builders (Site Delayed)\nSample given: Jade Estate\nNew: Zinc Builders\n\n*WAK* · 3 activities\nQuoted: Fjord Plaza\nSample given: Iris Traders\nNew: Quill Traders, Iris Traders",
+   "Center": "*Center · Thu 26 Nov*\n7 activities · New 4 · Sample given 1 · Won 2 Rs. 1,190,000\n\n*SH* · 1 activity\nNew: Cedar Builders\n\n*SJ* · 1 activity\nSample given: Apex Constructions\nNew: Apex Constructions\n\n*SM* · 5 activities\nWon: Xylo Builders Rs. 575,000 (repeat), Glen Towers Rs. 335,000, Wren Constructions Rs. 280,000\nNew: Iris Towers, Mesa Heights sb\n\n*DSS* · no activity",
+   "South": "*South · Thu 26 Nov*\n2 activities · Quoted 1 · Lost 1\n\n*IB* · 2 activities\nLost: Nova Heights (Price Too High)\nQuoted: Harbor Hardware"
+  },
+  "2026-11-27": {
+   "North": "*North · Fri 27 Nov*\n6 activities · New 3 · Sample given 1 · Quoted 1 · Won 0 Rs. 345,000 (repeat orders)\n\n*AR* · 2 activities\nQuoted: Hamza sb\nNew: Ultra Constructions\n\n*AUR* · no activity\n\n*WAK* · 4 activities\nWon: Sage Traders sb Rs. 345,000 (repeat)\nSample given: Wick Builders\nNew: Fjord Hardware sb, Wick Builders\nFollowed up: Ultra Estate",
+   "Center": "*Center · Fri 27 Nov*\n7 activities · New 5 · Quoted 1 · Won 0 Rs. 180,000 (repeat orders)\n\n*SH* · 2 activities\nWon: Nova Constructions Rs. 180,000 (repeat)\nNew: Zinc Hardware\n\n*SJ* · 2 activities\nNew: Kilo Plaza\nFollowed up: Sage Villas\n\n*SM* · 3 activities\nQuoted: Xylo Towers\nNew: Terra Towers, Onyx Builders, Xylo Towers\n\n*DSS* · no activity",
+   "South": "*South · Fri 27 Nov*\n2 activities · New 1 · Sample given 1\n\n*IB* · 2 activities\nSample given: Mesa Plaza\nNew: Brook Estate"
+  },
+  "2026-11-28": {
+   "North": "*North · Sat 28 Nov*\n7 activities · New 5 · Sample given 1 · Won 3 Rs. 1,165,000 · Lost 1\n\n*AR* · 1 activity\nNew: Ember Constructions\n\n*AUR* · 4 activities\nWon: Rune Constructions Rs. 640,000, Umber Towers Rs. 480,000\nLost: Nova Heights (Competitor Approved)\nSample given: Jade Villas\nNew: Umber Towers, Rune Constructions, Jade Villas\n\n*WAK* · 2 activities\nWon: Odd Prefix Works Rs. 45,000\nNew: Dune Estate",
+   "Center": "*Center · Sat 28 Nov*\n5 activities · New 3 · Sample given 1 · Quoted 1 · Won 1 Rs. 730,000\n\n*SH* · 1 activity\nQuoted: Zinc Estate\nNew: Zinc Estate\n\n*SJ* · 1 activity\nWon: Nova Plaza Rs. 115,000 (repeat)\n\n*SM* · 3 activities\nWon: Kilo Builders Rs. 615,000\nSample given: Onyx Heights sb\nNew: Onyx Heights sb, Quill Villas\n\n*DSS* · no activity",
+   "South": "*South · Sat 28 Nov*\n4 activities · New 3\n\n*IB* · 4 activities\nNew: Terra Builders, Pine Towers, Harbor Villas\nFollowed up: Brook Estate"
+  },
+  "2026-11-29": {
+   "North": "*North · Sun 29 Nov*\n1 activity · New 1 · Won 1 Rs. 135,000\n\n*AR* · no activity\n\n*AUR* · 1 activity\nWon: Maple Rs. 135,000\nNew: Maple\n\n*WAK* · no activity",
+   "Center": "*Center · Sun 29 Nov*\nNo activity\n\n*SH* · no activity\n\n*SJ* · no activity\n\n*SM* · no activity\n\n*DSS* · no activity",
+   "South": "*South · Sun 29 Nov*\nNo activity\n\n*IB* · no activity"
+  },
+  "2026-11-30": {
+   "North": "*North · Mon 30 Nov*\n9 activities · New 4 · Sample given 2 · Quoted 1 · Won 2 Rs. 241,000 · Lost 2\n\n*AR* · 2 activities\nLost: Nova Towers (Credit Terms)\nNew: Apex Traders\n\n*AUR* · 2 activities\nSample given: Yule Constructions\nNew: Nova Towers\n\n*WAK* · 5 activities\nWon: Dune Estate Rs. 175,000, Vista Villas Rs. 66,000\nLost: Brook Villas (Credit Terms)\nQuoted: Vista Villas\nSample given: Quill Plaza\nNew: Vista Villas, Yule Builders",
+   "Center": "*Center · Mon 30 Nov*\n8 activities · New 5 · Quoted 1 · Won 2 Rs. 1,150,000\n\n*SH* · 2 activities\nNew: Xylo Plaza, Ultra Villas\n\n*SJ* · 3 activities\nWon: Dune Towers sb Rs. 840,000\nNew: Dune Towers sb, Pine Hardware\nFollowed up: Apex Constructions\n\n*SM* · 3 activities\nWon: Ravi eng Rs. 310,000\nQuoted: Harbor Constructions\nNew: Harbor Constructions\nFollowed up: Nova Estate\n\n*DSS* · no activity",
+   "South": "*South · Mon 30 Nov*\n1 activity · New 1\n\n*IB* · 1 activity\nNew: Dune Enterprises"
+  },
+  "2026-12-01": {
+   "North": "*North · Tue 1 Dec*\n7 activities · New 1 · Sample given 1 · Quoted 3 · Won 0 Rs. 625,000 (repeat orders)\n\n*AR* · 3 activities\nQuoted: Ultra Traders, Ember Constructions\nFollowed up: Sage Constructions\n\n*AUR* · 2 activities\nQuoted: Zinc Builders\nNew: Yule Hardware\n\n*WAK* · 2 activities\nWon: Sage Traders sb Rs. 625,000 (repeat)\nSample given: Vista Villas",
+   "Center": "*Center · Tue 1 Dec*\n8 activities · New 4 · Sample given 1 · Won 1 Rs. 300,000\n\n*SH* · 3 activities\nSample given: Zinc Constructions\nNew: Jade Traders\nFollowed up: Terra Traders\n\n*SJ* · 2 activities\nWon: Quartz Eng. Rs. 260,000\nNew: Brook Towers\n\n*SM* · 3 activities\nWon: Wren Constructions Rs. 40,000 (repeat)\nNew: Jade Towers, Yule Towers\n\n*DSS* · no activity",
+   "South": "*South · Tue 1 Dec*\n4 activities · New 1 · Sample given 1 · Quoted 1 · Won 1 Rs. 635,000\n\n*IB* · 4 activities\nWon: Cedar Estate sb Rs. 635,000\nQuoted: Zinc Traders\nSample given: Terra Enterprises\nNew: Zinc Traders\nFollowed up: Mesa Plaza"
+  },
+  "2026-12-02": {
+   "North": "*North · Wed 2 Dec*\n9 activities · New 3 · Sample given 2 · Quoted 1 · Won 2 Rs. 722,500\n\n*AR* · 1 activity\nWon: Ember Traders Rs. 575,000\n\n*AUR* · 5 activities\nWon: Maple Traders Rs. 147,500\nQuoted: Nova Towers\nSample given: Cedar Constructions sb\nNew: Maple Traders\nFollowed up: Iris Towers, Pine Plaza\n\n*WAK* · 3 activities\nSample given: Ultra Estate\nNew: Yule Plaza, Ultra Hardware",
+   "Center": "*Center · Wed 2 Dec*\n4 activities · New 2 · Sample given 1\n\n*SH* · 1 activity\nNew: Dune Estate\n\n*SJ* · 1 activity\nSample given: Brook Towers\n\n*SM* · 2 activities\nNew: Dune Estate\nFollowed up: Nova Estate\n\n*DSS* · no activity",
+   "South": "*South · Wed 2 Dec*\n2 activities · New 1\n\n*IB* · 2 activities\nNew: Nova Traders sb\nFollowed up: Mesa Plaza"
+  },
+  "2026-12-03": {
+   "North": "*North · Thu 3 Dec*\n8 activities · New 4 · Sample given 1 · Quoted 3 · Won 2 Rs. 475,000 · Lost 2\n\n*AR* · 3 activities\nWon: Yule Traders Rs. 410,000\nLost: Sage Constructions (Credit Terms)\nQuoted: Quill Enterprises\nSample given: Quill Enterprises\nNew: Yule Traders\n\n*AUR* · 4 activities\nLost: Kilo Hardware (Price Too High)\nQuoted: Umber Towers, Brook Plaza\nNew: Sage Towers, Brook Plaza\n\n*WAK* · 1 activity\nWon: Brook Enterprises Rs. 65,000\nNew: Brook Enterprises",
+   "Center": "*Center · Thu 3 Dec*\n3 activities · Won 0 Rs. 595,000 (repeat orders)\n\n*SH* · 1 activity\nWon: Mesa Traders Rs. 595,000 (repeat)\n\n*SJ* · 1 activity\nFollowed up: Nova Plaza\n\n*SM* · 1 activity\nFollowed up: Yule Towers\n\n*DSS* · no activity",
+   "South": "*South · Thu 3 Dec*\n3 activities · New 1 · Sample given 1\n\n*IB* · 3 activities\nSample given: Harbor Hardware\nNew: Lumen Hardware\nFollowed up: Fjord Builders"
+  },
+  "2026-12-04": {
+   "North": "*North · Fri 4 Dec*\n5 activities · Sample given 1 · Quoted 1 · Won 1 Rs. 70,000 · Lost 1\n\n*AR* · 2 activities\nLost: Hamza sb (Price Too High)\nQuoted: Apex Traders\n\n*AUR* · 2 activities\nSample given: Ember Estate\nFollowed up: Jade Estate\n\n*WAK* · 1 activity\nWon: Vista Villas Rs. 70,000",
+   "Center": "*Center · Fri 4 Dec*\n10 activities · New 9 · Quoted 1\n\n*SH* · 5 activities\nNew: Iris Hardware, Apex Traders, Xylo Hardware, Terra Estate sb, Vale Plaza\n\n*SJ* · 3 activities\nNew: Kilo Villas, Mesa Hardware, Lumen Enterprises\n\n*SM* · 2 activities\nQuoted: Zinc Plaza\nNew: Xylo Constructions\n\n*DSS* · no activity",
+   "South": "*South · Fri 4 Dec*\nNo activity\n\n*IB* · no activity"
+  },
+  "2026-12-05": {
+   "North": "*North · Sat 5 Dec*\n6 activities · New 2 · Sample given 3 · Quoted 1 · Won 0 Rs. 700,000 (repeat orders)\n\n*AR* · 3 activities\nWon: Ember Traders Rs. 700,000 (repeat)\nQuoted: Quill Enterprises\nSample given: Apex Traders\n\n*AUR* · 1 activity\nSample given: Xylo Towers\nNew: Xylo Towers\n\n*WAK* · 2 activities\nSample given: Apex Plaza\nNew: Fjord Villas",
+   "Center": "*Center · Sat 5 Dec*\n6 activities · New 3 · Sample given 1 · Won 0 Rs. 890,000 (repeat orders) · Lost 1\n\n*SH* · 1 activity\nLost: Xylo Hardware (Competitor Approved)\n\n*SJ* · no activity\n\n*SM* · 5 activities\nWon: Xylo Traders Rs. 890,000 (repeat)\nSample given: Nadir sb\nNew: Yule Builders, Yule Traders, Jade Towers\n\n*DSS* · no activity",
+   "South": "*South · Sat 5 Dec*\n5 activities · Quoted 2 · Won 0 Rs. 165,000 (repeat orders) · Lost 1\n\n*IB* · 5 activities\nWon: Onyx Enterprises Rs. 165,000 (repeat)\nLost: Yule Hardware (Competitor Approved)\nQuoted: Mesa Plaza, Pine Towers\nFollowed up: Lumen Traders"
+  },
+  "2026-12-06": {
+   "North": "*North · Sun 6 Dec*\n1 activity · New 1 · Won 1 Rs. 160,000\n\n*AR* · no activity\n\n*AUR* · 1 activity\nWon: Maple traders. Rs. 160,000\nNew: Maple traders.\n\n*WAK* · no activity",
+   "Center": "*Center · Sun 6 Dec*\n1 activity · Won 0 Rs. 18,000 (repeat orders)\n\n*SH* · 1 activity\nWon: Rhea Plaza Rs. 18,000 (repeat)\n\n*SJ* · no activity\n\n*SM* · no activity\n\n*DSS* · no activity",
+   "South": "*South · Sun 6 Dec*\nNo activity\n\n*IB* · no activity"
+  },
+  "2026-12-07": {
+   "North": "*North · Mon 7 Dec*\n9 activities · New 4 · Sample given 1 · Quoted 1 · Won 0 Rs. 535,000 (repeat orders) · Lost 1\n\n*AR* · 4 activities\nWon: Zinc Plaza Rs. 535,000 (repeat)\nSample given: Ultra Constructions\nNew: Fjord Plaza, Sage Enterprises\n\n*AUR* · 3 activities\nLost: Terra Enterprises (Competitor Approved)\nQuoted: Zinc Constructions sb\nNew: Lumen Heights\n\n*WAK* · 2 activities\nNew: Ember Hardware\nFollowed up: Apex Estate",
+   "Center": "*Center · Mon 7 Dec*\n4 activities · New 3 · Sample given 1 · Quoted 1\n\n*SH* · 2 activities\nSample given: Brook Villas\nNew: Brook Villas, Rune Plaza\n\n*SJ* · 2 activities\nQuoted: Lumen Enterprises\nNew: Kilo Builders\n\n*SM* · no activity\n\n*DSS* · no activity",
+   "South": "*South · Mon 7 Dec*\n4 activities · New 2 · Quoted 1 · Won 0 Rs. 245,000 (repeat orders)\n\n*IB* · 4 activities\nWon: Onyx Enterprises Rs. 245,000 (repeat)\nQuoted: Yule Hardware\nNew: Yule Plaza, Zinc Plaza"
+  },
+  "2026-12-08": {
+   "North": "*North · Tue 8 Dec*\n7 activities · New 3 · Sample given 1 · Quoted 1\n\n*AR* · 2 activities\nNew: Sage Towers\nFollowed up: Apex Traders\n\n*AUR* · 1 activity\nSample given: Ultra Towers sb\n\n*WAK* · 4 activities\nQuoted: Brook Villas\nNew: Lumen Towers, Sage Estate\nFollowed up: Wick Builders",
+   "Center": "*Center · Tue 8 Dec*\n4 activities · New 3 · Quoted 1\n\n*SH* · 2 activities\nNew: Wick Towers, Dune Builders\n\n*SJ* · no activity\n\n*SM* · 2 activities\nQuoted: Glen Heights\nNew: Apex Estate sb\n\n*DSS* · no activity",
+   "South": "*South · Tue 8 Dec*\n4 activities · New 2 · Quoted 1\n\n*IB* · 4 activities\nQuoted: Dune Enterprises\nNew: Dune Builders sb, Mesa Constructions\nFollowed up: Xylo Estate"
+  },
+  "2026-12-09": {
+   "North": "*North · Wed 9 Dec (so far)*\n2 activities · New 1 · Quoted 1\n\n*AR* · 2 activities\nQuoted: Xylo Hardware\nNew: Onyx Builders sb\n\n*AUR* · no activity\n\n*WAK* · no activity",
+   "Center": "*Center · Wed 9 Dec (so far)*\n11 activities · New 3 · Sample given 3 · Won 3 Rs. 2,265,000\n\n*SH* · 4 activities\nWon: Apex Traders Rs. 100,000\nSample given: Yule Plaza, Cedar Constructions\nNew: Fjord Heights, Apex Traders\n\n*SJ* · 5 activities\nWon: Onyx Estate Rs. 675,000, Apex Traders Rs. 560,000 (repeat)\nSample given: Mesa Hardware\nNew: Apex Estate\nFollowed up: Rune Villas\n\n*SM* · 2 activities\nWon: Quill Villas Rs. 875,000, Wren Constructions Rs. 55,000 (repeat)\n\n*DSS* · no activity",
+   "South": "*South · Wed 9 Dec (so far)*\n2 activities · New 1 · Quoted 1\n\n*IB* · 2 activities\nQuoted: Apex Plaza\nNew: Ultra Estate"
+  }
+ }
+}

@@ -1,6 +1,6 @@
 # 0016: Repeat orders are `order` rows in `Activity`, totalled on the site
 
-- **Status:** Accepted (owner, 2026-12-04, with spec 015)
+- **Status:** Accepted (owner, 2026-12-04, with spec 015); its repeat-order columns are superseded by [0018](0018-parties-and-orders-two-level-model.md) once the sheet is migrated
 - **Date:** 2026-12-04
 - **Deciders:** owner (S15-10) / agent (storage)
 

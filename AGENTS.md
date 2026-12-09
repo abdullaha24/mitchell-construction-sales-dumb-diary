@@ -44,7 +44,10 @@ diary, Approved 2026-11-16) is **on hold** (owner, 2026-12-04). **Next build (Ap
 reserved spec 013: `esbuild` minification & backend speed unlock, `Parties` → `Sites` & `Orders` schema
 with in-place migration, 4-tab outcome-first Salesman UX with anti-gaming, Admin Search/History/Edit &
 Red-Flag Radar, and Laptop-first Weekly & Monthly Review Powerhouse). Current state, exact build order
-(M1–M5) and IDs: `docs/plans/handoff.md`.
+(M1–M5) and IDs: `docs/plans/handoff.md`. **M2 (data model v2: `Parties`, `Orders`, `menuMigrateV2`,
+`menuHandOver`; ADR-0018) is built but not run on the live sheet**: everything new switches on the Script
+Property `schema_version` = `2`, which the migration sets last, so until the Admin says yes to a dry run the app counts
+the v17 way. Won Rs. and counts come only from `Orders` after it.
 
 ## Commands
 
@@ -66,7 +69,7 @@ Node 22 or newer. All checks run locally with no Google account.
 
 Code rules that tests enforce (the tests are the source of truth; keep this list short):
 - **Public functions** (any page can call them, with any arguments) are an allow-list in
-  `tests/menu.test.js` (23). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
+  `tests/menu.test.js` (29: the 23 of spec 015 plus `menuPreviewV2`, `menuMigrateV2`, `menuHandOver` and the three `ownerHandOver…` of its window). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
   sheet) starts with the signed-in-owner check; every `rep…` function with `requireRep_(k)` inside
   `forSalesman_`, and returns only that salesman's data: his own sites and their activity (ADR-0004,
   ADR-0015); every `adminPage…` function
@@ -74,6 +77,10 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
   (ADR-0010). A test checks each kind. Adding one: update the allow-list and the spec.
 - **No function name in two `src/` files** (tsc doesn't catch it for JS), **nor in two modules of one page's script** (`client/`; `tests/served.test.js`).
 - Only `src/metadata.js` opens Meta-Data (read-only); only `src/diary.js` opens Sales Diary by ID.
+- **The v2 switch** (`schemaV2_`): code that counts or writes `Orders` / `Parties` runs only when `schema_version` is `2`
+  and both tabs exist. A change to the migration (`src/migrate.js`) or to what counts as won (`orderCounts_`) must keep
+  `tests/migrate-parity.test.js` green (every v17 figure on the migrated fixture identical, a cut-off run finishing
+  when run again) and `planMigration_(...).differences` empty.
 - **Every typed or picked text written to a sheet goes through `asText_` / `textify_`** (no
   formulas); an existing row gets only its changed cells written (`writeRowPatch_`: one write per row;
   a formula or an unknown text between two changed cells is never written over).

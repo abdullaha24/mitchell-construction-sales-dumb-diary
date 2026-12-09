@@ -121,10 +121,11 @@ function summaryPeriod_(period, now) {
  * @typedef {SiteCard & { rep: string, region: string, order: number, at: number }} SummarySite
  */
 /**
- * A site's results in the period, which count for its **current** salesman (`Sites.rep`, P7-1).
+ * A site's results in the period, which count for its **current** salesman (`Sites.rep`, P7-1); a win
+ * from `Orders` (spec 017 M2) counts for the salesman who won it (`rep`, credit stays with him).
  * `quote`: the Rs. of the latest move to Rate Quoted in the period, or null if none.
  * @typedef {{
- *   site: SummarySite, sample: boolean, quote: number | null,
+ *   site: SummarySite, rep: string, sample: boolean, quote: number | null,
  *   won: { value: number, terms: string } | null, lost: { value: number, reason: string } | null,
  * }} SiteResult
  */
@@ -135,7 +136,7 @@ function summaryPeriod_(period, now) {
 /**
  * A repeat order in the period (spec 015, ADR-0016): an `order` row of a site still in `Sites`,
  * counted on its own day for the site's current salesman, like the results.
- * @typedef {{ site: SummarySite, value: number, terms: string, day: string }} RepeatOrder
+ * @typedef {{ site: SummarySite, rep: string, value: number, terms: string, day: string }} RepeatOrder
  */
 /**
  * `byId`: each site in `Sites`; `movedOn`: per site, per stage, the last day a row moved it there
@@ -166,12 +167,18 @@ function summaryStages_() {
  * - spec 015: a quote's Rs. is the last value saved for its site inside the period (S15-13); a
  *   repeat order (`order` row) is work and its own won Rs. (`orders`), and never changes a site's
  *   won or quoted Rs.
+ * - spec 017 M2: on the v2 sheet (`orders` given) won Rs. and won counts come only from `Orders`
+ *   (orderCounts_, on each order's day): a `pipeline` / `direct` order is a site won, a `repeat` order a
+ *   repeat order. The `order` rows of `Activity` and `Sites.orders` are never counted again; everything else
+ *   (samples, quotes, lost, work) is unchanged.
  * @param {Array<Object<string, any>>} rows the `Sites` rows (readTab_)
  * @param {MonthMove[]} moves `Activity` rows from the period's start on, oldest first
  * @param {SummaryPeriod} period
+ * @param {OrderFact[] | null} [orders] every order, on the v2 sheet (orderFacts_); null / none: the v17 rules
  * @returns {PeriodFacts}
  */
-function summaryFacts_(rows, moves, period) {
+function summaryFacts_(rows, moves, period, orders = null) {
+  const v2 = !!orders;
   const st = summaryStages_();
   /** @type {SummarySite[]} */
   const sites = rows
@@ -190,7 +197,7 @@ function summaryFacts_(rows, moves, period) {
   /** @type {Map<string, Object<string, string>>} */
   const movedOn = new Map();
   /** @type {RepeatOrder[]} */
-  const orders = [];
+  const repeats = [];
   for (const m of moves) {
     if ((m.action === 'created' || m.action === 'stage_change') && m.to && m.site) {
       movedOn.set(m.site, { ...movedOn.get(m.site), [m.to]: dayKey_(m.when) });
@@ -206,7 +213,10 @@ function summaryFacts_(rows, moves, period) {
     }
     if (!byId.has(m.site)) continue;
     if (m.action === 'order') {
-      if (m.value) orders.push({ site: /** @type {SummarySite} */ (byId.get(m.site)), value: m.value, terms: m.terms, day: dayKey_(m.when) });
+      if (m.value && !v2) {
+        const site = /** @type {SummarySite} */ (byId.get(m.site));
+        repeats.push({ site, rep: site.rep, value: m.value, terms: m.terms, day: dayKey_(m.when) });
+      }
       continue;
     }
     let f = seen.get(m.site);
@@ -232,18 +242,51 @@ function summaryFacts_(rows, moves, period) {
     let lost = null;
     if (period.running) {
       const closedHere = f.moved.has(s.stage);
-      if (closedHere && s.stage === st.won) won = { value: s.value || 0, terms: s.terms };
+      if (!v2 && closedHere && s.stage === st.won) won = { value: s.value || 0, terms: s.terms };
       if (closedHere && s.stage === st.lost) lost = { value: s.value || 0, reason: s.lostReason };
     } else {
       const value = f.value !== null ? f.value : s.value || 0;
-      if (f.last === st.won) won = { value, terms: f.value !== null ? f.terms : s.terms };
+      if (!v2 && f.last === st.won) won = { value, terms: f.value !== null ? f.terms : s.terms };
       if (f.last === st.lost) lost = { value, reason: f.reason || s.lostReason };
     }
     // Still one quote per site; its Rs. the last value saved for it inside the period (S15-13).
     const quote = f.quote === null ? null : f.value !== null ? f.value : f.quote;
-    if (f.sample || quote !== null || won || lost) results.push({ site: s, sample: f.sample, quote, won, lost });
+    if (f.sample || quote !== null || won || lost) results.push({ site: s, rep: s.rep, sample: f.sample, quote, won, lost });
   }
-  return { sites, results, work, byId, movedOn, orders };
+  if (orders) addOrderResults_(orders, period, byId, results, repeats);
+  return { sites, results, work, byId, movedOn, orders: repeats };
+}
+
+/**
+ * Spec 017 M2: the period's wins and repeat orders, from `Orders`, added to the results. An order counts for
+ * the salesman who won it (`Orders.rep`). Its site's card is used if the site is still his; a site now with
+ * someone else (a handover), a site no longer in `Sites` or an order with no site shows by name only and carries
+ * no site ID (so nobody is sent a site that isn't his, ADR-0004).
+ * @param {OrderFact[]} orders
+ * @param {SummaryPeriod} period
+ * @param {Map<string, SummarySite>} byId
+ * @param {SiteResult[]} results added to
+ * @param {RepeatOrder[]} repeats added to
+ */
+function addOrderResults_(orders, period, byId, results, repeats) {
+  const startKey = dayKey_(new Date(period.start));
+  const endKey = dayKey_(new Date(period.end));
+  for (const o of orders.slice().sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || a.row - b.row)) {
+    if (!orderCounts_(o, startKey, endKey, period.end)) continue;
+    const real = o.site ? byId.get(o.site) : undefined;
+    // A name-only row has `id: ''` ON PURPOSE: no site ID goes to a page that may not own the site (ADR-0004), and the pages
+    // draw such a row without a tap (`if (r.id)`). It has no key of its own: M3's lists must key a row by its order, not by this ID.
+    /** @type {SummarySite} */
+    const site = real && real.rep === o.rep ? real : /** @type {SummarySite} */ ({
+      id: '', name: (real && real.name) || o.partyName || o.site || o.id, stage: summaryStages_().won, value: o.value, terms: o.terms,
+      lostReason: '', followUp: '', phone: '', buyerType: '', contactName: '', products: [], area: '', note: '', created: '',
+      worked: '', noteDay: '', rep: o.rep, region: o.region, order: 1e9, at: 0,
+    });
+    if (o.source === 'repeat') repeats.push({ site, rep: o.rep, value: o.value, terms: o.terms, day: o.day });
+    else if (o.source === 'pipeline' || o.source === 'direct') {
+      results.push({ site, rep: o.rep, sample: false, quote: null, won: { value: o.value, terms: o.terms }, lost: null });
+    }
+  }
 }
 
 /**
@@ -253,7 +296,7 @@ function summaryFacts_(rows, moves, period) {
  * @param {Set<string>} reps
  */
 function summaryNumbers_(facts, reps) {
-  const results = facts.results.filter((r) => reps.has(r.site.rep));
+  const results = facts.results.filter((r) => reps.has(r.rep));
   /** @type {Set<string>} */
   const worked = new Set();
   /** @type {Set<string>} */
@@ -270,7 +313,7 @@ function summaryNumbers_(facts, reps) {
   const sum = (/** @type {number[]} */ list) => list.reduce((a, b) => a + b, 0);
   const quotes = results.filter((r) => r.quote !== null);
   const won = results.filter((r) => r.won);
-  const orders = facts.orders.filter((o) => reps.has(o.site.rep));
+  const orders = facts.orders.filter((o) => reps.has(o.rep));
   return {
     results, made, workedIds: [...worked], created: made.length, worked: worked.size, days: days.size,
     samples: results.filter((r) => r.sample).length,
@@ -769,7 +812,7 @@ function readSummary_(diary, periodKey, now) {
   const period = summaryPeriod_(periodKey, now);
   const kept = knownSalesmen_(now);
   if (!kept.ok) throw new Error(kept.message);
-  const facts = summaryFacts_(readTab_(diary, DIARY_TABS.sites).rows, activitySince_(diary, period.start), period);
+  const facts = summaryFacts_(readTab_(diary, DIARY_TABS.sites).rows, activitySince_(diary, period.start), period, orderFacts_(diary));
   return { period, kept, facts, at: Utilities.formatDate(now, APP_TIME_ZONE, 'HH:mm') };
 }
 
@@ -827,7 +870,7 @@ function teamSummaryFor_(diary, periodKey, now, since) {
   rows.push({ ...teamRow_('Team', all, period, teamTarget), k: 'tot' });
   /** @type {Set<string>} */
   const others = new Set();
-  facts.results.forEach((r) => others.add(r.site.rep));
+  facts.results.forEach((r) => others.add(r.rep));
   facts.work.forEach((_, rep) => others.add(rep));
   const former = [...others].filter((rep) => rep && !known.has(rep)).sort();
   if (former.length) {
@@ -952,7 +995,7 @@ function scoreboardFor_(diary, salesman, now, sitesTab) {
   const today = period.today;
   const from = Math.min(period.start, dayStart_(addDays_(today, -STREAK_READ_DAYS)).getTime());
   const moves = activitySince_(diary, from);
-  const facts = summaryFacts_((sitesTab || readTab_(diary, DIARY_TABS.sites)).rows, moves, period);
+  const facts = summaryFacts_((sitesTab || readTab_(diary, DIARY_TABS.sites)).rows, moves, period, orderFacts_(diary));
   const won = summaryNumbers_(facts, new Set([salesman.rep])).wonRs;
   /** @type {Map<string, Set<string>>} day → who saved work that day */
   const workers = new Map();
