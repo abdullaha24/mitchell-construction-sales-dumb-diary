@@ -475,6 +475,13 @@ the live sheet**; M3–M5 build on top and deploy **together** at cutover, after
 `menuMigrateV2` live (dry-run shown to him first). Every milestone: builder → `npm run check` +
 `npm run check:browser` → cold review → fix rounds re-reviewed until clean.
 
+**Cutover order (fix round 2).** Deploy this code (`clasp update-deployment`) **days before** the migration: nothing changes for
+anyone while the sheet is v17 (`schema_version` unset serves the v18 page and the v17 Admin page), and every phone and the
+Admin's laptop gets this build when it next opens. Then run `menuMigrateV2`: from the first reply of a v2 sheet every old page
+shows "New version — tap to reload" (a TAP reloads; the app runs in a frame of Google's page and top navigation without a tap is
+blocked there, so nothing reloads by itself) once its own saves have gone. A page left open anyway keeps working on the v17 shapes
+(an old page's Update that is not real work is saved as a Snooze; its saves are never lost).
+
 ---
 
 ## 9. Milestone 3 as built (2026-12-09)

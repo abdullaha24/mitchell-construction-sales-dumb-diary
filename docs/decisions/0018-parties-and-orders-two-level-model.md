@@ -70,6 +70,13 @@ migrated **in place**, and every figure the salesmen and the Admin saw must stay
    Property `schema_version` (the code counts the v17 way again at once; the new tabs and columns stay, unused), and
    if `Sites` / `Activity` themselves must go back, copy the `Backup_Sites_v1` / `Backup_Activity_v1` tabs over them
    (they are the tabs as they were before the migration; saves made since are not in them).
+   **Warning (M3 fix round 2): saves of the v2 page still waiting on phones are refused after a rollback.** The v2 page keeps its
+   waiting saves under `salesdiary.queue2.<kh>` (orders, customers, Log outcome, fixes, cancels); once the flag is gone the server
+   refuses those kinds ("The diary is being updated…"), and a v2 page that is open shows "The diary was changed" and a reload bar
+   instead of its list (it cannot show v17 data); its waiting saves stay on the phone and are not lost. Before rolling back: ask
+   the salesmen to open their link while there is signal (the page sends what waits), wait for the Daily's saves to land, and
+   after the rollback tell them to reload. A save that was refused stays in the red banner of the v2 page, which only a new
+   v2 deployment can show again; if the migration is rolled back for long, the Admin enters those orders himself (Edit / Fix).
    **Rollback is an emergency step, not a routine one.** Move to v2 again goes through only when nothing has changed the
    figures meanwhile; it never hides a difference. An order a v2 save made is never made again; if a v17 save moved its
    site back meanwhile, **that same order** is set to `reopened` at that move (a site won again after it gets its own
