@@ -19,6 +19,8 @@ function repStart() {
 // Google's data came: keep it, take his scoreboard; the first time, move here, once, what was kept under an earlier link
 // of his (a link the admin made again: its kept list is his): waiting saves and drafts.
 function repFresh(first) {
+  // The sheet went back to v17 (the migration was rolled back): this page cannot show it. The bar says so; saves wait on the phone.
+  if (!data.v2) return rolledBack();
   if (data.scoreboard) { SB = data.scoreboard; sbN++; } else getScore();
   reindex();
   repKeep();
@@ -29,17 +31,25 @@ function repFresh(first) {
   saveQueue();
 }
 // The v18 page's waiting saves (kept under 'queue.<kh>', the v17 shapes the server still takes) join this page's queue
-// ('queue2.<kh>') ONCE: its key is emptied, so an old tab left open can never send them a second time.
+// ('queue2.<kh>') and its key is emptied. A v18 tab left open keeps its saves in memory and writes them back under the old key
+// whenever its queue changes, so this runs again whenever that key gets entries (the storage event): a save already adopted (or
+// already gone) is skipped by its ID, and the server never runs a save ID twice anyway.
 function adoptOld() {
-  var old = 'salesdiary.queue.' + KEY, list = fetchStored(old);
+  var old = 'salesdiary.queue.' + KEY, list = fetchStored(old), g = fetchStored(GONE_KEY) || {}, n = 0;
   if (!Array.isArray(list)) return;
   list.forEach((e) => {
-    if (e && /doesn't work/.test(e.message)) Object.assign(e, { status: 'checking', refused: 0, failed: 0 });
+    if (!e || g[e.id] || gone[e.id] || queue.some((q) => q.id === e.id)) return;
+    if (/doesn't work/.test(e.message)) Object.assign(e, { status: 'checking', refused: 0, failed: 0 });
     addStored(e);
+    n++;
   });
-  keep();
+  if (n) keep();
   store(old, null);
+  return n;
 }
+addEventListener('storage', (e) => {
+  if (e.key === 'salesdiary.queue.' + KEY && !dead && adoptOld()) { sumUnsent(); unsentBanner(); redraw(); if (fresh) { resend(1); sendNext(); } }
+});
 // The v18 page's half-typed new site (its draft, under DRAFT_KEY itself) becomes this page's + Site draft: a new customer named
 // like the site, with what was typed, kept once (the v18 draft goes). The v18 Update / order drafts have no form here.
 function carryDraft() {
@@ -91,4 +101,15 @@ function repSaved(entry, r) {
   if (won) refreshAll();
   repKeep();
   if (won || r.order || (SB && !SB.today && !r.demoted && entry.fn !== 'repSnoozeSite' && entry.fn !== 'repEditSite' && entry.fn !== 'repEditParty')) getScore();
+}
+
+function rolledBack() {
+  fresh = false;
+  newer = known || newer;
+  var b = $('newVer');
+  b.hidden = !newer;
+  if (newer) b.href = newer + '?k=' + encodeURIComponent(k);
+  [].forEach.call(document.querySelectorAll('main,.top,.actions'), (n) => { n.hidden = true; });
+  if (!$('rolled')) document.body.put(el('main', newer ? 'The diary was changed. Tap the bar above to open it again.' : 'The diary was changed. Close this page and open your link again.', 'empty')).id = 'rolled';
+  return 'stop';
 }

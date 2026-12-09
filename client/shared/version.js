@@ -3,9 +3,10 @@
 // address. A page built with another version shows a bar with a link to the same address (his code in it) as soon as
 // no save of his is still going (a save Google refused does not hold it back): the saves made on this page go first.
 // ONLY a tap reloads: the app runs in a frame of Google's page, and top navigation without a tap is blocked there (fix round 2).
-var newer = '';
+var newer = '', known = '';
 function verStart() { hooks.reply = verSeen; hooks.queue = verBar; }
 function verSeen(r) {
+  if (r && r.appUrl) known = r.appUrl;
   if (r && r.appVersion && r.appVersion !== APP_VERSION && r.appUrl) newer = r.appUrl;
   verBar();
 }

@@ -374,6 +374,48 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
+  // ---- 15. Two tabs (a v18 tab and this one): one claim per queue key; the v18 tab's writes back are adopted again ----
+  {
+    const { world, page, context, file } = await start();
+    const kh = await page.evaluate(() => KEY);
+    // a v18 tab holds the OLD key's claim: it never holds this tab's resend back
+    await page.evaluate((kh) => { localStorage.setItem('salesdiary.tab.' + kh, JSON.stringify({ t: 'someoldtab', at: Date.now() })); }, kh);
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => { openOrder(data.parties[0].id); F.st.siteId = 'direct'; F.st.value = '4000'; F.st.terms = 'Cash'; saveOrderForm(); });
+    await page.waitForFunction(() => queue[0].status === 'failed');
+    await page.evaluate(() => { window.__offline = false; resend(1); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
+    assert.equal(await page.evaluate((kh) => localStorage.getItem('salesdiary.tab2.' + kh) !== null, kh), true, 'its own claim key');
+    // an idle tab claims nothing
+    await page.evaluate((kh) => { localStorage.removeItem('salesdiary.tab2.' + kh); resend(1); }, kh);
+    assert.equal(await page.evaluate((kh) => localStorage.getItem('salesdiary.tab2.' + kh), kh), null, 'nothing to send: no claim');
+    // the v18 tab writes a waiting save back under the old key: it is adopted (again) and sent
+    const p2 = await context.newPage();
+    await p2.goto(`file://${file}`);
+    const site = await page.evaluate(() => JSON.parse(JSON.stringify(data.sites.find((s) => s.name === 'Due Today'))));
+    await p2.evaluate(([kh, site, today]) => {
+      const card = Object.assign({}, site, { followUp: today });
+      localStorage.setItem('salesdiary.queue.' + kh, JSON.stringify([{ id: 'oldsnooze0000003', fn: 'repSnoozeSite', siteId: site.id, input: { followUp: 'tomorrow', saveId: 'oldsnooze0000003' }, card, state: { followUp: 'tomorrow' }, status: 'failed', failed: 1, refused: 0, message: 'Not saved: no signal.', v: 2, at: Date.now() }]));
+    }, [kh, site, TODAY]);
+    await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
+    await page.waitForTimeout(500);
+    assert.ok(world.rows('Activity').some((r) => r.save_id === 'oldsnooze0000003'), 'the v18 tab\'s save was adopted and sent');
+    assert.equal(await page.evaluate((kh) => localStorage.getItem('salesdiary.queue.' + kh), kh), null, 'and the old key is emptied again');
+    await context.close();
+  }
+
+  // ---- 16. Rollback: the sheet goes back to v17 under an open v2 page: no error, the bar, a message; saves wait ----
+  {
+    const { world, page, context } = await start();
+    world.props.getScriptProperties().deleteProperty('schema_version');
+    await page.evaluate(() => { refreshAll(); });
+    await page.waitForSelector('#rolled');
+    assert.match(await page.textContent('#rolled'), /The diary was changed/);
+    await page.waitForSelector('#newVer:not([hidden])');
+    assert.match(await page.getAttribute('#newVer', 'href'), /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=/);
+    await context.close();
+  }
+
   assert.deepEqual(errors, [], 'no page error');
   await browser.close();
   console.log('v2-fix1.check.js: ok');

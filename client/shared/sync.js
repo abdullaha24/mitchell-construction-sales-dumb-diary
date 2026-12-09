@@ -12,7 +12,7 @@ function refreshAll(onFail) {
     confirmAll(data.sites);
     queue.forEach((e) => showCard(e.card));
     loadState();
-    if (ADMIN) adminLoaded(); else repFresh(first);
+    if (ADMIN) adminLoaded(); else if (repFresh(first) === 'stop') return;
     redraw();
     rebaseOpenForm();
     resend(first);
@@ -244,8 +244,10 @@ function sender() {
 // check it); the rest join the queue again, oldest first. Never one Google refused.
 function resend(now) {
   if (fresh) syncQueue();
-  var list = queue.filter((e) => due(e) && e !== retrying), at = Date.now() + clockGap, since = 0, mine = fresh && sender(), t;
+  var list = queue.filter((e) => due(e) && e !== retrying), at = Date.now() + clockGap, since = 0, mine, t;
   if (!fresh || asking || !list.length || (!now && Date.now() - lastAsk < 10000)) return;
+  // (a tab claims the right to send only when it has something to send)
+  mine = sender();
   // (asked from 10 minutes before the oldest: the server says from when it looked)
   list.forEach((e) => { if (at - firstOf(e) > LONG_MS && (!since || firstOf(e) - 6e5 < since)) since = firstOf(e) - 6e5; });
   function settle(r) {

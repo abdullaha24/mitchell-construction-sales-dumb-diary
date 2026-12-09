@@ -16,7 +16,8 @@ var LONG_MS = 5 * 60 * 60 * 1000;
 // the failed entry the open form / update is bound to
 var retrying = null;
 // this tab, and the storage that says which open tab sends by itself
-var TAB = newSaveId(), TAB_KEY = 'salesdiary.tab.' + KEY;
+// (one claim per queue key: a v18 tab and a v2 tab of the same man never hold each other's resend back)
+var TAB = newSaveId(), TAB_KEY = QUEUE_KEY.replace('.queue', '.tab');
 var asking = 0, lastAsk = 0;
 // Saves gone from the queue (sent, or dropped), so another open tab's copy never brings them back.
 var gone = {}, GONE_KEY = 'salesdiary.gone.' + KEY;
