@@ -222,10 +222,13 @@ function addStored(e) {
   if (q && q.at === e.at) q.tries = Math.max(q.tries || 0, e.tries || 0);
   // (the same save, as another tab has it now: what it waits for and the real IDs it was renamed to come over too)
   if (q && q.at === e.at && e.input) {
-    ['partyId', 'siteId'].forEach((f) => { if (/^(p|new)-/.test((q.input || {})[f] || '') && e.input[f] && e.input[f] !== q.input[f]) q.input[f] = e.input[f]; });
-    if (/^(p|new)-/.test(q.siteId || '') && e.siteId && e.siteId !== q.siteId) q.siteId = e.siteId;
+    ['partyId', 'siteId'].forEach((f) => { if (/^(p|new)-/.test((q.input || {})[f] || '') && /^[PS]\d/.test(e.input[f] || '')) q.input[f] = e.input[f]; });
+    if (/^(p|new)-/.test(q.siteId || '') && /^[PS]\d/.test(e.siteId || '')) q.siteId = e.siteId;
     // (`wfDone`: the wait is over; once over it is never brought back by a copy that was written before)
-    if (e.wfDone) { q.wfDone = 1; delete q.waitFor; } else if (e.waitFor && !q.waitFor && !q.wfDone) q.waitFor = e.waitFor;
+    // (`wfDone`: the TIME the wait ended. The newer of an end and a wait wins, so a copy written before a second "Not sure" never ends
+    // the new wait, and an old stored wait never comes back after its end)
+    if (e.wfDone && !(q.waitFor && q.waitFor.at > e.wfDone)) { q.wfDone = Math.max(q.wfDone || 0, e.wfDone); if (q.waitFor && q.waitFor.at <= q.wfDone) delete q.waitFor; }
+    if (e.waitFor && !q.waitFor && e.waitFor.at > (q.wfDone || 0)) q.waitFor = e.waitFor;
   }
   // (the other tab learnt this save is dead: it and its card, the site as the sheet has it, go here too)
   if (q && q.at === e.at && e.dead && e.card && q !== retrying && wasLive) {

@@ -614,6 +614,38 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
+  // ---- 26. A SECOND "Not sure" on the same site: the new wait is not ended by this tab's own earlier stored copy ----
+  {
+    const { world, page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Twice Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654999' };
+      F.st.name = 'Twice Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm(); if (F && F.noNum) saveSiteForm();
+    });
+    const temp = await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).map((p) => p.id)[0]);
+    await page.evaluate((p) => { openOrder(p); F.st.siteId = 'direct'; F.st.value = '44000'; F.st.terms = 'Cash'; saveOrderForm(); }, temp);
+    await page.waitForFunction(() => queue.find((q) => q.fn === 'repAddSite').status === 'failed');
+    const dead = () => page.evaluate(() => { const a = queue.find((q) => q.fn === 'repAddSite'); a.dead = 1; a.status = 'failed'; a.refused = 1; retry(a); });
+    await dead();
+    await page.evaluate(() => { saveSiteForm(); if (F && F.noNum) saveSiteForm(); });
+    await page.waitForFunction(() => queue.find((q) => q.fn === 'repAddSite').status === 'failed');
+    await page.evaluate(() => { sendNext(); saveQueue(); });
+    await dead(); // the second "Not sure"
+    await page.evaluate(() => { saveQueue(); });
+    assert.equal(await page.evaluate(() => { const o = queue.find((q) => q.fn === 'repAddOrder'); return !!o.waitFor && o.waitFor.at > (o.wfDone || 0); }), true, 'the second wait stands');
+    await page.evaluate(() => { window.__offline = false; });
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => queue.find((q) => q.fn === 'repAddOrder').status), 'saving', 'the order still waits for the site\'s next save');
+    await page.evaluate(() => { saveSiteForm(); if (F && F.noNum) saveSiteForm(); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
+    const party = world.rows('Parties').find((p) => p.party_name === 'Twice Co');
+    assert.ok(party);
+    assert.equal(world.rows('Orders').filter((o) => o.party_id === party.party_id && o.value_rs === 44000).length, 1);
+    await context.close();
+  }
+
   assert.deepEqual(errors, [], 'no page error');
   await browser.close();
   console.log('v2-fix1.check.js: ok');

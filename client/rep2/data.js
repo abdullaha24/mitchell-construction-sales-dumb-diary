@@ -153,8 +153,9 @@ function retargetParty(q, from, to) {
 function originOf(q) { return (q.state && q.state.origin) || q.id; }
 function waitsFor(e, tp, from) {
   var id = tp.slice(from);
-  if (queue.some((q) => q !== e && originOf(q) === id)) { if (e.waitFor) { delete e.waitFor; e.wfDone = 1; } return true; }
-  return !!e.waitFor && !e.wfDone && e.waitFor.id === id && Date.now() - e.waitFor.at < 6e5;
+  if (queue.some((q) => q !== e && originOf(q) === id)) { if (e.waitFor) { delete e.waitFor; e.wfDone = Date.now(); } return true; }
+  // (`wfDone` is the TIME a wait ended: a wait that began after it, e.g. a second "Not sure", is a new one and wins)
+  return !!e.waitFor && e.waitFor.at > (e.wfDone || 0) && e.waitFor.id === id && Date.now() - e.waitFor.at < 6e5;
 }
 function waitsForParty(e) {
   var tp = tempPartyOf(e), ts = tempSiteOf(e);
@@ -164,7 +165,7 @@ function waitsForParty(e) {
 // making no longer waits for a re-save. (A "Not sure" save is removed BEFORE its dependents get `waitFor`: see screens.js retryEntry.)
 function creatorGone(e) {
   var o = originOf(e);
-  queue.forEach((q) => { if (q.waitFor && q.waitFor.id === o && q.waitFor.dead !== e.id) { delete q.waitFor; q.wfDone = 1; } });
+  queue.forEach((q) => { if (q.waitFor && q.waitFor.id === o && q.waitFor.dead !== e.id) { delete q.waitFor; q.wfDone = Date.now(); } });
 }
 // He saved the form again with an EXISTING customer chosen instead of the new one: what waited for the temporary one names it
 function retargetLineage(origin, p) {
