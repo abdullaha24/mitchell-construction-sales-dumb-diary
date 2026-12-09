@@ -704,11 +704,16 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     const lists = readTab_(diary, DIARY_TABS.lists);
     const activity = readActivityTail_(diary, Infinity);
     const orders = readOrdersTail_(diary);
+    // (a repeat of a save that made a customer says so again: the page's temporary customer is replaced by it, never left as a ghost)
+    const madeParty = (/** @type {Object<string, any> | null} */ order) => {
+      const row = order && input && typeof input === 'object' && !isBlank_(input.party) ? parties.rows.find((r) => text_(r.party_id) === text_(order.party_id)) : undefined;
+      return row ? { party: partyCoreOf_(row) } : {};
+    };
     const saved = savedRows_(activity, key, saveId);
     if (savedRow_(saved, key, saveId)) {
       // The Activity row is written last: found, everything landed.
       const done = orderSaved_(readOrdersTail_(diary), key, saveId || '');
-      return { ok: true, order: done ? orderCard_(orderFactOf_(done)) : null, repeat: true };
+      return { ok: true, order: done ? orderCard_(orderFactOf_(done)) : null, repeat: true, ...madeParty(done) };
     }
     const unsure = unsureReply_(gate, false, () => {
       const at = input && typeof input.siteId === 'string' ? sites.rows.find((x) => text_(x.site_id) === input.siteId) : undefined;
@@ -716,7 +721,7 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     });
     if (unsure) return unsure;
     const doneOrder = orderSaved_(orders, key, saveId || '');
-    if (doneOrder) return { ok: true, order: orderCard_(orderFactOf_(doneOrder)), repeat: true };
+    if (doneOrder) return { ok: true, order: orderCard_(orderFactOf_(doneOrder)), repeat: true, ...madeParty(doneOrder) };
     // Spec 017 M3: an order may come with a NEW customer (`party`: name, buyerType, contactName, phone, area) in the same
     // save: the salesman's party with that number if he has one, else a new one (made here, written first).
     const wantsNew = !admin && !!input && !isBlank_(input.party) && typeof input.party === 'object' && isBlank_(input.partyId);

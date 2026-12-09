@@ -101,6 +101,12 @@ function wonStage() { return rules().closedStages.filter((st) => st !== rules().
 function repSaved(entry, r) {
   if (entry.card.x) xDone(entry, r);
   if (r.party && entry.fn !== 'repEditParty') realParty(entry, r.party);
+  // A save Google had already done answers without the customer it made (a repeat: the reply of the first was lost). Its temporary
+  // customer must not stay in his list as a ghost: it goes, what named it names the real one, and his list is asked for again.
+  else if (entry.fn !== 'repEditParty' && !r.party) {
+    var tmp = entry.card.x ? (entry.card.party || {}).id : entry.card.party, real = (r.order && r.order.party) || (r.site && r.site.party);
+    if (/^p-/.test(tmp || '') && real && byId(data.parties, tmp)) { moveParty(tmp, real); queue.forEach((q) => { retargetParty(q, tmp, real); }); saveQueue(); refreshAll(); }
+  }
   // a site added offline got its real ID: the saves waiting for it (an order on it) name the real one
   if (entry.fn === 'repAddSite' && r.site && r.site.id !== entry.card.id) realSite(entry.card.id, r.site.id);
   // (a win made an order on Google's side that his page doesn't hold: his orders come again)

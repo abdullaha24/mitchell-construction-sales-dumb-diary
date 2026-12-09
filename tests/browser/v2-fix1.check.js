@@ -565,6 +565,36 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
+  // ---- 24. A save that made a customer whose reply was lost is answered as a repeat: no ghost customer is left in his list ----
+  for (const kind of ['order', 'site']) {
+    const { world, page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate((kind) => {
+      if (kind === 'order') {
+        openOrder();
+        F.st.np = { name: 'Ghost Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654123' };
+        F.st.siteId = 'direct'; F.st.value = '9000'; F.st.terms = 'Cash';
+        saveOrderForm();
+      } else {
+        openSiteForm();
+        F.st.np = { name: 'Ghost Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654123' };
+        F.st.name = 'Ghost Tower'; F.st.follow = 'tomorrow';
+        saveSiteForm(); if (F && F.noNum) saveSiteForm();
+      }
+    }, kind);
+    await page.waitForFunction(() => queue[0].status === 'failed');
+    // it landed on Google, its reply was lost; the page sends it again (not asking first) and gets the repeat answer
+    const e = await page.evaluate(() => ({ fn: queue[0].fn, input: queue[0].input }));
+    const landed = world.s[e.fn](RIA, e.input);
+    assert.equal(landed.ok, true);
+    await page.evaluate(() => { window.__offline = false; queue[0].status = 'saving'; sendNext(); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    assert.equal(await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).length), 0, `${kind}: no ghost customer`);
+    assert.equal(await page.evaluate(() => data.parties.filter((p) => p.name === 'Ghost Co').length), 1, `${kind}: the real one is there, once`);
+    await context.close();
+  }
+
   assert.deepEqual(errors, [], 'no page error');
   await browser.close();
   console.log('v2-fix1.check.js: ok');
