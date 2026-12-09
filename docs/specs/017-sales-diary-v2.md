@@ -581,6 +581,15 @@ when a creator other than the dead one leaves the queue (`creatorGone`, `wfDone`
 timer calls `sendNext`; `waitFor` is set after "Not sure" for order-made customers too; Edit details compares trimmed values and products
 as a set.
 
+**M3 fix round 5.** (1) **Ghost customer** (seed 57 of the random check, 1 run in 3: a temporary `p-…` customer left in his list with an empty
+queue). Cause: the optimistic copy of a save can be put back by a list that loaded while the save was still queued, and the save then
+left the queue by a path that never replaced it (found landed, a repeat answer without the customer, sent by another tab). Fixed at the root
+three ways: a repeat reply of `repAddOrder` carries the customer again, a reply without one replaces the temporary customer from the
+order's / site's real customer ID, and a sweep (`sweepGhosts`, a moment after every queue change and every list load) removes a temporary
+customer, site or order that no queued save names any more. (2) `wfDone` is the TIME a wait ended and a wait that began after it wins, so a
+second "Not sure" is not ended by this tab's own earlier stored copy. (3) A copy from another tab only gives a real ID (`P…`/`S…`) over a
+temporary one, never a newer temporary pick. (4) The daily purge reads all Script Properties once (`getProperties`), not once per key.
+
 ## 10. M4 as built (Admin's v2 screen, 2026-12-09)
 
 **Where this section and §5 / §6 disagree, this section wins.** Built as its own page, `client/admin2/` → `dist/AdminPage2.html`;

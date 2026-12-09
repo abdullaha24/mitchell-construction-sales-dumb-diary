@@ -494,13 +494,15 @@ function escapeHtml(value) {
 /** Fake `PropertiesService`: the script's own small key-value store. */
 function makePropertiesService() {
   const store = new Map();
+  const reads = { one: 0, all: 0 };
   const props = {
-    getProperty: (key) => (store.has(key) ? store.get(key) : null),
+    getProperty: (key) => { reads.one++; return store.has(key) ? store.get(key) : null; },
+    getProperties: () => { reads.all++; return Object.fromEntries(store); },
     setProperty(key, value) { store.set(key, String(value)); return props; },
     deleteProperty(key) { store.delete(key); return props; },
     getKeys: () => [...store.keys()],
   };
-  return { getScriptProperties: () => props, _store: store };
+  return { getScriptProperties: () => props, _store: store, _reads: reads };
 }
 
 /** Fake `CacheService`: one script cache; expiry is recorded, not enforced. */

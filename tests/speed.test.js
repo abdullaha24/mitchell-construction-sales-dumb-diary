@@ -864,3 +864,17 @@ const V2 = require('./browser/v2-world');
     }
   });
 }
+
+test('spec 017 M3 fix round 5: the daily purge reads the Script Properties once, not once per origin / pending key', () => {
+  const w = V2.buildV2World();
+  const props = w.props;
+  const old = JSON.stringify({ at: Date.now() - 40 * 86400000 });
+  const fresh = JSON.stringify({ at: Date.now() });
+  for (let i = 0; i < 400; i++) props._store.set(`origin:RIA:old${String(i).padStart(10, '0')}`, i % 2 ? old : fresh);
+  props._store.delete('pending_purged');
+  const before = { ...props._reads };
+  assert.equal(plain(w.s.repAddSite(V2.RIA, { name: 'Purge Day', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'purgeday00000001' })).ok, true);
+  assert.equal(props._reads.all - before.all, 1, 'one read of all the properties');
+  assert.ok(props._reads.one - before.one < 40, `${props._reads.one - before.one} single reads (was one per key)`);
+  assert.equal([...props._store.keys()].filter((k) => k.startsWith('origin:RIA:old')).length, 200, 'the old ones are purged, the fresh kept');
+});

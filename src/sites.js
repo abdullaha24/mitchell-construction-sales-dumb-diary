@@ -709,11 +709,13 @@ function madeByOrigin_(rep, origin) {
 function purgePending_(props, nowMs) {
   const day = String(Math.floor(nowMs / 86400000));
   if (props.getProperty('pending_purged') === day) return;
-  for (const key of props.getKeys()) {
+  // (all the properties are read ONCE: a getProperty call per key, inside the lock, cost 400 calls with 400 notes on the first save of the day)
+  const all = props.getProperties();
+  for (const key of Object.keys(all)) {
     const isOrigin = key.startsWith('origin:');
     if (!key.startsWith('pending:') && !isOrigin) continue;
     let at = 0;
-    try { at = Number(JSON.parse(props.getProperty(key) || '{}').at) || 0; } catch (e) { at = 0; }
+    try { at = Number(JSON.parse(all[key] || '{}').at) || 0; } catch (e) { at = 0; }
     if (nowMs - at > (isOrigin ? ORIGIN_KEEP_MS : PENDING_KEEP_MS)) props.deleteProperty(key);
   }
   props.setProperty('pending_purged', day);
