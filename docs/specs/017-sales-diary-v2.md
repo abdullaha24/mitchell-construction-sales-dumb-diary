@@ -418,7 +418,7 @@ milestone; run `npm run check` + `npm run check:browser` before every commit/dep
    saved. Open it to check.", site }` with the site as the sheet has it. The page replaces its copy with that card:
    a new site that landed is just his real card ("Saved earlier — here it is.", no banner); one that never landed stays
    a dead entry whose form opens with a new save ID; a dead Update / ✓ Met / order opens the site screen as the sheet
-   has it ("Not sure it was saved. Check the site, then save again if needed.") and he saves again if needed.
+   has it ("Not sure it was saved. Check the site, then save again if needed."), with his note and picks kept in the site's Update draft (an order: its note and Cash / Credit, the Rs. left blank) under a new save ID. A save found by the "which landed" question to have a pending entry is simply sent: Google answers `unsure` with the site. A dead new site that never landed keeps its card (renamed to the new ID) until he saves it again.
    Entries are purged after 30 days, once a day. `repSaveStatus` answers from the `save_id` column in any row order,
    certain (`from: 0`) only while `since` is within 29 days; an ID with a pending entry at least 6 minutes old is listed
    in `unsure`, and only that ID is non-committal. `activitySince_` stops at a block whose newest time is old.

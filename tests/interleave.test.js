@@ -807,30 +807,42 @@ test('spec 017 fix round 1: re-saving a failed save with the same ID keeps its f
   assert.equal(page.firstOf({ at: 7 }), 7);
 });
 
-test('spec 017 fix round 5: opening a dead save: a form gets a NEW save ID; a dead order / update opens the site screen (no form) and the dead save goes', () => {
+test('spec 017 fix round 6: opening a dead save: a form gets a NEW save ID (a never-landed site keeps its card, renamed); a dead update / order opens the site screen with his typing kept', () => {
   const calls = [];
   let n = 0;
   const data = { sites: [{ id: 'new-old3' }, { id: 'S000001' }] };
-  const queue = [];
+  const stored = {};
   const retry = new Function('newSaveId', 'saveQueue', 'openSnooze', 'showForm', 'showSite', 'repOrder', 'problemHere', 'calls', 'data', 'ADMIN', 'repKeep', 'redraw', 'removeEntry',
-    `${pageFunction('retry')}\nreturn retry;`)(() => `new${++n}`, () => calls.push('saved'), () => {}, (...a) => calls.push(`form ${a[0]}`), (...a) => calls.push(`site ${a[0]}${a[1] ? ' with entry' : ''}`),
-    () => calls.push('order form'), (t) => calls.push(`problem: ${t}`), calls, data, false, () => calls.push('kept'), () => {}, (e) => calls.push(`removed ${e.id}`));
+    'siteById', 'store', 'DRAFT_KEY', 'updKey', 'rebased', 'stored',
+    `var retrying = null;\n${pageFunction('retry')}\nreturn retry;`)(() => `new${++n}`, () => calls.push('saved'), () => {}, (...a) => calls.push(`form ${a[0]}`), (...a) => calls.push(`site ${a[0]}${a[1] ? ' with entry' : ''}`),
+    () => calls.push('order form'), (t) => calls.push(`problem: ${t}`), calls, data, false, () => calls.push('kept'), () => {}, (e) => calls.push(`removed ${e.id}`),
+    (id) => ({ id }), (key, value) => { stored[key] = value; }, 'D', (id) => `D.update.${id}`, (st, site) => ({ ...st, saveId: 'rebased', on: site.id }), stored);
   // a dead EDIT form: new ID
   const edit = { id: 'old1', fn: 'repEditSite', siteId: 'S000001', input: {}, state: { saveId: 'old1' }, message: 'Not sure it was saved. Open it to check.', dead: 1 };
   retry(edit);
   assert.equal(edit.state.saveId, 'new1');
   assert.equal(edit.dead, 0);
-  // a dead NEW SITE that never landed: new ID, and its temporary card leaves the list
+  // a dead NEW SITE that never landed: new ID; its temporary card is renamed (not dropped), so Back leaves list and banner agreeing
   const add = { id: 'old3', fn: 'repAddSite', card: { id: 'new-old3' }, input: {}, state: { saveId: 'old3' }, message: 'Not sure it was saved. Open it to check.', dead: 1 };
   retry(add);
   assert.equal(add.state.saveId, 'new2');
-  assert.deepEqual(data.sites.map((x) => x.id), ['S000001'], 'no ghost card');
-  // a dead ORDER: the site screen as it is, no form, the entry removed, the plain line (not doubled)
+  assert.equal(add.card.id, 'new-new2');
+  assert.deepEqual(data.sites.map((x) => x.id), ['new-new2', 'S000001'], 'one card, under the new ID');
+  // a dead ORDER: the site screen, no form, the dead save gone; his note and Cash / Credit kept, the Rs. blank, a new save ID
   calls.length = 0;
-  const order = { id: 'old2', fn: 'repUpdateSite', siteId: 'S000001', input: { order: { value: '1' } }, state: { saveId: 'old2' }, message: 'Not sure it was saved. Open it to check.', dead: 1 };
+  const order = { id: 'old2', fn: 'repUpdateSite', siteId: 'S000001', input: { order: { value: '1000' } }, state: { value: '1000', terms: 'Cash', note: 'second order', saveId: 'old2' },
+    message: 'Not sure it was saved. Open it to check.', dead: 1 };
   retry(order);
   assert.deepEqual(calls, ['removed old2', 'saved', 'site S000001', 'problem: Not sure it was saved. Check the site, then save again if needed.']);
-  assert.equal(order.state.saveId, 'old2', 'its ID is not reused: nothing is sent under it again');
+  assert.deepEqual(stored['D.order.S000001'], { value: '', terms: 'Cash', note: 'second order', saveId: 'new3' });
+  // a dead UPDATE: his form kept on the site as the sheet has it (the page's own rebased: a new save ID)
+  const update = { id: 'old4', fn: 'repUpdateSite', siteId: 'S000001', input: { stage: 'X' }, state: { note: 'quoted him', saveId: 'old4' }, message: 'x', dead: 1 };
+  retry(update);
+  assert.deepEqual(stored['D.update.S000001'], { note: 'quoted him', saveId: 'rebased', on: 'S000001' });
+  // a dead ✓ Met: nothing kept
+  delete stored['D.update.S000001'];
+  retry({ id: 'old5', fn: 'repUpdateSite', siteId: 'S000001', input: { stage: 'X' }, state: { note: 'Met' }, quick: 1, message: 'x', dead: 1 });
+  assert.equal(stored['D.update.S000001'], undefined);
   // any other save: as before, and the message is never doubled
   calls.length = 0;
   const plain1 = { id: 'p1', fn: 'repUpdateSite', siteId: 'S000001', input: {}, state: { saveId: 'p1' }, message: 'Not saved: no signal.' };

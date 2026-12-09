@@ -379,11 +379,13 @@ test('spec 017 fix round 5: ANY write failing after the entry is made keeps it (
     sheet.getRange = real;
     assert.equal(pendingKeys(w).length, 1, `${kind}: the entry stays`);
     const sitesRows = rowsIn(sitesOf(w));
+    const cellsBefore = JSON.stringify(sitesOf(w).getDataRange().getValues());
     const r = plain(call());
+    assert.equal(JSON.stringify(sitesOf(w).getDataRange().getValues()), cellsBefore, `${kind}: the site's cells are untouched by the unsure retry`);
     assert.deepEqual([r.ok, r.unsure, r.message], [false, true, 'Not sure it was saved. Open it to check.'], kind);
     assert.equal(!!r.site, kind !== 'add', `${kind}: the site card if there is one`);
     assert.equal(rowsIn(sitesOf(w)), sitesRows, `${kind}: never run again`);
-    assert.equal(call('fresh000001').ok || kind === 'add' || kind === 'order', true, kind);
+    assert.equal(call('fresh000001').ok, true, kind);
   }
 });
 

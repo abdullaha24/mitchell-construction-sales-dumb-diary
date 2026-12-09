@@ -90,6 +90,7 @@ function sendNext() {
             if (entry.fn === 'repAddSite') {
               removeEntry(entry);
               data.sites = data.sites.filter((x) => x.id !== entry.card.id);
+              if (!ADMIN) repKeep();
               toast('Saved earlier — here it is.');
             } else entry.card = clone(seen);
           }
@@ -143,8 +144,15 @@ function retry(entry) {
   entry.dead = 0;
   if (wasDead && entry.state && (entry.fn === 'repAddSite' || entry.fn === 'repEditSite')) {
     entry.state.saveId = newSaveId();
-    // (a new site that never landed: its temporary card goes, the form's save makes it once)
-    if (entry.fn === 'repAddSite') { data.sites = data.sites.filter((x) => x.id !== entry.card.id); if (!ADMIN) repKeep(); redraw(); }
+    retrying = entry; // (so the queue's merge in saveQueue() below can't bring `dead` back)
+    // (a new site that never landed: its temporary card is renamed to the new ID, so Back leaves list and banner agreeing)
+    if (entry.fn === 'repAddSite') {
+      var temp = entry.card.id;
+      entry.card.id = 'new-' + entry.state.saveId;
+      data.sites.forEach((x) => { if (x.id === temp) x.id = entry.card.id; });
+      if (!ADMIN) repKeep();
+      redraw();
+    }
     saveQueue();
   }
   if (entry.fn === 'repSnoozeSite') {
@@ -162,6 +170,13 @@ function retry(entry) {
     // An Update / ✓ Met / order Google began and failed: the site as the sheet has it (its orders and stage), not his form.
     // The dead save goes; he saves again from here if he still needs to.
     removeEntry(entry);
+    // His typing is kept: the Update draft (his note and what he picked, on the site as the sheet has it, with a new save
+    // ID), or the order's note and Cash / Credit with the Rs. left blank (the one value that could be counted twice).
+    var now = siteById(entry.siteId), st = entry.state;
+    if (now && st && !entry.quick) {
+      if (entry.input.order) store(DRAFT_KEY + '.order.' + entry.siteId, { value: '', terms: st.terms || '', note: st.note || '', saveId: newSaveId() });
+      else store(updKey(entry.siteId), rebased(st, now));
+    }
     saveQueue();
     showSite(entry.siteId);
     problemHere('Not sure it was saved. Check the site, then save again if needed.');
@@ -194,6 +209,11 @@ function addStored(e) {
     Object.assign(q, { status: 'failed', refused: e.refused, failed: 1, message: e.message, wait: e.wait, h: 0, dead: e.dead || q.dead });
   }
   if (q && q.at === e.at) q.tries = Math.max(q.tries || 0, e.tries || 0);
+  // (the other tab learnt this save is dead: it and its card, the site as the sheet has it, go here too)
+  if (q && q.at === e.at && e.dead && e.card && q !== retrying && !q.dead) {
+    q.dead = 1;
+    if (q.fn !== 'repAddSite') { q.card = e.card; showCard(e.card); }
+  }
   if (q || !e || !e.card || !e.state) return;
   // (one on its way in another tab is left to it until it would have given up: see due)
   if (e.v && e.status === 'saving') e.h = 1;
@@ -233,12 +253,10 @@ function resend(now) {
         if (e.fn === 'repAddSite') data.sites = data.sites.filter((s) => s.id !== e.card.id);
         r.got = 1;
       } else if ((r.unsure || []).indexOf(e.id) >= 0) {
-        // (it began writing and never finished: that save ID is dead, see the refusal in sendNext)
-        e.dead = 1;
-        failSave(e, 'Not sure it was saved. Open it to check.', 1);
+        // (it began writing and then failed: send it. Google finds its entry, never runs it again, and answers with the
+        // site as the sheet has it, which sendNext shows: his own optimistic card is never left standing in for it)
+        e.status = 'saving';
       } else if (e.old || (at - firstOf(e) > LONG_MS && !(r.from <= firstOf(e) - 6e5))) {
-        // (older than Google's own records reach: its entry may be gone, so this save ID is dead too)
-        if (!e.old) e.dead = 1;
         failSave(e, 'Not sure it was saved. Open it to check.', 1);
       } else e.status = 'saving';
     });

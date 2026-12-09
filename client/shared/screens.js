@@ -3,6 +3,9 @@ function showOnly(name) {
   if (dead) return;
   if (screen === 'list' && name !== 'list') listScroll = scrollY || 0;
   if (screen === 'summary') { sum.ly = scrollY; sum.d = nav.d - 1; }
+  // (a number check waiting on its 700 ms timer is no use to a screen that has gone: it would only ask Google for nothing)
+  if (name !== 'site') clearTimeout(checkUpdPhone.timer);
+  if (name !== 'form') clearTimeout(checkPhone.timer);
   screen = name;
   $('tabs').hidden = name !== 'list';
   // one screen: its <main> (Admin.html and Rep.html add their own: dailyView; histView, orderView, areaView)

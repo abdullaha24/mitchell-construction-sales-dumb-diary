@@ -104,6 +104,7 @@ function saveUpdate() {
   // A contact-only one isn't (spec 011).
   if (!ADMIN && !(only && input.touched && !input.touched.length)) card.worked = todayKey();
   if (ADMIN && card.stage !== s.stage) card.closed = has(r.closedStages, card.stage) ? todayKey() : '';
+  clearTimeout(checkUpdPhone.timer);
   var replaces = retrying;
   enqueue({ id: upd.saveId, fn: ADMIN ? 'adminPageUpdateSite' : 'repUpdateSite', siteId: openId, input: input, card: card,
     state: clone(upd), fromStage: upd.shown ? upd.shown.stage : s.stage, carries: earlier }, replaces);
