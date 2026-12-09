@@ -323,18 +323,10 @@ function writeRowPatch_(tab, row, values, textHeaders = []) {
     if (last && bridge) last.end = run.end;
     else joined.push({ start: run.start, end: run.end });
   }
-  let landed = 0;
   for (const run of joined) {
     const line = [];
     for (let c = run.start; c <= run.end; c++) line.push(mine.has(c) ? mine.get(c) : was(c));
-    try {
-      sheet.getRange(at, run.start + 1, 1, line.length).setValues([line]);
-    } catch (e) {
-      // A later run failing after an earlier one landed: some of the row is written (the caller's pending entry stays).
-      if (landed > 0 && e && typeof e === 'object') /** @type {any} */ (e).partial = true;
-      throw e;
-    }
-    landed++;
+    sheet.getRange(at, run.start + 1, 1, line.length).setValues([line]);
   }
 }
 
@@ -566,7 +558,7 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
       note: site.note, next_followup: followUp, save_id: saveId || '',
     }))];
     gate.begin({ siteId, ids: [activityId] });
-    gate.first(() => appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]));
+    appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]);
     appendRows_(activity.sheet, created);
     return { ok: true, site: cardOf_(row), warning, ...(site.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}) };
   });
@@ -594,15 +586,14 @@ function areasAfter_(lists, salesman, added) {
  */
 
 /**
- * What a save gets to guard against a half-done write (spec 017 fix round 4: never guess what landed).
+ * What a save gets to guard against a half-done write (spec 017 fix rounds 4-5: never guess what landed).
  * Right before its first write a save calls `begin({ siteId, ids })`: a **durable** Script Property
- * `pending:<who>:<saveId>` (time, site and `Activity` IDs; a few dozen bytes). `first(write)` runs the
- * save's first write: if it throws before anything landed the entry is deleted (the retry runs normally);
- * if something landed (a later write, or a patch that half-landed: `error.partial`) the entry stays. A
- * done save deletes it. A retry that finds it and no `Activity` row of the save is never run again
- * under that save ID: unsureReply_ answers with the site as the sheet has it.
+ * `pending:<who>:<saveId>` (time, site and `Activity` IDs; a few dozen bytes). It stays on ANY failure after
+ * that (Sheets can throw after a write was applied) and is deleted only when the save is done. A retry that
+ * finds it and no `Activity` row of the save is never run again under that save ID: unsureReply_ answers
+ * with the site as the sheet has it, and he saves again (with a new ID) if needed.
  * @typedef {{ siteId: string, ids?: string[] }} PendingPlan
- * @typedef {{ pending: Object<string, any> | null, begin: (plan: PendingPlan) => void, first: (write: () => void) => void, began: boolean }} Gate
+ * @typedef {{ pending: Object<string, any> | null, begin: (plan: PendingPlan) => void, began: boolean }} Gate
  */
 
 /** The reply to a save that may be half done: the page shows it as "not saved" and the site as it is. */
@@ -713,17 +704,6 @@ function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
         purgePending_(props, nowMs);
         props.setProperty(pendingKey, pendingText_(plan, nowMs));
         gate.began = true;
-      },
-      first(write) {
-        try {
-          write();
-        } catch (e) {
-          // Nothing landed (the write failed whole): the retry is a plain first try. A patch that half-landed says so.
-          if (gate.began && !(e && /** @type {any} */ (e).partial)) {
-            try { props.deleteProperty(pendingKey); } catch (e2) { /* the entry stays: the retry is told "not sure" */ }
-          }
-          throw e;
-        }
       },
     };
     const result = work(!!stored, gate);
@@ -906,7 +886,7 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
       rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId, contactNote, saveId));
     }
     gate.begin({ siteId: text_(row.site_id), ids: [firstId, secondId] });
-    gate.first(() => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
+    writeRowPatch_(sites, row, textify_(cells), ['contact_phone']);
     appendRows_(activity.sheet, rows);
     return {
       ok: true, site: replyCard_(saver, { ...row, ...cells }), warning,
@@ -1013,7 +993,7 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
         contactNote_(next, main, false), saveId));
     }
     gate.begin({ siteId: text_(row.site_id), ids: [firstId, secondId] });
-    gate.first(() => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
+    writeRowPatch_(sites, row, textify_(cells), ['contact_phone']);
     appendRows_(activity.sheet, rows);
     return {
       ok: true, site: cardOf_({ ...row, ...cells }), warning,
@@ -1058,7 +1038,7 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
       timestamp: now, rep: salesman.rep, site_id: siteId, action: 'snooze', next_followup: followUp, save_id: saveId || '',
     }))];
     gate.begin({ siteId, ids: [activityId] });
-    gate.first(() => writeRowPatch_(sites, row, cells));
+    writeRowPatch_(sites, row, cells);
     appendRows_(activity.sheet, snoozed);
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });
@@ -1105,7 +1085,7 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
       save_id: saveId || '',
     }))];
     gate.begin({ siteId, ids: [activityId] });
-    gate.first(() => writeRowPatch_(sites, row, textify_(cells)));
+    writeRowPatch_(sites, row, textify_(cells));
     appendRows_(activity.sheet, ordered);
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });

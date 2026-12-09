@@ -355,38 +355,36 @@ test('spec 017 fix round 4: a save whose Activity append failed (the Sites side 
   }
 });
 
-test('spec 017 fix round 4: the FIRST write failing (nothing landed) deletes the entry: the retry runs normally; a patch that half-landed keeps it', () => {
-  for (const kind of ['add', 'update', 'order']) {
+test('spec 017 fix round 5: ANY write failing after the entry is made keeps it (Sheets can throw after applying): the retry is never run again, "Not sure" with the site as it is', () => {
+  for (const kind of ['add', 'update', 'order', 'split']) {
     const w = world({ activity: oldRows(10) });
     w.s.repLoad(RIA);
     if (kind === 'order') w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
-    const call = () => (kind === 'order' ? w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'first00001' })
-      : kind === 'add' ? w.s.repAddSite(RIA, { name: 'First', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'first00001' })
-        : w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'q', saveId: 'first00001' }));
+    if (kind === 'split') w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'has a note', saveId: 'seed0000001' }); // a text splits the snooze's runs
+    const call = (id = 'first00001') => (kind === 'order' ? w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: id })
+      : kind === 'add' ? w.s.repAddSite(RIA, { name: 'First', buyerType: 'Dealer', followUp: 'tomorrow', saveId: id })
+        : kind === 'split' ? w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: id })
+          : w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'q', saveId: id }));
     const sheet = sitesOf(w);
     const real = sheet.getRange.bind(sheet);
-    sheet.getRange = (...args) => { const r = real(...args); if (args.length >= 3) r.setValues = () => { throw new Error('Service error: Spreadsheets'); }; return r; };
-    assert.throws(call, /Something went wrong/, kind);
+    let n = 0;
+    // the first setValues throws (for `split`, the second run: the first landed)
+    sheet.getRange = (...args) => {
+      const r = real(...args);
+      const set = r.setValues.bind(r);
+      r.setValues = (v) => { if (++n === (kind === 'split' ? 2 : 1)) throw new Error('Service error: Spreadsheets'); return set(v); };
+      return r;
+    };
+    assert.throws(() => call(), /Something went wrong/, kind);
     sheet.getRange = real;
-    assert.deepEqual(pendingKeys(w), [], `${kind}: nothing landed: no entry`);
-    assert.equal(call().ok, true, `${kind}: the retry runs normally`);
-    assert.equal(rowsIn(sitesOf(w)), kind === 'add' ? 2 : 1);
-    if (kind === 'order') assert.equal(sitesOf(w).getRange(2, SITES.indexOf('orders') + 1).getValues()[0][0], 1);
-    assert.deepEqual(pendingKeys(w), []);
+    assert.equal(pendingKeys(w).length, 1, `${kind}: the entry stays`);
+    const sitesRows = rowsIn(sitesOf(w));
+    const r = plain(call());
+    assert.deepEqual([r.ok, r.unsure, r.message], [false, true, 'Not sure it was saved. Open it to check.'], kind);
+    assert.equal(!!r.site, kind !== 'add', `${kind}: the site card if there is one`);
+    assert.equal(rowsIn(sitesOf(w)), sitesRows, `${kind}: never run again`);
+    assert.equal(call('fresh000001').ok || kind === 'add' || kind === 'order', true, kind);
   }
-  // A patch whose second run fails after the first landed: something is written, the entry stays, the retry is told "not sure".
-  const w = world({ activity: oldRows(10) });
-  w.s.repLoad(RIA);
-  w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'has a note', saveId: 'seed0000001' }); // a note (a text) now splits the snooze's two runs
-  const sheet = sitesOf(w);
-  const real = sheet.getRange.bind(sheet);
-  let n = 0;
-  sheet.getRange = (...args) => { const r = real(...args); if (args.length >= 3 && ++n === 2) r.setValues = () => { throw new Error('Service error: Spreadsheets'); }; return r; };
-  assert.throws(() => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'split000001' }), /Something went wrong/);
-  sheet.getRange = real;
-  assert.equal(pendingKeys(w).length, 1, 'half landed: the entry stays');
-  const r = plain(w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'split000001' }));
-  assert.deepEqual([r.ok, r.unsure], [false, true]);
 });
 
 test('spec 017 fix round 4: a failing new-area write leaves no entry (the retry runs normally); old entries are purged once a day', () => {
@@ -778,7 +776,8 @@ test('spec 017 fix round 4: repSaveStatus finds a save in a sorted tab; "certain
     assert.equal(plain(w.s.repSaveStatus(RIA, ['neverSent01'], Date.now() - 40 * 24 * HOUR)).from, undefined, 'older than a pending entry lives: not claimed');
   }
   const w = world({ activity: oldRows(5) });
-  w.props._store.set('pending:RIA:half000001', JSON.stringify({ at: Date.now(), siteId: 'S000001', ids: [] }));
-  const r = plain(w.s.repSaveStatus(RIA, ['half000001', 'neverSent01'], Date.now() - HOUR));
-  assert.deepEqual(r, { ok: true, landed: [], from: 0, unsure: ['half000001'] }, 'only that ID is unsure; the batch is still certain');
+  w.props._store.set('pending:RIA:half000001', JSON.stringify({ at: Date.now() - 10 * 60 * 1000, siteId: 'S000001', ids: [] }));
+  w.props._store.set('pending:RIA:young00001', JSON.stringify({ at: Date.now() - 60 * 1000, siteId: 'S000001', ids: [] }));
+  const r = plain(w.s.repSaveStatus(RIA, ['half000001', 'neverSent01', 'young00001'], Date.now() - HOUR));
+  assert.deepEqual(r, { ok: true, landed: [], from: 0, unsure: ['half000001'] }, 'only that ID is unsure (one under 6 minutes old may still be running); the batch is still certain');
 });

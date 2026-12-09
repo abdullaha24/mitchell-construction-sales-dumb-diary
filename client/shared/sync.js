@@ -77,16 +77,21 @@ function sendNext() {
       } else if (mine) {
         // Google answered why: refused, never sent again by itself (spec 015).
         failSave(entry, (r && r.message) || 'Something went wrong.', 1);
-        // Not sure it was saved (spec 017 fix round 4): Google began this save and never finished it, and will never run
-        // this save ID again. The site as the sheet has it replaces his copy, so "Open it to check" shows the truth (a
-        // half-made new site appears in his list); opening the card again gives it a NEW save ID (retry).
+        // Not sure it was saved (spec 017 fix rounds 4-5): Google began this save and then failed, and will never run
+        // this save ID again. The site as the sheet has it replaces his copy. A new site that did land is simply
+        // his list's real card now (the entry and its temporary card go: "Saved earlier"); one that never landed
+        // stays as a dead entry. Anything else is opened on the site screen (retry), and he saves again if needed.
         if (r && r.unsure) {
           entry.dead = 1;
           if (r.site) {
             var seen = ADMIN ? adminMerge(r.site) : r.site;
             showCard(seen);
             confirmed[seen.id] = snap(seen);
-            if (entry.fn !== 'repAddSite') entry.card = clone(seen);
+            if (entry.fn === 'repAddSite') {
+              removeEntry(entry);
+              data.sites = data.sites.filter((x) => x.id !== entry.card.id);
+              toast('Saved earlier — here it is.');
+            } else entry.card = clone(seen);
           }
         }
         // Changed by someone else since the form was opened (spec 008): show it as it is now.
@@ -132,8 +137,16 @@ function lateInput(entry) {
 // Tapping a card that didn't save reopens it exactly as he left it, with the reason. It stays
 // in the queue (still "Not saved") until he saves it again; Back keeps it.
 function retry(entry) {
-  // A save Google began and never finished is dead under its ID: opening it again gives it a new one (spec 017 fix round 4).
-  if (entry.dead && entry.state) { entry.state.saveId = newSaveId(); entry.dead = 0; saveQueue(); }
+  // A save Google began and then failed is dead under its ID (spec 017 fix rounds 4-5). A new site or Edit details form
+  // opens with a NEW save ID; an Update / ✓ Met / order is not reopened at all (see below).
+  var wasDead = !!entry.dead;
+  entry.dead = 0;
+  if (wasDead && entry.state && (entry.fn === 'repAddSite' || entry.fn === 'repEditSite')) {
+    entry.state.saveId = newSaveId();
+    // (a new site that never landed: its temporary card goes, the form's save makes it once)
+    if (entry.fn === 'repAddSite') { data.sites = data.sites.filter((x) => x.id !== entry.card.id); if (!ADMIN) repKeep(); redraw(); }
+    saveQueue();
+  }
   if (entry.fn === 'repSnoozeSite') {
     openSnooze(entry.siteId, entry);
     $('snoozeProblem').textContent = entry.message + ' Tap a day again.';
@@ -145,13 +158,21 @@ function retry(entry) {
   } else if (entry.fn === 'repEditSite') {
     showSite(entry.siteId);
     showForm(entry.siteId, entry);
+  } else if (wasDead) {
+    // An Update / ✓ Met / order Google began and failed: the site as the sheet has it (its orders and stage), not his form.
+    // The dead save goes; he saves again from here if he still needs to.
+    removeEntry(entry);
+    saveQueue();
+    showSite(entry.siteId);
+    problemHere('Not sure it was saved. Check the site, then save again if needed.');
+    return;
   } else if (entry.input.order) {
     showSite(entry.siteId);
     repOrder(entry);
   } else {
     showSite(entry.siteId, entry);
   }
-  problemHere(/save again\.$/i.test(entry.message) ? entry.message : entry.message + ' Check and tap Save again.');
+  problemHere(/(save again|to check)\.$/i.test(entry.message) ? entry.message : entry.message + ' Check and tap Save again.');
 }
 function problemHere(text) {
   var box = screen === 'site' ? $('u-problem') : screen === 'order' ? $('o-problem') : $('formNote');
@@ -170,7 +191,7 @@ function addStored(e) {
   // (the same save, as another tab has it: its refusal and tries count here too, and its "not
   // sent" once this tab only knew it as on its way there)
   if (q && q.at === e.at && q !== retrying && e.status === 'failed' && (e.refused || q.status === 'checking')) {
-    Object.assign(q, { status: 'failed', refused: e.refused, failed: 1, message: e.message, wait: e.wait, h: 0 });
+    Object.assign(q, { status: 'failed', refused: e.refused, failed: 1, message: e.message, wait: e.wait, h: 0, dead: e.dead || q.dead });
   }
   if (q && q.at === e.at) q.tries = Math.max(q.tries || 0, e.tries || 0);
   if (q || !e || !e.card || !e.state) return;
@@ -216,6 +237,8 @@ function resend(now) {
         e.dead = 1;
         failSave(e, 'Not sure it was saved. Open it to check.', 1);
       } else if (e.old || (at - firstOf(e) > LONG_MS && !(r.from <= firstOf(e) - 6e5))) {
+        // (older than Google's own records reach: its entry may be gone, so this save ID is dead too)
+        if (!e.old) e.dead = 1;
         failSave(e, 'Not sure it was saved. Open it to check.', 1);
       } else e.status = 'saving';
     });
