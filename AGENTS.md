@@ -92,7 +92,7 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
   `id_counters` in Script Properties (`allocateIds_`, `src/ids.js`). `repLoad` carries his scoreboard.
   **Pages are built, not stripped at request time** (ADR-0017): `npm run build` turns `client/` into
   `dist/RepPage.html` and `dist/AdminPage.html` (one minified page each), and `doGet` only fills in the
-  data; the built salesman's page stays ≤ 78,000 bytes, the v2 salesman's page (`RepPage2.html`) ≤ 101,000, the admin's ≤ 90,000, the v2 admin's ≤ 112,500 (a phone downloads only that; the laptop Review's ≤ 30,000-byte code, `dist/ReviewCode.html`, is fetched by `adminPageReviewCode` at ≥ 900 px only) (`tests/served.test.js`;
+  data; the built salesman's page stays ≤ 78,000 bytes, the v2 salesman's page (`RepPage2.html`) ≤ 103,000, the admin's ≤ 90,000, the v2 admin's ≤ 112,500 (a phone downloads only that; the laptop Review's ≤ 30,000-byte code, `dist/ReviewCode.html`, is fetched by `adminPageReviewCode` at ≥ 900 px only) (`tests/served.test.js`;
   spec 017's aim was 65,000 / 85,000). Every link first gets a light page with no data; the page asks
   for it (`repLoad` / `adminPageLoad`, ADR-0014).
 - **A page's names are shortened by the build.** A browser check that needs a page variable or function

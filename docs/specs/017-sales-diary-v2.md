@@ -512,7 +512,7 @@ once. Orders carry the exact day key. `repEditSite` refuses other kinds of save.
 number box of the v2 page, and the saved toast shows it for quick saves. The Orders tab total is his own orders only (equal to the
 header's), orders handed over from before are listed "(before it was yours)" outside it. Edit customer: a changed buyer type is written
 to his sites of that customer too (one source of truth). The v18 page shows the "New version — tap to reload" bar once its saves have gone (a tap reloads; fix round 2 removed the automatic reload). `RepPage2.html` is
-pinned at 101,000 bytes, 99,382 measured (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
+pinned at 103,000 bytes, 101,025 measured (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
 
 **Rules on the server (`src/outcome.js`), never trusted to the page:** the stage comes from the outcome (`met`, `noanswer` stay;
 `sample`, `quote`, `won`, `lost` move). Real work = a stage move, a changed quote Rs., a note, a context tag (`Lists.outcome_tag`), a
@@ -531,7 +531,7 @@ No answer are chips there (a one-tap "Met" would be the empty push the rules exi
 (site and customer), Edit customer / Edit details, Fix / Cancel order, + Order (picker with his 5 latest, which site won or Direct /
 repeat, order day), + Site (customer picker, "Use existing: …" at once).
 
-**Size:** `RepPage2.html` is 99,382 B after fix round 2 against the 65,000 B aim (pin 101,000; before fix round 1 about 88 KB): the shared save queue, sync and summary code (about 25 KB
+**Size:** `RepPage2.html` is 101,025 B after fix round 3 against the 65,000 B aim (pin 103,000; before fix round 1 about 88 KB): the shared save queue, sync and summary code (about 25 KB
 of source), `client/rep2/` (about 70 KB of source), 13 KB of styles and the 5.7 KB logo. The v18 page is 77 KB.
 
 **M3 fix round 2 (cold review of the merged branch, bef7833).**
