@@ -32,8 +32,8 @@ const D = new Date('2026-11-04T05:00:00Z');
  */
 const SALESMAN_PIN = 78000;
 const ADMIN_PIN = 90000;
-// Spec 017 M3: the v2 salesman's page. The spec's aim was 65,000; it is what the page measured (97,630 after M3 fix round 1) + ~1 KB.
-const SALESMAN2_PIN = 99000;
+// Spec 017 M3: the v2 salesman's page. The spec's aim was 65,000; it is what the page measured (99,382 after M3 fix round 2) + ~1.5 KB.
+const SALESMAN2_PIN = 101000;
 /** Spec 017 M4: the v2 admin page (AdminPage2): search, red flags, customers, History and forms. Aim 85,000 (§8.2.9): measured 109,700 after the M5 polish (spec §11), 111,370 once merged with M3 (the shared save queue grew). The laptop Review is not in it. */
 const ADMIN2_PIN = 112500;
 /** Spec 017 M5: the laptop Review's code (ReviewCode.html), fetched on a wide screen only. */
@@ -228,5 +228,5 @@ test('spec 017 §8.2.7a: the v2 page is built with the version the server goes w
   assert.ok(read('RepPage').includes('"18"'), 'RepPage holds 18');
   assert.notEqual(version, '18');
   assert.ok(read('RepPage').includes('New version'), 'the v18 page has the bar');
-  assert.ok(!read('AdminPage').includes('New version'), 'the admin page has none');
+  assert.ok(read('AdminPage').includes('New version') && read('AdminPage').includes('"18"'), 'the v17 admin page has the bar too (fix round 2)');
 });

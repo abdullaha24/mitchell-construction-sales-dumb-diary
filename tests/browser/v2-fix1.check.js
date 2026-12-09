@@ -416,6 +416,28 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
+  // ---- 17. Edit customer: the form sends what it saw; a change under a field he changed is shown, not overwritten ----
+  {
+    const { world, page, context } = await start();
+    const pid = world.partyOf('S000003');
+    await page.evaluate((pid) => { openEditParty(pid); F.st.contactName = 'Mine'; saveEditParty(); }, pid);
+    const sent = await page.evaluate(() => ({ keepOld: queue[0] ? queue[0].input.keepOld : null, seen: queue[0] ? queue[0].input.seen : null }));
+    void sent;
+    await page.waitForFunction(() => !queue.length || queue[0].status === 'failed', null, { timeout: 10000 });
+    // (the first one simply went through; now the sheet moves under a field he changes)
+    world.setCells('Parties', 'party_id', pid, { contact_name: 'Someone Else' });
+    await page.evaluate(() => { refreshAll(); });
+    await page.waitForTimeout(300);
+    await page.evaluate((pid) => { openEditParty(pid); F.st.seen = Object.assign({}, F.st.seen, { contactName: 'Old Seen' }); F.st.contactName = 'Mine Again'; saveEditParty(); }, pid);
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed', null, { timeout: 10000 });
+    const failed = await page.evaluate(() => ({ m: queue[0].message, seen: queue[0].state.seen.contactName, typed: queue[0].state.contactName }));
+    assert.match(failed.m, /changed a moment ago/);
+    assert.equal(failed.seen, 'Someone Else', 'the form opens again on what the sheet has now');
+    assert.equal(failed.typed, 'Mine Again', 'his typing stays');
+    assert.equal(world.rows('Parties').find((p) => p.party_id === pid).contact_name, 'Someone Else', 'nothing was written over it');
+    await context.close();
+  }
+
   assert.deepEqual(errors, [], 'no page error');
   await browser.close();
   console.log('v2-fix1.check.js: ok');

@@ -745,7 +745,7 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
       page = await P.tab(init, at);
       await page.waitForFunction(() => window.fresh);
       await P.until(`${who}, clock ${skew} h: sent within seconds`,
-        () => P.sheet('Activity', ACTIVITY).some((a) => a.note === (who === 'admin' ? 'Admin: ' : '') + `killed mid-send ${who} ${skew}`), 8000);
+        () => P.sheet('Activity', ACTIVITY).some((a) => a.note === (who === 'admin' ? 'Admin: ' : '') + `killed mid-send ${who} ${skew}`), 25000); // (a bound, not a wait: it is sent in about 2 s; a loaded machine took more than 8)
       await P.done();
     }
   }

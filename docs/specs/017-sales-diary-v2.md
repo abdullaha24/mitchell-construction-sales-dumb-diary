@@ -512,7 +512,7 @@ once. Orders carry the exact day key. `repEditSite` refuses other kinds of save.
 number box of the v2 page, and the saved toast shows it for quick saves. The Orders tab total is his own orders only (equal to the
 header's), orders handed over from before are listed "(before it was yours)" outside it. Edit customer: a changed buyer type is written
 to his sites of that customer too (one source of truth). The v18 page reloads by itself once its queue is empty. `RepPage2.html` is
-pinned at 99,000 bytes, 97,630 measured (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
+pinned at 101,000 bytes, 99,382 measured (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
 
 **Rules on the server (`src/outcome.js`), never trusted to the page:** the stage comes from the outcome (`met`, `noanswer` stay;
 `sample`, `quote`, `won`, `lost` move). Real work = a stage move, a changed quote Rs., a note, a context tag (`Lists.outcome_tag`), a
@@ -531,8 +531,29 @@ No answer are chips there (a one-tap "Met" would be the empty push the rules exi
 (site and customer), Edit customer / Edit details, Fix / Cancel order, + Order (picker with his 5 latest, which site won or Direct /
 repeat, order day), + Site (customer picker, "Use existing: …" at once).
 
-**Size:** `RepPage2.html` is 97,665 B after fix round 1 against the 65,000 B aim (pin 99,000; before fix round 1 about 88 KB): the shared save queue, sync and summary code (about 25 KB
+**Size:** `RepPage2.html` is 99,382 B after fix round 2 against the 65,000 B aim (pin 101,000; before fix round 1 about 88 KB): the shared save queue, sync and summary code (about 25 KB
 of source), `client/rep2/` (about 70 KB of source), 13 KB of styles and the 5.7 KB logo. The v18 page is 77 KB.
+
+**M3 fix round 2 (cold review of the merged branch, bef7833).**
+1. **One Edit customer core** (`saveEditParty_(diary, saver, …)` in `src/partysave.js`; `repEditParty` and `adminPageEditParty` both call it;
+   `saveAdminEditParty_` is gone). Buyer type goes to all the customer's sites; every site (the Admin: all, a salesman: his) that carries
+   the old number follows it, the old contact kept as an earlier contact by default (`keepOld`, a form choice on both pages, default Yes);
+   a number the owning salesman already has on another customer is refused in the same words; `Activity.rep` is `admin` for the Admin and
+   `worked_at` is never touched. Both pages send `seen`: only fields he changed are written, and a field he changed that moved
+   meanwhile refuses the save ("changed a moment ago", the customer as it is now; the v2 page opens the form again on what the sheet has).
+2. **Fix order** sends only what changed (both pages) and accepts products the order already holds even if Lists turned them off;
+   **Cancel order** refuses unless the order is `ok` (a `reopened` one counts in a finished month, S9-14).
+3. **A site added offline and an order on it** (the "+ Order" picker offers the temporary `new-<save id>` site): any save naming it
+   waits for the site's own save and is renamed to the real ID (`realSite`, `tempSiteOf`); the server also resolves `new-<save id>`
+   (`realSiteId_`: Activity, else the pending entry). Edit customer on a `p-…` customer waits too (`tempPartyOf` sees `siteId`); after
+   "Not sure" and a re-save under a new save ID, what waited is renamed to the new temporary customer (and then to the real one).
+4. Edit details sends `seen.contact`. **Reload is a tap only** (no timer; the Apps Script frame blocks top navigation without a tap);
+   the v17 Admin page has the bar too. **Two tabs:** one claim key per queue key (`tab` / `tab2`), claimed only when the tab has something
+   to send; saves a v18 tab writes back under the old queue key are adopted again (storage event). **Rollback:** a v2 page that gets
+   a v17-shaped load shows the bar and "The diary was changed" instead of throwing; ADR-0018 lists what happens to waiting v2 saves.
+5. Nits: dead `saveAddParty_` removed; `realPartyId_` finds an order-made customer by the narrow `save_id` read;
+   `stamped_` uses the same `schemaV2_` test as `withVersion_` / `doGet`; whether a bare No answer resets the 3-push zombie count is ONE
+   switch, `NO_ANSWER_RESETS_PUSHES` (server; sent to the page as `rules.noAnswerResets`; both `workVerdict` copies read it).
 
 ## 10. M4 as built (Admin's v2 screen, 2026-12-09)
 
