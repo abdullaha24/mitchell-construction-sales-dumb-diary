@@ -174,8 +174,10 @@ function retry(entry) {
     // ID), or the order's note and Cash / Credit with the Rs. left blank (the one value that could be counted twice).
     var now = siteById(entry.siteId), st = entry.state;
     if (now && st && !entry.quick) {
-      if (entry.input.order) store(DRAFT_KEY + '.order.' + entry.siteId, { value: '', terms: st.terms || '', note: st.note || '', saveId: newSaveId() });
-      else store(updKey(entry.siteId), rebased(st, now));
+      // (never over a draft he has typed since: that one is newer)
+      var orderKey = DRAFT_KEY + '.order.' + entry.siteId;
+      if (entry.input.order) { if (!fetchStored(orderKey)) store(orderKey, { value: '', terms: st.terms || '', note: st.note || '', saveId: newSaveId() }); }
+      else if (!fetchStored(updKey(entry.siteId))) store(updKey(entry.siteId), rebased(st, now));
     }
     saveQueue();
     showSite(entry.siteId);
@@ -203,6 +205,7 @@ function loadQueue() {
 }
 function addStored(e) {
   var q = e && queue.find((x) => x.id === e.id);
+  var wasLive = !!q && !q.dead; // (before the refusal below marks it dead: the card still has to come over)
   // (the same save, as another tab has it: its refusal and tries count here too, and its "not
   // sent" once this tab only knew it as on its way there)
   if (q && q.at === e.at && q !== retrying && e.status === 'failed' && (e.refused || q.status === 'checking')) {
@@ -210,7 +213,7 @@ function addStored(e) {
   }
   if (q && q.at === e.at) q.tries = Math.max(q.tries || 0, e.tries || 0);
   // (the other tab learnt this save is dead: it and its card, the site as the sheet has it, go here too)
-  if (q && q.at === e.at && e.dead && e.card && q !== retrying && !q.dead) {
+  if (q && q.at === e.at && e.dead && e.card && q !== retrying && wasLive) {
     q.dead = 1;
     if (q.fn !== 'repAddSite') { q.card = e.card; showCard(e.card); }
   }

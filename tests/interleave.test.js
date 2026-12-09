@@ -813,10 +813,10 @@ test('spec 017 fix round 6: opening a dead save: a form gets a NEW save ID (a ne
   const data = { sites: [{ id: 'new-old3' }, { id: 'S000001' }] };
   const stored = {};
   const retry = new Function('newSaveId', 'saveQueue', 'openSnooze', 'showForm', 'showSite', 'repOrder', 'problemHere', 'calls', 'data', 'ADMIN', 'repKeep', 'redraw', 'removeEntry',
-    'siteById', 'store', 'DRAFT_KEY', 'updKey', 'rebased', 'stored',
+    'siteById', 'store', 'DRAFT_KEY', 'updKey', 'rebased', 'stored', 'fetchStored',
     `var retrying = null;\n${pageFunction('retry')}\nreturn retry;`)(() => `new${++n}`, () => calls.push('saved'), () => {}, (...a) => calls.push(`form ${a[0]}`), (...a) => calls.push(`site ${a[0]}${a[1] ? ' with entry' : ''}`),
     () => calls.push('order form'), (t) => calls.push(`problem: ${t}`), calls, data, false, () => calls.push('kept'), () => {}, (e) => calls.push(`removed ${e.id}`),
-    (id) => ({ id }), (key, value) => { stored[key] = value; }, 'D', (id) => `D.update.${id}`, (st, site) => ({ ...st, saveId: 'rebased', on: site.id }), stored);
+    (id) => ({ id }), (key, value) => { stored[key] = value; }, 'D', (id) => `D.update.${id}`, (st, site) => ({ ...st, saveId: 'rebased', on: site.id }), stored, (key) => stored[key] || null);
   // a dead EDIT form: new ID
   const edit = { id: 'old1', fn: 'repEditSite', siteId: 'S000001', input: {}, state: { saveId: 'old1' }, message: 'Not sure it was saved. Open it to check.', dead: 1 };
   retry(edit);
@@ -839,6 +839,13 @@ test('spec 017 fix round 6: opening a dead save: a form gets a NEW save ID (a ne
   const update = { id: 'old4', fn: 'repUpdateSite', siteId: 'S000001', input: { stage: 'X' }, state: { note: 'quoted him', saveId: 'old4' }, message: 'x', dead: 1 };
   retry(update);
   assert.deepEqual(stored['D.update.S000001'], { note: 'quoted him', saveId: 'rebased', on: 'S000001' });
+  // a draft he typed since is newer: a dead save's typing never overwrites it (review of round 6, N1)
+  stored['D.update.S000001'] = { note: 'typed later', saveId: 'later' };
+  retry({ id: 'old6', fn: 'repUpdateSite', siteId: 'S000001', input: { stage: 'X' }, state: { note: 'quoted him', saveId: 'old6' }, message: 'x', dead: 1 });
+  assert.deepEqual(stored['D.update.S000001'], { note: 'typed later', saveId: 'later' });
+  stored['D.order.S000001'] = { value: '5', terms: 'Credit', note: 'typed later', saveId: 'later' };
+  retry({ id: 'old7', fn: 'repUpdateSite', siteId: 'S000001', input: { order: { value: '1000' } }, state: { value: '1000', terms: 'Cash', note: 'x', saveId: 'old7' }, message: 'x', dead: 1 });
+  assert.deepEqual(stored['D.order.S000001'], { value: '5', terms: 'Credit', note: 'typed later', saveId: 'later' });
   // a dead ✓ Met: nothing kept
   delete stored['D.update.S000001'];
   retry({ id: 'old5', fn: 'repUpdateSite', siteId: 'S000001', input: { stage: 'X' }, state: { note: 'Met' }, quick: 1, message: 'x', dead: 1 });
