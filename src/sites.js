@@ -817,6 +817,26 @@ function replyCard_(saver, row) {
 }
 
 /**
+ * The Admin's reply card: as `replyCard_`, but a Won site of the v2 sheet carries the WIN's Rs., Cash / Credit,
+ * salesman and region (this month's, as `adminDataFor_` shows it), so the card after a save is the card the page
+ * loaded, also after a hand-over (ADR-0018). Anyone else's card, and any card on the v17 sheet, is unchanged.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {Saver} saver
+ * @param {Object<string, any>} row
+ * @param {Date} now
+ */
+function adminReplyCard_(diary, saver, row, now) {
+  const card = replyCard_(saver, row);
+  if (!('admin' in saver) || card.stage !== WON_STAGE || !schemaV2_(diary)) return card;
+  const month = currentMonthKey_(now);
+  const monthEnd = `${nextMonthKey_(month)}-01`;
+  const wins = ordersWhere_(readOrdersTail_(diary), 'site_id', card.id).map(orderFactOf_)
+    .filter((o) => (o.source === 'pipeline' || o.source === 'direct') && orderCounts_(o, `${month}-01`, monthEnd, dayStart_(monthEnd).getTime()));
+  const win = wins[wins.length - 1];
+  return win ? { ...card, value: win.value, terms: win.terms, rep: win.rep || tidyCode_(row.rep), region: win.region || text_(row.region) } : card;
+}
+
+/**
  * Checks and saves an Update (spec 004) to a site, **inside the lock**, against the row as it is
  * at that moment (so a save that landed a moment earlier can't be undone or bypassed). Writes
  * only the cells that change, plus one `Activity` row. A salesman reaches only his own sites; the
@@ -836,21 +856,22 @@ function replyCard_(saver, row) {
 function saveUpdate_(diary, saver, siteId, input, now, saveId) {
   const admin = 'admin' in saver;
   const key = 'admin' in saver ? ADMIN_ACTOR : saver.rep;
+  const reply = (/** @type {Object<string, any>} */ row) => adminReplyCard_(diary, saver, row, now);
   return oncePerSave_(key, saveId, fingerprintOf_(siteId, input), 'redo', (redo, gate) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readActivityTail_(diary, Infinity);
     const row = 'admin' in saver ? anySiteRow_(sites, siteId) : hisRow_(sites, siteId, saver.rep);
     const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, key, saveId);
     if (savedRow_(saved, key, saveId)) {
-      return { ok: true, site: replyCard_(saver, row), warning: noWarning_(), ...alreadyNotice_(saved, key, saveId, input) };
+      return { ok: true, site: reply(row), warning: noWarning_(), ...alreadyNotice_(saved, key, saveId, input) };
     }
     const rep = tidyCode_(row.rep);
     const before = currentSiteOf_(row);
-    const unsure = unsureReply_(gate, redo, () => replyCard_(saver, row));
+    const unsure = unsureReply_(gate, redo, () => reply(row));
     if (unsure) return unsure;
     const merge = mergeTouched_(input, before, dayKey_(now));
     if (merge.conflict) {
-      return { ok: false, changed: true, message: CHANGED_MESSAGE, site: replyCard_(saver, row) };
+      return { ok: false, changed: true, message: CHANGED_MESSAGE, site: reply(row) };
     }
     const region = 'admin' in saver ? text_(row.region) : saver.region;
     const choices = choicesFor_(readTab_(diary, DIARY_TABS.lists), region);
@@ -863,11 +884,11 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     const next = update.contact;
     const nowMain = { name: before.contactName, phone: before.phone };
     if ((next || update.phone) && contactMovedUnder_(input.seen, nowMain) && !(next && samePerson_(next, nowMain))) {
-      return { ok: false, changed: true, message: CHANGED_MESSAGE, site: replyCard_(saver, row) };
+      return { ok: false, changed: true, message: CHANGED_MESSAGE, site: reply(row) };
     }
     const moves = !!next && !samePerson_(next, nowMain);
     if (update.contactOnly && !moves) {
-      return { ok: true, site: replyCard_(saver, row), warning: { team: false, mine: [] }, only: true };
+      return { ok: true, site: reply(row), warning: { team: false, mine: [] }, only: true };
     }
     const newPhone = update.phone || (moves && next ? next.phone : '');
     const warning = newPhone ? phoneOwners_(sites, newPhone, rep, text_(row.site_id)) : { team: false, mine: [] };
@@ -947,7 +968,7 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
     appendRows_(activity.sheet, rows); // last: the marker (found = everything landed)
     return {
-      ok: true, site: replyCard_(saver, { ...row, ...cells }), warning,
+      ok: true, site: reply({ ...row, ...cells }), warning,
       ...(contactNote ? { contact: contactNote } : {}), ...(update.contactOnly ? { only: true } : {}),
     };
   });

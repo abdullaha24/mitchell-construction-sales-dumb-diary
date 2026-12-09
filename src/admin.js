@@ -57,7 +57,7 @@ function requireAdminLink_(k) {
  * @typedef {{
  *   when: Date, by: string, site: string, action: string, from: string, to: string,
  *   value: number | null, terms: string, lostReason: string, note: string, followUp: string, id?: string,
- *   saveId?: string, orderId?: string,
+ *   saveId?: string, orderId?: string, partyId?: string,
  * }} MonthMove
  */
 

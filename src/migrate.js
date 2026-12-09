@@ -22,6 +22,8 @@ const MIGRATION_SAVE_PREFIX = 'migrate-v2:';
 const MIGRATION_ACTOR = 'migration';
 /** Names for the dry-run tab's columns. */
 const PREVIEW_WIDTH = 4;
+/** The most blank rows `writeColumnCells_` writes across to join two runs into one call. */
+const BLANK_GAP_ROWS = 50;
 
 /**
  * An order the migration will make: an OrderFact (its ID and party come later) plus where it came from.
@@ -45,11 +47,19 @@ const PREVIEW_WIDTH = 4;
  * @param {Array<Object<string, any>>} rows the `Sites` rows
  * @param {MonthMove[]} moves every `Activity` row, oldest first
  * @param {Date} now
- * @param {Set<string>} [skip] order IDs already in `Orders`
+ * @param {Map<string, { site: string, saveId: string }>} [skip] orders already in `Orders` (ID → its site and save ID):
+ *   an `Activity` row is tied to one only when it is on that SAME site (or carries its `save_id`): an `order_id` pasted
+ *   onto another site's row ties nothing, and that row's win or order is planned as usual
+ * @param {Map<string, Date>} [reopens] filled in: a v2-era win (its order is in `skip`) whose site was moved back
+ *   since (by a v17 save after a rollback): that existing order → when it ended. It is put right, never made again.
  * @returns {PlannedOrder[]} in order of day, then site
  */
-function migrationOrders_(rows, moves, now, skip = new Set()) {
+function migrationOrders_(rows, moves, now, skip = new Map(), reopens = new Map()) {
   const st = summaryStages_();
+  const owned = (/** @type {MonthMove} */ m) => {
+    const have = m.orderId ? skip.get(m.orderId) : undefined;
+    return !!have && (have.site === m.site || (!!m.saveId && m.saveId === have.saveId));
+  };
   /** @type {Map<string, Object<string, any>>} */
   const byId = new Map();
   for (const r of rows) {
@@ -72,7 +82,10 @@ function migrationOrders_(rows, moves, now, skip = new Set()) {
    * @param {Date | null} endedAt
    */
   const finish = (win, endedAt) => {
-    if (win.orderId && skip.has(win.orderId)) return; // a v2 save's own order
+    if (owned(win)) { // a v2 save's own order: never made again, but put right if its site was moved back since
+      if (endedAt) reopens.set(/** @type {string} */ (win.orderId), endedAt);
+      return;
+    }
     const site = /** @type {Object<string, any>} */ (byId.get(win.site));
     const month = dayKey_(win.when).slice(0, 7);
     const own = parseRs_(typeof site.value_rs === 'number' ? site.value_rs : text_(site.value_rs));
@@ -93,7 +106,7 @@ function migrationOrders_(rows, moves, now, skip = new Set()) {
   for (const m of moves) {
     if (!m.site || !byId.has(m.site)) continue;
     if (m.action === 'order') {
-      if (!m.value || (m.orderId && skip.has(m.orderId))) continue;
+      if (!m.value || owned(m)) continue;
       const site = /** @type {Object<string, any>} */ (byId.get(m.site));
       planned.push({
         id: '', party: '', site: m.site, rep: tidyCode_(site.rep), region: text_(site.region), day: dayKey_(m.when), value: m.value,
@@ -219,7 +232,7 @@ function allMoves_(diary) {
   for (const r of activity.rows) {
     const when = r.timestamp;
     if (!isDate_(when) || isNaN(when.getTime())) continue;
-    moves.push({ ...moveOf_((name) => r[name], when), orderId: text_(r.order_id) });
+    moves.push({ ...moveOf_((name) => r[name], when), orderId: text_(r.order_id), partyId: text_(r.party_id) });
   }
   return moves;
 }
@@ -333,6 +346,10 @@ function linkBlankSites_(diary, now, rep) {
  * `fresh`: customers to make; `joins`: groups of sites that join a customer already in `Parties` (a re-run with
  * sites added since, S17-9); `noWin`: Won sites with no move to Won in `Activity` (they get no order, v17 counted
  * no Rs. for them either); `differentNames`: groups joined by one number whose sites carry different names.
+ * After a rollback: `reopens`: v2-era orders whose site was moved back since (set to `reopened`, only if still `ok`);
+ * `touched`: migration-made orders a v2 save worked on (an `Activity` row names them, or a hand-over moved their
+ * customer): left exactly as they are and counted as they are, so a difference they cause is found and refuses;
+ * `notes`: each difference in plain words with the sites / orders and the likely cause.
  * @typedef {{
  *   rows: Array<Object<string, any>>, moves: MonthMove[], grouped: ReturnType<typeof groupIntoParties_>, blank: number,
  *   fresh: PartyDraft[], joins: Array<{ draft: PartyDraft, partyId: string }>, noWin: string[],
@@ -341,6 +358,7 @@ function linkBlankSites_(diary, now, rep) {
  *   before: Map<string, { rs: number, n: number }>, after: Map<string, { rs: number, n: number }>, differences: string[],
  *   weekBefore: Map<string, { rs: number, n: number }>, weekAfter: Map<string, { rs: number, n: number }>, weekDifferences: string[],
  *   strays: string[],
+ *   reopens: Map<string, Date>, touched: Set<string>, notes: string[],
  * }} MigrationPlan
  */
 
@@ -368,23 +386,93 @@ function planMigration_(diary, now) {
   }
   const ordersSheet = diary.getSheetByName(DIARY_TABS.orders);
   const existing = ordersSheet && ordersSheet.getLastRow() >= 1 ? readTab_(diary, DIARY_TABS.orders).rows : [];
-  const orders = migrationOrders_(sites.rows, moves, now, new Set(existing.map((r) => text_(r.order_id)).filter(Boolean)));
-  // The orders v2 saves made (not the migration's own, which `orders` replaces) count in the figures after, as in the sheet.
-  const v2Era = existing.filter((r) => text_(r.order_id) && !text_(r.save_id).startsWith(MIGRATION_SAVE_PREFIX)).map(orderFactOf_);
+  const reopens = new Map();
+  const skip = new Map(existing.filter((r) => text_(r.order_id)).map((r) => [text_(r.order_id), { site: text_(r.site_id), saveId: text_(r.save_id) }]));
+  const planned = migrationOrders_(sites.rows, moves, now, skip, reopens);
+  // The orders v2 saves made (not the migration's own, which `planned` replaces) count in the figures after, as in the
+  // sheet: one whose site was moved back since the rollback as `reopened`.
+  const made = existing.filter((r) => text_(r.order_id) && text_(r.save_id).startsWith(MIGRATION_SAVE_PREFIX));
+  const v2Era = existing.filter((r) => text_(r.order_id) && !text_(r.save_id).startsWith(MIGRATION_SAVE_PREFIX)).map(orderFactOf_).map((o) => {
+    const at = reopens.get(o.id);
+    return at && o.status === 'ok' ? { ...o, status: 'reopened', cancelledAt: at.getTime() } : o;
+  });
+  // A migration-made order a v2 save worked on (fixed, cancelled, moved back, its customer handed over) is left as it is.
+  const handedOver = new Set(moves.filter((m) => m.action === 'handover' && m.partyId).map((m) => m.partyId));
+  const touchedRows = made.filter((r) => moves.some((m) => m.orderId === text_(r.order_id) && (m.site === text_(r.site_id) || (!!m.saveId && m.saveId === text_(r.save_id)))) ||
+    (!!text_(r.party_id) && handedOver.has(text_(r.party_id))));
+  const touched = new Set(touchedRows.map((r) => text_(r.order_id)));
+  const touchedKeys = new Map(touchedRows.map((r) => [text_(r.save_id), orderFactOf_(r)]));
+  const orders = planned.map((o) => touchedKeys.get(o.key) ? { ...o, ...touchedKeys.get(o.key), key: o.key } : o);
+  const plannedKeys = new Set(planned.map((o) => o.key));
+  const asWritten = [...touchedKeys].filter(([key]) => !plannedKeys.has(key)).map(([, f]) => f);
+  const afterOrders = /** @type {OrderFact[]} */ (orders).concat(asWritten, v2Era);
   const st = summaryStages_();
   const wonMoved = new Set(moves.filter((m) => (m.action === 'created' || m.action === 'stage_change') && m.to === st.won).map((m) => m.site));
   const noWin = sites.rows.filter((r) => text_(r.stage) === st.won && !wonMoved.has(text_(r.site_id))).map((r) => text_(r.site_id));
   const differentNames = grouped.drafts.filter((d) => new Set(d.sites.map((s) => s.key).filter(Boolean)).size > 1)
     .map((d) => ({ rep: d.rep, ids: d.sites.map((s) => s.id), phones: d.sites.map((s) => maskPhone_(s.phone)) }));
   const before = monthlyWon_(sites.rows, moves, null, now);
-  const after = monthlyWon_(sites.rows, moves, /** @type {OrderFact[]} */ (orders).concat(v2Era), now);
+  const after = monthlyWon_(sites.rows, moves, afterOrders, now);
   const weeks = weekPeriods_(moves, now);
   const weekBefore = wonByPeriod_(sites.rows, moves, null, weeks);
-  const weekAfter = wonByPeriod_(sites.rows, moves, /** @type {OrderFact[]} */ (orders).concat(v2Era), weeks);
+  const weekAfter = wonByPeriod_(sites.rows, moves, afterOrders, weeks);
   const strays = diary.getSheets().map((s) => s.getName()).filter((n) => /^Copy of /.test(n));
-  return { rows: sites.rows, moves, grouped, blank: blank.length, fresh, joins, noWin, differentNames, orders,
+  return { rows: sites.rows, moves, grouped, blank: blank.length, fresh, joins, noWin, differentNames, orders: /** @type {PlannedOrder[]} */ (orders),
     pushCounts: migrationPushCounts_(sites.rows, moves), before, after, differences: wonDifferences_(before, after, 'month'),
-    weekBefore, weekAfter, weekDifferences: wonDifferences_(weekBefore, weekAfter, 'week from'), strays };
+    weekBefore, weekAfter, weekDifferences: wonDifferences_(weekBefore, weekAfter, 'week from'), strays,
+    reopens, touched, notes: explainDifferences_(before, after, sites.rows, moves, afterOrders) };
+}
+
+/**
+ * For each month and salesman where the two ways of counting differ: the sites and orders involved and the likely
+ * cause, in plain words (the Admin reads this; nothing else decides). Causes: the site was removed; the order was
+ * cancelled, fixed or moved back in v2; the site was handed over; the Rs. changed after a rollback.
+ * @param {Map<string, { rs: number, n: number }>} before v17 rules
+ * @param {Map<string, { rs: number, n: number }>} after the orders
+ * @param {Array<Object<string, any>>} rows the `Sites` rows
+ * @param {MonthMove[]} moves
+ * @param {OrderFact[]} facts the orders as they would stand
+ * @returns {string[]}
+ */
+function explainDifferences_(before, after, rows, moves, facts) {
+  const st = summaryStages_();
+  /** @type {Map<string, string>} */
+  const repOf = new Map(rows.map((r) => [text_(r.site_id), tidyCode_(r.rep)]));
+  /** @type {Map<string, Object<string, any>>} */
+  const siteOf = new Map(rows.map((r) => [text_(r.site_id), r]));
+  const edited = new Set(moves.filter((m) => m.action === 'order_edited' && m.orderId).map((m) => m.orderId));
+  /** @type {string[]} */
+  const lines = [];
+  for (const key of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+    const a = before.get(key) || { rs: 0, n: 0 };
+    const b = after.get(key) || { rs: 0, n: 0 };
+    if (a.rs === b.rs && a.n === b.n) continue;
+    const [month, rep] = key.split('|');
+    lines.push(`${month} ${rep}: Rs. ${a.rs} (${a.n} wins) by the old rows, Rs. ${b.rs} (${b.n} wins) by the orders`);
+    const sites = new Set([
+      ...moves.filter((m) => (m.action === 'created' || m.action === 'stage_change') && m.to === st.won && dayKey_(m.when).startsWith(month) && repOf.get(m.site) === rep).map((m) => m.site),
+      ...facts.filter((f) => f.day.startsWith(month) && (f.rep === rep || repOf.get(f.site) === rep)).map((f) => f.site),
+    ]);
+    for (const id of [...sites].sort()) {
+      const mine = facts.filter((f) => f.site === id && f.day.startsWith(month));
+      const row = siteOf.get(id);
+      const old = moves.filter((m) => m.site === id && m.value !== null && m.action !== 'order' && dayKey_(m.when).startsWith(month)).pop();
+      const oldRs = old && old.value !== null ? old.value : row ? parseRs_(text_(row.value_rs)) : null;
+      if (!mine.length) { lines.push(`  site ${id || '(none)'}: a win in the old rows with no order`); continue; }
+      for (const f of mine) {
+        /** @type {string} */
+        let why = 'no cause found: the developer needs to look at it';
+        if (!row) why = 'the site was removed from Sites after the order was made';
+        else if (f.status === 'cancelled') why = 'the order was cancelled in v2 (the old rows still count the win)';
+        else if (f.rep !== repOf.get(id)) why = `the site was handed over: the order credits ${f.rep}, the old rows credit ${repOf.get(id)}`;
+        else if (edited.has(f.id)) why = `the order was fixed in v2: it says Rs. ${f.value} now`;
+        else if (f.status === 'reopened') why = 'the order was moved back (reopened) in v2';
+        else if (oldRs !== null && f.value !== oldRs) why = `Rs. changed after the rollback: the order says ${f.value}, the old rows say ${oldRs}`;
+        lines.push(`  site ${id}, order ${f.id}: ${why}`);
+      }
+    }
+  }
+  return lines;
 }
 
 /**
@@ -435,6 +523,7 @@ function migrationPreviewRows_(plan) {
   add('Sites that get a push count', plan.pushCounts.size);
   add('Months where won Rs. would change', plan.differences.length, plan.differences.length ? 'NOT READY: the migration will not run' : 'none: the figures stay exactly the same');
   for (const line of plan.differences) add('  different', line);
+  for (const line of plan.notes) add('  why', line);
   add('Weeks where won Rs. would change (for information; only months decide)', plan.weekDifferences.length);
   for (const line of plan.weekDifferences) add('  different', line);
   if (plan.strays.length) add('Tabs called "Copy of …" are left alone (they are not the backups)', plan.strays.join(', '));
@@ -502,7 +591,7 @@ function migrationSummary_(plan) {
     `Orders to make: ${plan.orders.length}`,
     `Won sites with no win in Activity (no order): ${plan.noWin.length}`,
     plan.differences.length
-      ? `Won Rs. would CHANGE in ${plan.differences.length} month(s): the migration will not run.`
+      ? `Won Rs. would CHANGE in ${plan.differences.length} month(s): the migration will not run.\n${plan.notes.join('\n')}`
       : 'Won Rs. and wins per salesman per month: exactly the same before and after.',
     `Weeks where won Rs. would change (for information): ${plan.weekDifferences.length}`,
     '',
@@ -546,10 +635,12 @@ function ensureV2Tabs_(diary) {
 }
 
 /**
- * Writes one column's cells for the given rows: each run of rows that are next to each other in one call. A cell it
- * does not change is never written (no value read back and written over a text, a formula or a note of the Admin's).
+ * Writes one column's cells for the given rows: each run of rows that are next to each other in one call, and two
+ * runs with only BLANK cells between them (no value, no formula, whatever the rest of those rows holds) joined into
+ * one call, which writes the blank cells back as blank: far fewer calls for hand-overs of scattered sites. A cell
+ * that is not blank (a text, a number, a formula) is never written over: the runs on either side of it stay apart.
  * For system columns only (an ID, a count, a code).
- * @param {Tab} tab
+ * @param {Tab} tab (readTab_: its sheet and columns)
  * @param {string} header
  * @param {Map<number, any>} values row number → the new value
  */
@@ -559,14 +650,28 @@ function writeColumnCells_(tab, header, values) {
   const column = tab.columns[header] + 1;
   /** @type {Array<{ from: number, to: number }>} */
   const runs = [];
+  /** @type {any[][] | null} */
+  let fresh = null;
+  /** @type {string[][] | null} */
+  let formulas = null;
+  // Read now, on the span itself, just before anything is written: a cell that is not blank this moment is never bridged.
+  const blankAt = (/** @type {number} */ at) => {
+    if (!fresh || !formulas) {
+      const range = tab.sheet.getRange(rows[0], column, rows[rows.length - 1] - rows[0] + 1, 1);
+      fresh = range.getValues();
+      formulas = range.getFormulas();
+    }
+    return isBlank_(fresh[at - rows[0]][0]) && !text_(formulas[at - rows[0]][0]);
+  };
   for (const at of rows) {
     const run = runs[runs.length - 1];
     if (run && at === run.to + 1) run.to = at;
+    else if (run && at - run.to <= BLANK_GAP_ROWS + 1 && Array.from({ length: at - run.to - 1 }, (_, i) => run.to + 1 + i).every(blankAt)) run.to = at;
     else runs.push({ from: at, to: at });
   }
   for (const run of runs) {
     const cells = [];
-    for (let at = run.from; at <= run.to; at++) cells.push([values.get(at)]);
+    for (let at = run.from; at <= run.to; at++) cells.push([values.has(at) ? values.get(at) : '']);
     tab.sheet.getRange(run.from, column, cells.length, 1).setValues(cells);
   }
 }
@@ -576,17 +681,27 @@ function writeColumnCells_(tab, header, values) {
  * status, salesman, region or day that a v17 save changed meanwhile is put right, and a row the plan no longer
  * has (its site is gone, its win undone) is voided (status `cancelled`, with a note), so it counts nowhere.
  * @param {Tab} orders
+ * A v2-era order (`reopens`: its site was moved back by a v17 save after a rollback) still `ok` is set to `reopened`
+ * at that moment; one already `reopened` or `cancelled` is left as it is.
  * @param {PlannedOrder[]} planned
  * @param {Date} now
+ * @param {Map<string, Date>} [reopens]
+ * @param {Set<string>} [touched] order IDs a v2 save worked on: never put in line (their status, Rs., terms and salesman stay)
  * @returns {{ reconciled: number, voided: number }}
  */
-function reconcileOrders_(orders, planned, now) {
+function reconcileOrders_(orders, planned, now, reopens = new Map(), touched = new Set()) {
   const byKey = new Map(planned.map((o) => [o.key, o]));
   let reconciled = 0;
   let voided = 0;
   for (const row of orders.rows) {
+    const at = reopens.get(text_(row.order_id));
+    if (at && orderFactOf_(row).status === 'ok') {
+      writeRowPatch_(orders, row, textify_({ status: 'reopened', cancelled_at: at, updated_at: now }));
+      reconciled++;
+      continue;
+    }
     const key = text_(row.save_id);
-    if (!key.startsWith(MIGRATION_SAVE_PREFIX)) continue;
+    if (!key.startsWith(MIGRATION_SAVE_PREFIX) || touched.has(text_(row.order_id))) continue;
     const have = orderFactOf_(row);
     const want = byKey.get(key);
     /** @type {Object<string, any>} */
@@ -637,7 +752,7 @@ function runMigrationV2_(diary, at) {
     // The plan first, from the sheet as it is: a difference stops everything before anything is written.
     const plan = planMigration_(diary, now);
     if (plan.differences.length) {
-      return fail_(`Won Rs. would change in ${plan.differences.length} month(s), so nothing was migrated. Run the preview and send it to the developer.`);
+      return fail_(`Won Rs. would change in ${plan.differences.length} month(s), so nothing was migrated (nothing was written):\n${plan.differences.join('\n')}\n${plan.notes.join('\n')}\nThe developer has to look at these before the move can go ahead (the preview lists them too).`);
     }
     /** @type {string[]} */
     const backups = [];
@@ -655,7 +770,7 @@ function runMigrationV2_(diary, at) {
     const orders = readTab_(diary, DIARY_TABS.orders);
     const done = new Set(orders.rows.map((r) => text_(r.save_id)));
     const partyOf = new Map(sites.rows.map((r) => [text_(r.site_id), text_(r.party_id)]));
-    const { reconciled, voided } = reconcileOrders_(orders, plan.orders, now);
+    const { reconciled, voided } = reconcileOrders_(orders, plan.orders, now, plan.reopens, plan.touched);
     const fresh = plan.orders.filter((o) => !done.has(o.key));
     if (fresh.length) {
       const orderIds = nextIds_('O', orders, 'order_id', fresh.length);
@@ -678,8 +793,11 @@ function runMigrationV2_(diary, at) {
 
     // The check, from what is now in the sheet, then the flag.
     const written = readOrderFacts_(diary);
-    const differences = wonDifferences_(plan.before, monthlyWon_(plan.rows, plan.moves, written, now));
-    if (differences.length) return fail_(`Won Rs. differs in ${differences.length} month(s) after the migration, so it was not switched on. Nothing was lost: the old figures still count.`);
+    const after = monthlyWon_(plan.rows, plan.moves, written, now);
+    const differences = wonDifferences_(plan.before, after);
+    if (differences.length) {
+      return fail_(`Won Rs. differs in ${differences.length} month(s) after the migration, so it was not switched on. Nothing was lost: the old figures still count.\n${differences.join('\n')}\n${explainDifferences_(plan.before, after, plan.rows, plan.moves, written).join('\n')}`);
+    }
     props.setProperty(SCHEMA_KEY, SCHEMA_V2);
     return { ok: true, already: false, parties: linked.made, linked: linked.linked, joined: linked.joined, orders: fresh.length, reconciled, voided,
       pushCounts: pushed.size, backups };

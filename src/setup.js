@@ -89,7 +89,7 @@ function ensureV2Columns_(diary) {
     const missing = names.filter((name) => !header.includes(looseText_(name)));
     if (!missing.length) continue;
     // To the right of everything in use (data included: a column with no header but with the Admin's notes is never written over).
-    const first = Math.max(sheet.getLastColumn(), width) + 1;
+    const first = width + 1;
     if (first + missing.length - 1 > sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), first + missing.length - 1 - sheet.getMaxColumns());
     const range = sheet.getRange(1, first, 1, missing.length);
     range.setValues([missing]);
