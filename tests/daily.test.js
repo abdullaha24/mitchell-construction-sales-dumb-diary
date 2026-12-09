@@ -614,7 +614,7 @@ test('speed: one Sales Diary open, Sites read once, Activity from the bottom (ne
     assert.equal(r.day, day);
     assert.deepEqual(w.opened, ['diary'], 'Sales Diary once, Meta-Data not opened');
     assert.deepEqual(tabs.map((t, i) => sheet(t)._reads - reads[i]), [1, 1, 0, 0], 'Links, Sites once; Activity never whole; no Lists');
-    assert.equal(sheet('Activity')._rowsRead - rows, 501, 'the header and one block of 500 from the bottom');
+    assert.equal(sheet('Activity')._rowsRead - rows, 1001, 'the header and two blocks of 500 from the bottom (the strict stop, fix round 3, reads on until a block is wholly old)');
     assert.deepEqual(w.diary._writes(), []);
     assert.deepEqual(w.metaData._writes(), []);
     assert.equal(JSON.stringify([...w.props._store]), props, 'nothing kept');
@@ -635,6 +635,6 @@ test('speed: a day further back reads blocks from the bottom only until it passe
   const before = sheet._rowsRead;
   assert.deepEqual(blockOf(textOf(w, 'North', '2026-10-20'), 'RIA'), ['*RIA* · 1 activity', 'Followed up: Old Day Site'],
     'rows after the day are read but not counted');
-  assert.equal(sheet._rowsRead - before, 1 + 1500, 'the header and 3 blocks of 500: the third holds rows from before the day');
+  assert.equal(sheet._rowsRead - before, 1 + 1520, 'the header and the whole 1520 rows in 4 blocks: the strict stop (fix round 3) needs a block wholly from before the day, the 4th (20 rows)');
   assert.equal(sheet._reads, 0, 'never the whole tab at once');
 });

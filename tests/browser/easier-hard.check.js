@@ -131,7 +131,7 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
 
   if (want('old')) {
     // P2 / S1 (review e1): a save that failed 6 hours ago, the 6-hour memory gone: Google looks it up in
-    // its history and it goes again (never "Not sure"); one from 15 days ago is "Not sure" (too old to look up).
+    // its history and it goes again (never "Not sure"); one from 15 days ago is looked up the same way (whole column) and goes again.
     console.error('case old');
     const P = await phone();
     let page = await P.tab();
@@ -149,15 +149,11 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
     await aged('Later Site', 'six hours ago', 6 * HOUR);
     await P.until('the 6-hour-old save landed', () => P.site('Later Site').last_note === 'six hours ago');
     await page.waitForFunction(() => !queue.length);
+    // Fix round 3: Google answers "which landed" from the whole save_id column, whatever the age, so a save from 15 days
+    // ago that never landed is known not to have: it goes again by itself (it was "Not sure" while only 14 days were searched).
     await aged('Due Today', 'fifteen days ago', 15 * 24 * HOUR);
-    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed' && /^Not sure/.test(queue[0].message));
-    assert.equal(await page.evaluate(() => queue[0].message), 'Not sure it was saved. Open it to check.');
-    assert.equal(P.site('Due Today').last_note === 'fifteen days ago', false, 'never sent by itself');
-    // He checks it and saves it himself.
-    await page.click('#tab-all');
-    await P.card(page, 'Due Today').locator('.name').click();
-    await page.click('#save');
-    await P.until('he saved it', () => P.site('Due Today').last_note === 'fifteen days ago');
+    await P.until('the 15-day-old save, known not landed, went', () => P.site('Due Today').last_note === 'fifteen days ago');
+    await page.waitForFunction(() => !queue.length);
     await P.done();
   }
 

@@ -411,9 +411,12 @@ milestone; run `npm run check` + `npm run check:browser` before every commit/dep
    (the page's `lateRetry` is still accepted, ignored). A 14-day bottom-up tail would have read most of the live tab
    (~20 rows a day) on every save and assumed append order. The tab's bottom is read only as one 60-row block, for
    ID allocation's last-block guard. The page also keeps the first-send time across re-saves of one save ID (`first`).
-   (d) **Half-written saves:** right before its first write a save puts `pending:<who>:<saveId>` in the cache
-   (6 h); a save that finds its marker but no `Activity` row is never run again and answers "Not sure it was saved.
-   Open it to check."; the normal done-marker replaces it on success.
+   (d) **Half-written saves (fix round 3):** right before its first write a save stores a durable Script Property
+   `pending:<who>:<saveId>` with its site ID, time, intended cells and `Activity` rows; deleted on success, purged after
+   14 days. A retry that finds it and no `Activity` row appends the missing rows if the Sites side landed (so the
+   order or site counts once), or deletes it and runs normally if nothing landed; if the entry was too big
+   to keep whole it answers "Not sure it was saved. Open it to check." `repSaveStatus` answers from the same
+   `save_id` column lookup, any age. `activitySince_` stops at a block whose newest time is old.
 2. **IDs:** `id_counters` in Script Properties as §2.2, **but** each allocation takes
    `max(counter, highest ID in the tab's last row block)` so a hand-added or restored row can never be
    reused. Never read a whole tab for an ID.

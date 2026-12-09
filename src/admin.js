@@ -76,9 +76,9 @@ function monthActivity_(diary, now) {
  * ACTIVITY_BLOCK rows, so the tab (which only grows) is never read whole (specs 008, 009). Which
  * rows count is decided by each row's own time, never by a block edge. Rows are added only at the
  * bottom, but can land a few seconds out of time order (ACTIVITY_SKEW_MS), so the read stops after
- * the first block whose TOP row is from more than ACTIVITY_SKEW_MS before `start` (spec 017 fix round 2: one
- * backdated or hand-added row at the bottom of a block no longer ends the read). Every row higher up the
- * sheet was added before it, so its time is at most that row's time plus the margin: still before `start`.
+ * the first block whose NEWEST time is more than ACTIVITY_SKEW_MS before `start` (spec 017 fix round 3: one
+ * backdated or hand-added row anywhere no longer ends the read). Every row higher up the sheet was added
+ * before them, so its time is at most the block's newest plus the margin: still before `start`.
  * A row just before `start` (inside the margin) is skipped, not a stop.
  * `by` is a salesman's code, or ADMIN_ACTOR.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
@@ -99,11 +99,11 @@ function activitySince_(diary, start) {
     const top = Math.max(2, bottom - ACTIVITY_BLOCK + 1);
     /** @type {MonthMove[]} */
     const block = [];
-    let first = null; // the block's first (highest on the sheet) valid time
+    let newest = -Infinity; // the newest valid time in the block
     for (const line of sheet.getRange(top, 1, bottom - top + 1, width).getValues()) {
       const when = line[c.timestamp];
       if (!isDate_(when) || isNaN(when.getTime())) continue;
-      if (first === null) first = when.getTime();
+      newest = Math.max(newest, when.getTime());
       if (when.getTime() < start) continue;
       const value = parseRs_(typeof line[c.value_rs] === 'number' ? line[c.value_rs] : text_(line[c.value_rs]));
       block.push({
@@ -123,9 +123,9 @@ function activitySince_(diary, start) {
       });
     }
     moves.unshift(...block);
-    // (stops when the block's TOP row is older than the start: rows only grow downwards, so every row above is older still;
-    // a backdated or hand-added row at the bottom of the block no longer ends the read, as it did when any old row did)
-    if (first !== null && first < start - ACTIVITY_SKEW_MS) break;
+    // (stops when the block's NEWEST time is older than the start: every row above it was added earlier, so a single
+    // backdated or hand-added row anywhere can't cut the read short, as it did when any old row ended it)
+    if (newest > -Infinity && newest < start - ACTIVITY_SKEW_MS) break;
     bottom = top - 1;
   }
   return moves;
