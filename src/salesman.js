@@ -16,11 +16,25 @@ const TRY_AGAIN_MESSAGE = 'Something went wrong. Try again in a minute.';
  */
 function forSalesman_(work) {
   try {
-    return work();
+    return stamped_(work());
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     throw new Error([NO_LINK_MESSAGE, BUSY_MESSAGE, NOT_YOURS_MESSAGE].includes(message) ? message : TRY_AGAIN_MESSAGE);
   }
+}
+
+/**
+ * Once the sheet is on v2, every reply of an object carries the page version this server goes with and the web app's address
+ * (spec 017 §8.2.7a): a page built with another version shows "New version — tap to reload" once its saves have gone.
+ * Until then replies are exactly what they always were. The address holds no code (the page adds its own).
+ * @template T
+ * @param {T} reply
+ * @returns {T}
+ */
+function stamped_(reply) {
+  if (!reply || typeof reply !== 'object' || Array.isArray(reply)) return reply;
+  if (PropertiesService.getScriptProperties().getProperty(SCHEMA_KEY) !== SCHEMA_V2) return reply;
+  return { ...reply, appVersion: APP_VERSION, appUrl: WEB_APP_URL };
 }
 
 /**
@@ -92,7 +106,8 @@ function repLoad(k) {
     const { salesman, diary, same } = requireRep_(k);
     // Spec 015 fix round 3: the scrambles of his working links, so his page takes over (and stops)
     // only a link of his that no longer works, never another working one.
-    return { ...loadFor_(salesman, diary), links: same };
+    // Spec 017 M3: on a v2 sheet his customers, orders and context tags come too.
+    return { ...(schemaV2_(diary) ? loadV2_(salesman, diary) : loadFor_(salesman, diary)), links: same };
   });
 }
 
@@ -160,6 +175,11 @@ function saveIdOf_(input) {
 function repUpdateSite(k, siteId, input) {
   return forSalesman_(() => {
     const { salesman, diary } = requireRep_(k);
+    // Spec 017 M3: a Log outcome (`outcome`) on a v2 sheet: the honest-work rules, on the server (outcome.js).
+    if (input && typeof input === 'object' && input.outcome !== undefined) {
+      if (!schemaV2_(diary)) return fail_(OLD_DIARY_MESSAGE);
+      return replyOf_(saveOutcome_(diary, salesman, siteId, input, new Date(), saveIdOf_(input)));
+    }
     const order = input && typeof input === 'object' && input.order;
     const outcome = (order ? saveOrder_ : saveUpdate_)(diary, salesman, siteId, input, new Date(), saveIdOf_(input));
     // + New order sent again changed: never run again (report), and he is told (spec 015).

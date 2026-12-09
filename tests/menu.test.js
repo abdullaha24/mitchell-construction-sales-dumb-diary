@@ -60,7 +60,7 @@ function world(options = {}) {
 
 // ----------------------------------------------------------------------------------- Safety
 
-test('the only public functions are the 29 specs 002 to 017 list', () => {
+test('the only public functions are the 35 specs 002 to 017 list', () => {
   const { src } = world();
   const publicFunctions = Object.keys(src.sandbox)
     .filter((name) => !src.globalNamesBefore.has(name))
@@ -69,8 +69,8 @@ test('the only public functions are the 29 specs 002 to 017 list', () => {
     'adminPageDaily', 'adminPageLoad', 'adminPageSaveStatus', 'adminPageSummary', 'adminPageUpdateSite',
     'doGet', 'menuCheckSetup', 'menuHandOver', 'menuLinks', 'menuMigrateV2', 'menuPreviewV2', 'menuRefreshSalesmen', 'onOpen',
     'ownerCancelLink', 'ownerHandOver', 'ownerHandOverList', 'ownerHandOverOptions', 'ownerListLinks', 'ownerNewLink',
-    'repAddSite', 'repCheckPhone', 'repEditSite', 'repLoad', 'repSaveStatus', 'repScoreboard', 'repSiteHistory', 'repSnoozeSite',
-    'repSummary', 'repUpdateSite',
+    'repAddOrder', 'repAddParty', 'repAddSite', 'repCancelOrder', 'repCheckPhone', 'repEditParty', 'repEditSite', 'repFixOrder', 'repLoad',
+    'repPartyHistory', 'repSaveStatus', 'repScoreboard', 'repSiteHistory', 'repSnoozeSite', 'repSummary', 'repUpdateSite',
   ]);
 });
 

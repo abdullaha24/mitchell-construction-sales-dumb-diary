@@ -293,7 +293,7 @@ function partyCreatedRow_(activity, id, now, by, siteId, party, saveId) {
  * `siteCells`: cells to add to the site's row; `activity`: columns for the main `Activity` row; `extra`: how many
  * more `Activity` rows (party_created, order_edited) it writes.
  * @typedef {{
- *   ok: true, siteCells: Object<string, any>, activity: Object<string, any>, extra: number,
+ *   ok: true, siteCells: Object<string, any>, activity: Object<string, any>, extra: number, party?: any,
  *   extraRows: (ids: string[], by: string, siteId: string) => any[][], writeFirst: (siteId: string) => void,
  *   writeLast: (siteId: string) => void,
  * }} V2Plan
@@ -326,11 +326,16 @@ function orderEditedRow_(activity, id, now, by, siteId, partyId, orderId, note, 
  * @param {Tab} activity
  * @param {Date} now
  * @param {string} saveId
- * @returns {V2Plan}
+ * @param {any} [pick] spec 017 M3: what the page sent: `partyId` (one of his parties) or `partyName` (a new party's name,
+ *   when it is not the site's)
+ * @returns {V2Plan | Failure}
  */
-function v2PlanNewSite_(diary, salesman, site, activity, now, saveId) {
+function v2PlanNewSite_(diary, salesman, site, activity, now, saveId, pick) {
   const parties = readTab_(diary, DIARY_TABS.parties);
-  const party = partyFor_(parties, salesman, site, now);
+  const wanted = pick && typeof pick.partyId === 'string' ? pick.partyId : '';
+  const partyName = pick && typeof pick.partyName === 'string' ? tidyText_(pick.partyName, LIMITS.siteName) : '';
+  if (wanted && !parties.rows.some((r) => text_(r.party_id) === wanted && tidyCode_(r.rep) === salesman.rep)) return fail_(NOT_YOUR_PARTY_MESSAGE);
+  const party = wanted ? { id: wanted, values: null } : partyFor_(parties, salesman, { ...site, name: partyName || site.name }, now);
   /** @type {Tab | null} */
   let orders = null;
   /** @type {Object<string, any> | null} */
@@ -342,8 +347,10 @@ function v2PlanNewSite_(diary, salesman, site, activity, now, saveId) {
       value: site.value || 0, terms: site.terms, products: site.products.join(PRODUCTS_SEPARATOR), note: '', source: 'direct',
       now, saveId, savedBy: salesman.rep });
   }
+  const hit = party.values ? null : parties.rows.find((r) => text_(r.party_id) === party.id);
   return {
     ok: true, siteCells: { party_id: party.id }, activity: { party_id: party.id, ...(order ? { order_id: order.order_id } : {}) },
+    party: party.values ? partyCoreOf_(party.values) : hit ? partyCoreOf_(hit) : undefined,
     extra: party.values ? 1 : 0,
     extraRows: (ids, by, siteId) => (party.values ? [partyCreatedRow_(activity, ids[0], now, by, siteId, party.values, saveId)] : []),
     writeFirst() {
@@ -492,7 +499,8 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
       priors = openWinsOf_(orders.rows.filter((o) => text_(o.site_id) === text_(row.site_id)));
       [orderId] = nextIds_('O', orders, 'order_id', 1);
       order = orderValues_({ id: orderId, party: partyId, site: text_(row.site_id), rep, region, day: day.day, value: update.value || 0,
-        terms: update.terms, products: text_(row.products), note: '', source: 'pipeline', now, saveId, savedBy: actor });
+        terms: update.terms, products: input && typeof input.orderProducts === 'string' ? input.orderProducts : text_(row.products),
+        note: input && typeof input.orderNote === 'string' ? input.orderNote : '', source: 'pipeline', now, saveId, savedBy: actor });
     } else {
       orderRow = latestWinOf_(orders, text_(row.site_id));
       if (orderRow) {
@@ -514,7 +522,7 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
   // push_count (S17-3): a stage change, a closed site or any real work resets it; an empty same-stage update is one more push.
   const moneyChanged = VALUE_STAGES.includes(update.stage) && (update.value !== before.value || update.terms !== before.terms);
   const real = update.stage !== before.stage || CLOSED_STAGES.includes(update.stage) || !!update.note || !!update.phone ||
-    !!update.contact || moneyChanged || !!(input && typeof input === 'object' && input.noAnswer === true);
+    !!update.contact || moneyChanged || !!(input && typeof input === 'object' && (input.noAnswer === true || input.tag));
   const pushCell = actor === ADMIN_ACTOR || update.contactOnly ? {} : v2PushCell_(row, real ? 0 : countOf_(row.push_count) + 1);
   return {
     ok: true,
@@ -691,12 +699,29 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     }
     const unsure = unsureReply_(gate, false, () => {
       const at = input && typeof input.siteId === 'string' ? sites.rows.find((x) => text_(x.site_id) === input.siteId) : undefined;
-      return at && (admin || tidyCode_(at.rep) === saver.rep) ? cardOf_(at) : undefined;
+      return at && (admin || tidyCode_(at.rep) === saver.rep) ? repCardOf_(at) : undefined;
     });
     if (unsure) return unsure;
     const doneOrder = orderSaved_(orders, key, saveId || '');
     if (doneOrder) return { ok: true, order: orderCard_(orderFactOf_(doneOrder)), repeat: true };
-    const partyRow = input && typeof input.partyId === 'string' ? parties.rows.find((r) => text_(r.party_id) === input.partyId) : undefined;
+    // Spec 017 M3: an order may come with a NEW customer (`party`: name, buyerType, contactName, phone, area) in the same
+    // save: the salesman's party with that number if he has one, else a new one (made here, written first).
+    const wantsNew = !admin && !!input && !isBlank_(input.party) && typeof input.party === 'object' && isBlank_(input.partyId);
+    /** @type {Object<string, any> | undefined} */
+    let partyRow = !wantsNew && input && typeof input.partyId === 'string' ? parties.rows.find((r) => text_(r.party_id) === input.partyId) : undefined;
+    /** @type {Object<string, any> | null} */
+    let newParty = null;
+    if (wantsNew && !('admin' in saver)) {
+      const seen = choicesFor_(lists, saver.region);
+      const fields = checkSiteFields_({ ...input.party, products: [] }, seen);
+      if (!fields.ok) return fields;
+      if (!fields.fields.phone) return fail_("Type the customer's number: an order needs one.");
+      const made = partyFor_(parties, saver, fields.fields, now);
+      if (made.values) {
+        newParty = made.values;
+        partyRow = { ...made.values, _row: 0 };
+      } else partyRow = parties.rows.find((r) => text_(r.party_id) === made.id);
+    }
     if (!partyRow || (!admin && tidyCode_(partyRow.rep) !== saver.rep)) return fail_(NOT_YOUR_PARTY_MESSAGE);
     const partyId = text_(partyRow.party_id);
     const rep = tidyCode_(partyRow.rep);
@@ -723,7 +748,7 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     const priors = closing && siteRow ? openWinsOf_(ordersWhere_(orders, 'site_id', text_(siteRow.site_id))) : [];
     const products = checked.products ? checked.products.join(PRODUCTS_SEPARATOR) : siteRow ? text_(siteRow.products) : '';
     const [orderId] = nextIds_('O', orders, 'order_id', 1);
-    const [ids] = activityIds_(activity, 1);
+    const [ids] = activityIds_(activity, newParty ? 2 : 1);
     const order = orderValues_({ id: orderId, party: partyId, site: siteRow ? text_(siteRow.site_id) : '', rep, region, day,
       value: /** @type {number} */ (checked.value), terms: /** @type {string} */ (checked.terms), products, note: checked.note || '',
       source, now, saveId, savedBy: key });
@@ -758,8 +783,10 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
       value_rs: checked.value, payment_terms: checked.terms, note: checked.note || '', save_id: saveId || '',
       party_id: partyId, order_id: orderId,
     }))];
+    if (newParty) ordered.push(partyCreatedRow_(activity, ids[1], now, key, siteRow ? text_(siteRow.site_id) : '', newParty, saveId || ''));
     gate.begin({ siteId: siteRow ? text_(siteRow.site_id) : '', ids });
-    // The site, then the order, then the Activity row last (the marker).
+    // The party, then the site, then the order, then the Activity rows last (the marker).
+    if (newParty) appendParty_(parties, newParty);
     const writeOrder = () => {
       for (const p of priors) writeRowPatch_(orders, p, textify_({ status: 'reopened', cancelled_at: now, updated_at: now }));
       appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
@@ -771,7 +798,8 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
       writeOrder();
     }
     appendRows_(activity.sheet, ordered); // last: the Activity row is the marker, found = everything landed
-    return { ok: true, order: orderCard_(orderFactOf_({ ...order, _row: 0 })), ...(siteRow && cells ? { site: cardOf_({ ...siteRow, ...cells }) } : {}) };
+    return { ok: true, order: orderCard_(orderFactOf_({ ...order, _row: 0 })), ...(siteRow && cells ? { site: repCardOf_({ ...siteRow, ...cells }) } : {}),
+      ...(wantsNew ? { party: partyCoreOf_(partyRow) } : {}) };
   });
 }
 
@@ -885,10 +913,10 @@ function siteCopyAfterFix_(diary, orders, after, cells, now, saver) {
   }
   const rows = orders.rows.map((r) => (text_(r.order_id) === after.id ? { ...r, ...cells } : r));
   Object.assign(out, repeatCopyCells_(site, rows));
-  if (!Object.keys(out).length) return cardOf_(site);
+  if (!Object.keys(out).length) return repCardOf_(site);
   out.updated_at = now;
   writeRowPatch_(sites, site, textify_(out));
-  return cardOf_({ ...site, ...out });
+  return repCardOf_({ ...site, ...out });
 }
 
 /**

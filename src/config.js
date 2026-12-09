@@ -93,6 +93,17 @@ const SCHEMA_KEY = 'schema_version';
 /** Its value once `menuMigrateV2` has finished. */
 const SCHEMA_V2 = '2';
 
+/**
+ * The version of the salesman's v2 page this server goes with (spec 017 §8.2.7a). Every salesman reply carries it
+ * once the sheet is on v2; a page built with another one shows "New version — tap to reload". Bump it with any
+ * change to `client/rep2/` (or what it shares) that must reach open phones; `npm run build` puts it into the page
+ * and a test checks the built page has this one.
+ */
+const APP_VERSION = '19.1';
+
+/** A site pushed this many times with no progress is a "zombie": he is asked before another push (S17-3). */
+const ZOMBIE_PUSHES = 3;
+
 /** Where a new order's day may be: today, or this many days back (owner S17-12). Never the future. */
 const ORDER_DAYS_BACK = 7;
 /** `Orders.source`: `pipeline` (a site won), `direct` (straight to Won), `repeat` (a later order). */

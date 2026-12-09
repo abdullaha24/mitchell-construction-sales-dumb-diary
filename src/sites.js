@@ -410,6 +410,19 @@ function cardOf_(r) {
 }
 
 /**
+ * A site's card for a SALESMAN's page (spec 017 M3): the card, plus (only when the row has them) his customer's ID, the empty
+ * pushes since the last real work (`pushes`) and the last context tag (`tag`). The admin's cards (and so every figure the
+ * migration proves unchanged) keep the plain `cardOf_`.
+ * @param {Object<string, any>} r
+ */
+function repCardOf_(r) {
+  const party = text_(r.party_id);
+  const pushes = countOf_(r.push_count);
+  const tag = text_(r.last_outcome);
+  return { ...cardOf_(r), ...(party ? { party } : {}), ...(pushes ? { pushes } : {}), ...(tag ? { tag } : {}) };
+}
+
+/**
  * A count or Rs. total cell (`Sites.orders`, `Sites.orders_rs`, spec 015): a whole number, blank
  * (or anything else typed by hand) = 0.
  * @param {any} value
@@ -454,7 +467,7 @@ function noWarning_() {
 function sitesOf_(sites, rep) {
   return sites.rows
     .filter((r) => tidyCode_(r.rep) === rep)
-    .map((r) => ({ card: cardOf_(r), when: isDate_(r.created_at) ? r.created_at.getTime() : 0, row: r._row }))
+    .map((r) => ({ card: repCardOf_(r), when: isDate_(r.created_at) ? r.created_at.getTime() : 0, row: r._row }))
     .sort((a, b) => b.when - a.when || b.row - a.row)
     .map((x) => x.card);
 }
@@ -541,10 +554,10 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     const activity = readActivityTail_(diary, Infinity);
     const lists = readTab_(diary, DIARY_TABS.lists);
     const done = savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId);
-    if (done) return { ok: true, site: cardOf_(hisRow_(sites, text_(done.site_id), salesman.rep)), warning: noWarning_() };
+    if (done) return { ok: true, site: repCardOf_(hisRow_(sites, text_(done.site_id), salesman.rep)), warning: noWarning_() };
     const unsure = unsureReply_(gate, false, () => {
       const made = sites.rows.find((r) => text_(r.site_id) === (gate.pending || {}).siteId && tidyCode_(r.rep) === salesman.rep);
-      return made ? cardOf_(made) : undefined;
+      return made ? repCardOf_(made) : undefined;
     });
     if (unsure) return unsure;
     const checked = checkNewSite_(input, choicesFor_(lists, salesman.region), dayKey_(now));
@@ -554,7 +567,8 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
 
     // Spec 017 M2: on the v2 sheet the site gets its party (and a site added at Won its order): every read, check and
     // ID (P, O too) is done here, before the gate and the first write.
-    const v2 = schemaV2_(diary) ? v2PlanNewSite_(diary, salesman, site, activity, now, saveId || '') : null;
+    const v2 = schemaV2_(diary) ? v2PlanNewSite_(diary, salesman, site, activity, now, saveId || '', input) : null;
+    if (v2 && !v2.ok) return v2;
     const [[siteId], [activityId, ...extraIds]] = allocateIds_([
       { prefix: 'S', digits: 6, count: 1, nearby: sites.rows.map((r) => r.site_id).concat(activity.rows.map((r) => r.site_id)),
         seed: () => columnValues_(activity.sheet, activity.columns.site_id) },
@@ -583,7 +597,7 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     gate.begin({ siteId, ids: [activityId, ...extraIds] });
     writesV2_(v2, siteId, () => appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]));
     appendRows_(activity.sheet, created);
-    return { ok: true, site: cardOf_(row), warning, ...(site.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}) };
+    return { ok: true, site: repCardOf_(row), warning, ...(v2 && v2.party ? { party: v2.party } : {}), ...(site.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}) };
   });
 }
 
@@ -798,7 +812,7 @@ function anySiteRow_(sites, siteId) {
  * @param {Object<string, any>} row
  */
 function replyCard_(saver, row) {
-  const card = cardOf_(row);
+  const card = 'admin' in saver ? cardOf_(row) : repCardOf_(row);
   return 'admin' in saver ? { ...card, rep: tidyCode_(row.rep), region: text_(row.region) } : card;
 }
 
@@ -995,16 +1009,16 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     if (savedRow_(saved, salesman.rep, saveId)) {
       // Fix round 2: sent again with fields that differ from the site now (he edited the retry): he is told.
       const edited = checked.ok && (checked.changes.length > 0 || checked.other.length > 0);
-      return { ok: true, site: cardOf_(row), warning: noWarning_(), ...(edited ? { notice: ALREADY_SAVED_MESSAGE } : {}) };
+      return { ok: true, site: repCardOf_(row), warning: noWarning_(), ...(edited ? { notice: ALREADY_SAVED_MESSAGE } : {}) };
     }
-    const unsure = unsureReply_(gate, redo, () => cardOf_(row));
+    const unsure = unsureReply_(gate, redo, () => repCardOf_(row));
     if (unsure) return unsure;
     if (!checked.ok) return checked;
     const fields = checked.fields;
     const next = { name: fields.contactName, phone: fields.phone };
     const nowMain = { name: before.contactName, phone: before.phone };
     if (contactMovedUnder_(input.seen, nowMain) && !sameMain_(next, nowMain)) {
-      return { ok: false, changed: true, message: CHANGED_MESSAGE, site: cardOf_(row) };
+      return { ok: false, changed: true, message: CHANGED_MESSAGE, site: repCardOf_(row) };
     }
     let warning = { team: false, mine: /** @type {string[]} */ ([]) };
     if (fields.phone && fields.phone !== before.phone) {
@@ -1047,7 +1061,7 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
     appendRows_(activity.sheet, rows); // last: the marker
     return {
-      ok: true, site: cardOf_({ ...row, ...cells }), warning,
+      ok: true, site: repCardOf_({ ...row, ...cells }), warning,
       ...(fields.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}),
     };
   });
@@ -1071,15 +1085,17 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readActivityTail_(diary, Infinity);
     const row = hisRow_(sites, siteId, salesman.rep);
-    if (!redo && savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
-    const unsure = unsureReply_(gate, redo, () => cardOf_(row));
+    if (!redo && savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId)) return { ok: true, site: repCardOf_(row) };
+    const unsure = unsureReply_(gate, redo, () => repCardOf_(row));
     if (unsure) return unsure;
     const before = currentSiteOf_(row);
     const checked = checkSnooze_(input, before, dayKey_(now));
     if (!checked.ok) return checked;
+    // Spec 017 M3 (S17-3): the v2 page asks before a 3rd empty push (it sends `v2`); a snooze never gets past that here.
+    if (input.v2 === true && schemaV2_(diary) && countOf_(row.push_count) >= ZOMBIE_PUSHES) return zombieReply_(row);
     if (checked.already) {
       // Nothing to write (e.g. he snoozed it on another phone): he gets the card as it is.
-      return { ok: true, site: cardOf_(row), notice: `Follow-up is already ${shortDay_(before.followUp)}.` };
+      return { ok: true, site: repCardOf_(row), notice: `Follow-up is already ${shortDay_(before.followUp)}.` };
     }
     const followUp = dayStart_(checked.followUp);
     /** @type {Object<string, any>} */
@@ -1096,7 +1112,7 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     gate.begin({ siteId, ids });
     writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, cells));
     appendRows_(activity.sheet, snoozed); // last: the marker
-    return { ok: true, site: cardOf_({ ...row, ...cells }) };
+    return { ok: true, site: repCardOf_({ ...row, ...cells }) };
   });
 }
 
@@ -1120,8 +1136,8 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
     const activity = readActivityTail_(diary, Infinity);
     const row = hisRow_(sites, siteId, salesman.rep);
     const saved = savedRows_(activity, salesman.rep, saveId);
-    if (savedRow_(saved, salesman.rep, saveId)) return { ok: true, site: cardOf_(row), ...alreadyNotice_(saved, salesman.rep, saveId, input) };
-    const unsure = unsureReply_(gate, false, () => cardOf_(row));
+    if (savedRow_(saved, salesman.rep, saveId)) return { ok: true, site: repCardOf_(row), ...alreadyNotice_(saved, salesman.rep, saveId, input) };
+    const unsure = unsureReply_(gate, false, () => repCardOf_(row));
     if (unsure) return unsure;
     const checked = checkOrder_(input, currentSiteOf_(row));
     if (!checked.ok) return checked;
@@ -1146,7 +1162,7 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
     gate.begin({ siteId, ids });
     writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells)));
     appendRows_(activity.sheet, ordered); // last: the marker
-    return { ok: true, site: cardOf_({ ...row, ...cells }) };
+    return { ok: true, site: repCardOf_({ ...row, ...cells }) };
   });
 }
 

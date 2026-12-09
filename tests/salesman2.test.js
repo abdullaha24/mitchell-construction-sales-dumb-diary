@@ -1,0 +1,260 @@
+'use strict';
+// Spec 017 M3, the server side of the salesman's v2 page: repLoad's v2 payload, Log outcome with the honest-work rules
+// (empty push = Snooze, zombie), orders (new customer, direct, order day, fix, cancel), customers, party history, one
+// salesman never reaching another's data (ADR-0004), saves idempotent per save ID, and the v17-shaped saves still working
+// after the migration. The world: the browser checks' fake sheets moved to v2 by the real migration.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const W = require('./browser/v2-world');
+
+const AUR = 'b'.repeat(64);
+const plain = (x) => JSON.parse(JSON.stringify(x));
+let n = 0;
+const sid = () => `save${String(++n).padStart(6, '0')}abcd`;
+const world = (opts) => {
+  const w = W.buildV2World(opts);
+  w.addRow('Links', { role: 'rep', rep: 'AUR', token: AUR, active: true, issued_at: new Date() });
+  return w;
+};
+const site = (w, id) => w.rows('Sites').find((r) => r.site_id === id);
+const acts = (w) => w.rows('Activity');
+const day = (off) => W.addDays(W.TODAY, off);
+
+test('repLoad on a v2 sheet: his customers, sites and orders only, the tags, the version; a v17 sheet is unchanged', () => {
+  const v17 = W.buildWorld();
+  const old = plain(v17.s.repLoad(W.RIA));
+  assert.equal(old.v2, undefined);
+  assert.equal(old.appVersion, undefined);
+  const w = world();
+  const r = plain(w.s.repLoad(W.RIA));
+  assert.equal(r.v2, 1);
+  assert.match(r.appVersion, /^\d+\.\d+$/);
+  assert.match(r.appUrl, /^https:\/\/script\.google\.com\//);
+  assert.ok(r.sites.every((s) => s.id !== 'S000006'), "AUR's site is not here");
+  const mine = new Set(w.rows('Parties').filter((p) => p.rep === 'RIA').map((p) => p.party_id));
+  assert.deepEqual(new Set(r.parties.map((p) => p.id)), mine);
+  assert.ok(r.orders.length >= 3 && r.orders.every((o) => mine.has(o.party)));
+  assert.ok(r.outcomeTags.includes('Met on site'));
+  assert.equal(r.rules.zombiePushes, 3);
+  assert.equal(r.sites.find((s) => s.id === 'S000007').pushes, 3);
+  const aur = plain(w.s.repLoad(AUR));
+  assert.deepEqual(aur.sites.map((s) => s.id), ['S000006']);
+  assert.ok(aur.orders.every((o) => !mine.has(o.party)));
+  });
+
+test('doGet serves the v2 page only once the sheet is on v2', () => {
+  const before = W.buildWorld();
+  const after = world();
+  assert.ok(!before.s.doGet({ parameter: { k: W.RIA } }).getContent().includes('Log outcome'));
+  assert.ok(after.s.doGet({ parameter: { k: W.RIA } }).getContent().includes('Log outcome'));
+});
+
+test('an empty date push is saved as a Snooze: no work, one more push, and he is told', () => {
+  const w = world();
+  const before = site(w, 'S000001');
+  const r = plain(w.s.repUpdateSite(W.RIA, 'S000001', { outcome: 'met', followUp: day(3), saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(r.demoted, true);
+  assert.match(r.notice, /Saved as Snooze/);
+  const after = site(w, 'S000001');
+  assert.equal(after.push_count, 1);
+  assert.equal(after.worked_at.getTime(), before.worked_at.getTime(), 'worked_at never moves');
+  assert.equal(after.last_note, before.last_note);
+  assert.equal(acts(w).slice(-1)[0].action, 'snooze');
+});
+
+test('real work: Met with a tag or a note, No answer; they reset the pushes, set worked_at and last_outcome', () => {
+  const w = world();
+  w.setCells('Sites', 'site_id', 'S000001', { push_count: 2 });
+  let r = plain(w.s.repUpdateSite(W.RIA, 'S000001', { outcome: 'met', tag: 'Rate shared', followUp: day(3), saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(r.demoted, undefined);
+  let row = site(w, 'S000001');
+  assert.equal(row.last_outcome, 'Rate shared');
+  assert.ok(row.push_count === 0 || row.push_count === '');
+  assert.ok(row.worked_at.getTime() > Date.now() - 60000);
+  const last = acts(w).slice(-1)[0];
+  assert.deepEqual([last.action, last.outcome_tag], ['update', 'Rate shared']);
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000002', { outcome: 'noanswer', followUp: day(1), saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.ok(site(w, 'S000002').no_answer_at !== '');
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000005', { outcome: 'met', note: 'met the owner', followUp: day(7), saveId: sid() }));
+  assert.equal(site(w, 'S000005').last_note, 'met the owner');
+  // an unknown tag is refused
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000005', { outcome: 'met', tag: 'Made up', followUp: day(3), saveId: sid() }));
+  assert.equal(r.ok, false);
+});
+
+test('a zombie (pushed 3 times) needs "still alive" and a tag; Snooze is refused outright', () => {
+  const w = world();
+  const input = { outcome: 'met', followUp: day(3) };
+  let r = plain(w.s.repUpdateSite(W.RIA, 'S000007', { ...input, saveId: sid() }));
+  assert.deepEqual([r.ok, r.zombie], [false, true]);
+  assert.equal(site(w, 'S000007').push_count, 3, 'nothing written');
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000007', { ...input, alive: true, saveId: sid() }));
+  assert.equal(r.ok, false);
+  assert.match(r.message, /tag/);
+  r = plain(w.s.repSnoozeSite(W.RIA, 'S000007', { followUp: 'tomorrow', v2: true, saveId: sid() }));
+  assert.deepEqual([r.ok, r.zombie], [false, true]);
+  // a v17-shaped snooze (no v2 flag) still goes
+  r = plain(w.s.repSnoozeSite(W.RIA, 'S000007', { followUp: 'tomorrow', saveId: sid() }));
+  assert.equal(r.ok, true);
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000007', { ...input, alive: true, tag: 'Decision pending', followUp: day(3), saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.ok([0, ''].includes(site(w, 'S000007').push_count));
+  // a stage move needs no question
+  w.setCells('Sites', 'site_id', 'S000007', { push_count: 4 });
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000007', { outcome: 'sample', followUp: day(3), saveId: sid() }));
+  assert.equal(r.ok, true);
+});
+
+test('Won order via Log outcome: a pipeline order, the site closes; Lost needs a reason; a stale stage is refused', () => {
+  const w = world();
+  const orders = w.rows('Orders').length;
+  let r = plain(w.s.repUpdateSite(W.RIA, 'S000002', { outcome: 'won', value: '450000', terms: 'Credit', products: ['Tile Grouts'], fromStage: 'Rate Quoted', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(r.site.stage, 'Won (Order)');
+  const o = w.rows('Orders').slice(-1)[0];
+  assert.deepEqual([w.rows('Orders').length, o.source, o.site_id, o.value_rs, o.products], [orders + 1, 'pipeline', 'S000002', 450000, 'Tile Grouts']);
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000005', { outcome: 'lost', followUp: '', saveId: sid() }));
+  assert.equal(r.ok, false);
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000005', { outcome: 'lost', lostReason: 'Price Too High', saveId: sid() }));
+  assert.equal(r.ok, true);
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000001', { outcome: 'quote', value: '5000', terms: 'Cash', followUp: day(3), fromStage: 'Rate Quoted', saveId: sid() }));
+  assert.equal(r.changed, true);
+});
+
+test('a save is never run twice for one save ID', () => {
+  const w = world();
+  const input = { outcome: 'met', tag: 'Met on site', followUp: day(3), saveId: sid() };
+  assert.equal(plain(w.s.repUpdateSite(W.RIA, 'S000001', input)).ok, true);
+  const rows = acts(w).length;
+  assert.equal(plain(w.s.repUpdateSite(W.RIA, 'S000001', input)).ok, true);
+  assert.equal(acts(w).length, rows);
+  const order = { partyId: w.partyOf('S000003'), value: '1000', terms: 'Cash', saveId: sid() };
+  w.s.repAddOrder(W.RIA, order);
+  const count = w.rows('Orders').length;
+  w.s.repAddOrder(W.RIA, order);
+  assert.equal(w.rows('Orders').length, count);
+});
+
+test('orders: direct, repeat, order day rules, a new customer in the same save, a site that wins', () => {
+  const w = world();
+  const party = w.partyOf('S000003');
+  let r = plain(w.s.repAddOrder(W.RIA, { partyId: party, value: '12,000', terms: 'Cash', products: ['Tile Grouts'], orderDay: 'yesterday', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.order.day, r.order.source], [day(-1), 'repeat']);
+  assert.equal(plain(w.s.repAddOrder(W.RIA, { partyId: party, value: '1', terms: 'Cash', orderDay: day(-7), saveId: sid() })).ok, true);
+  assert.equal(plain(w.s.repAddOrder(W.RIA, { partyId: party, value: '1', terms: 'Cash', orderDay: day(-8), saveId: sid() })).ok, false);
+  assert.equal(plain(w.s.repAddOrder(W.RIA, { partyId: party, value: '1', terms: 'Cash', orderDay: day(1), saveId: sid() })).ok, false);
+  // a new customer
+  const parties = w.rows('Parties').length;
+  r = plain(w.s.repAddOrder(W.RIA, { party: { name: 'New Builders', buyerType: 'Dealer', contactName: 'Zed', phone: '0345 9990001' }, value: '50000', terms: 'Credit', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(w.rows('Parties').length, parties + 1);
+  assert.equal(r.order.source, 'direct');
+  assert.equal(r.party.name, 'New Builders');
+  // the same number again joins the customer
+  r = plain(w.s.repAddOrder(W.RIA, { party: { name: 'Other name', buyerType: 'Dealer', phone: '03459990001' }, value: '60000', terms: 'Cash', saveId: sid() }));
+  assert.equal(w.rows('Parties').length, parties + 1);
+  assert.equal(r.order.source, 'repeat');
+  assert.equal(plain(w.s.repAddOrder(W.RIA, { party: { name: 'No number', buyerType: 'Dealer' }, value: '1', terms: 'Cash', saveId: sid() })).ok, false);
+  // a site that wins
+  r = plain(w.s.repAddOrder(W.RIA, { partyId: w.partyOf('S000002'), siteId: 'S000002', value: '450000', terms: 'Credit', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(r.order.source, 'pipeline');
+  assert.equal(r.site.stage, 'Won (Order)');
+});
+
+test('fix and cancel: his own orders only, any time; each writes an Activity row; a cancelled order counts nowhere', () => {
+  const w = world();
+  const mine = w.rows('Orders').find((o) => o.order_id === 'O900001');
+  let r = plain(w.s.repFixOrder(W.RIA, 'O900001', { value: '90000', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(r.order.value, 90000);
+  assert.equal(acts(w).slice(-1)[0].action, 'order_edited');
+  assert.equal(plain(w.s.repFixOrder(W.RIA, 'O900001', { orderDay: day(-9), saveId: sid() })).ok, false);
+  // another salesman can neither fix nor cancel it, and gets the same neutral answer as for a missing one
+  const a = plain(w.s.repFixOrder(AUR, 'O900001', { value: '1', saveId: sid() }));
+  const b = plain(w.s.repFixOrder(AUR, 'O999999', { value: '1', saveId: sid() }));
+  assert.deepEqual(a, b);
+  assert.equal(plain(w.s.repCancelOrder(AUR, 'O900001', { saveId: sid() })).ok, false);
+  r = plain(w.s.repCancelOrder(W.RIA, 'O900001', { saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(w.rows('Orders').find((o) => o.order_id === 'O900001').status, 'cancelled');
+  assert.equal(acts(w).slice(-1)[0].action, 'order_cancelled');
+  assert.ok(!plain(w.s.repLoad(W.RIA)).orders.some((o) => o.id === 'O900001'));
+  assert.ok(mine);
+});
+
+test('+ Site: for one of his customers or a new one; never another salesman\'s customer', () => {
+  const w = world();
+  const party = w.partyOf('S000003');
+  const base = { name: 'Second Site', buyerType: 'Dealer', contactName: 'Asif', phone: '0345 1234000', products: [], stage: 'Visited / Lead', followUp: day(1) };
+  let r = plain(w.s.repAddSite(W.RIA, { ...base, partyId: party, saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(site(w, r.site.id).party_id, party);
+  assert.equal(r.site.party, party);
+  const parties = w.rows('Parties').length;
+  r = plain(w.s.repAddSite(W.RIA, { ...base, name: 'Fresh Site', partyName: 'Fresh Customer', phone: '0300 5550001', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(w.rows('Parties').length, parties + 1);
+  assert.equal(r.party.name, 'Fresh Customer');
+  const theirs = w.partyOf('S000006');
+  assert.equal(plain(w.s.repAddSite(W.RIA, { ...base, partyId: theirs, saveId: sid() })).ok, false);
+  assert.equal(plain(w.s.repAddOrder(W.RIA, { partyId: theirs, value: '1', terms: 'Cash', saveId: sid() })).ok, false);
+  // a v17-shaped site (no partyId) still works and joins a customer by number
+  r = plain(w.s.repAddSite(W.RIA, { ...base, name: 'Old Shape', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(site(w, r.site.id).party_id, party);
+});
+
+test('customers: add, edit (the sites with the old number follow), a number is not removed, never another salesman\'s', () => {
+  const w = world();
+  const party = w.partyOf('S000001');
+  let r = plain(w.s.repAddParty(W.RIA, { name: 'Solo Customer', buyerType: 'Dealer', contactName: 'Q', phone: '0300 7770001', saveId: sid() }));
+  assert.equal(r.ok, true);
+  r = plain(w.s.repAddParty(W.RIA, { name: 'Solo Again', buyerType: 'Dealer', phone: '0300 7770001', saveId: sid() }));
+  assert.equal(r.existing, true);
+  r = plain(w.s.repEditParty(W.RIA, party, { name: 'Renamed', buyerType: 'Dealer', contactName: 'Asif', phone: '0300 1234999', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(r.party.phone, '923001234999');
+  assert.equal(site(w, 'S000001').contact_phone, '923001234999', 'the site that carried the old number follows');
+  assert.equal(acts(w).slice(-1)[0].action, 'party_edited');
+  assert.equal(plain(w.s.repEditParty(W.RIA, party, { name: 'Renamed', buyerType: 'Dealer', contactName: 'Asif', phone: '', saveId: sid() })).ok, false);
+  assert.equal(plain(w.s.repEditParty(AUR, party, { name: 'X', buyerType: 'Dealer', phone: '0300 1', saveId: sid() })).ok, false);
+  // "new person": the old contact stays as an earlier contact and the sites keep theirs
+  r = plain(w.s.repEditParty(W.RIA, party, { name: 'Renamed', buyerType: 'Dealer', contactName: 'Bilal', phone: '0300 2222222', newPerson: true, saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.equal(r.party.earlier.length, 1);
+  assert.equal(site(w, 'S000001').contact_phone, '923001234999');
+});
+
+test('party history: his customer\'s rows (sites and orders), 10 at a time; nothing for another salesman\'s', () => {
+  const w = world();
+  const party = w.partyOf('S000003');
+  w.s.repAddOrder(W.RIA, { partyId: party, value: '5000', terms: 'Cash', saveId: sid() });
+  const r = plain(w.s.repPartyHistory(W.RIA, party));
+  assert.equal(r.ok, true);
+  assert.ok(r.rows.some((x) => /Order Rs\. 5,000|Order/.test(x.t)));
+  assert.deepEqual(plain(w.s.repPartyHistory(AUR, party)), { ok: true, rows: [], more: false });
+  assert.throws(() => w.s.repPartyHistory(W.ADMIN, party), /doesn't work/);
+});
+
+test('v17-shaped saves still work on the migrated sheet (old pages and waiting saves at cutover)', () => {
+  const w = world();
+  let r = plain(w.s.repUpdateSite(W.RIA, 'S000001', { stage: 'Visited / Lead', followUp: day(3), note: 'Met', phone: '', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.match(r.appVersion, /^\d+\.\d+$/, 'and they tell an old page there is a new version');
+  r = plain(w.s.repSnoozeSite(W.RIA, 'S000005', { followUp: '3days', saveId: sid() }));
+  assert.equal(r.ok, true);
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000002', { stage: 'Won (Order)', value: '450000', terms: 'Credit', followUp: '', note: '', phone: '', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.ok(w.rows('Orders').some((o) => o.site_id === 'S000002' && o.source === 'pipeline'));
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000002', { order: { value: '1000', terms: 'Cash' }, note: '', saveId: sid() }));
+  assert.equal(r.ok, true);
+  assert.ok(w.rows('Orders').some((o) => o.site_id === 'S000002' && o.source === 'repeat'));
+  // an outcome save on a sheet that is not on v2 is refused (a page that is too new)
+  const v17 = W.buildWorld();
+  assert.equal(plain(v17.s.repUpdateSite(W.RIA, 'S000001', { outcome: 'met', tag: 'x', followUp: day(3), saveId: sid() })).ok, false);
+});

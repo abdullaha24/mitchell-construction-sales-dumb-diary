@@ -48,17 +48,36 @@ const HISTORY_SCAN = 6000;
  * @returns {{ rows: Array<{ id: string, t: string }>, more: boolean, next?: string }}
  */
 function siteHistory_(diary, row, rep, before) {
+  const created = isDate_(row.created_at) && !isNaN(row.created_at.getTime()) ? row.created_at.getTime() : Infinity;
+  return scanHistory_(diary, new Set([text_(row.site_id)]), '', created, rep, before);
+}
+
+/**
+ * The history lines of some sites (and, spec 017 M3, of one party: its `Activity.party_id` rows too: an order with no
+ * site, a customer's details), by the same bottom-up block scan as ever (never the whole tab).
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {Set<string>} siteIds the sites whose rows are wanted
+ * @param {string} partyId '' for none
+ * @param {number} createdMs the earliest time any wanted row can have (when the site / party was made); Infinity: no limit
+ * @param {string} rep
+ * @param {any} before
+ * @returns {{ rows: Array<{ id: string, t: string }>, more: boolean, next?: string }}
+ */
+function scanHistory_(diary, siteIds, partyId, createdMs, rep, before) {
   const tabName = DIARY_TABS.activity;
   const sheet = diary.getSheetByName(tabName);
   if (!sheet) throw new Error(`The Sales Diary sheet has no '${tabName}' tab. Run Check setup.`);
   const width = Math.max(sheet.getLastColumn(), 1);
-  const found = findColumns_(sheet.getRange(1, 1, 1, width).getValues(), DIARY_HEADERS[tabName], tabName);
+  const header = sheet.getRange(1, 1, 1, width).getValues();
+  const found = findColumns_(header, DIARY_HEADERS[tabName], tabName);
   if (!found.ok) throw new Error(found.message);
+  addV2Columns_(header[0], tabName, found.columns);
   const c = found.columns;
-  const from = Math.min(c.activity_id, c.timestamp, c.site_id);
-  const span = Math.max(c.activity_id, c.timestamp, c.site_id) - from + 1;
-  const id = text_(row.site_id);
-  const stop = isDate_(row.created_at) && !isNaN(row.created_at.getTime()) ? row.created_at.getTime() - ACTIVITY_SKEW_MS : -Infinity;
+  const wantParty = !!partyId && c.party_id !== undefined;
+  const need = [c.activity_id, c.timestamp, c.site_id].concat(wantParty ? [c.party_id] : []);
+  const from = Math.min(...need);
+  const span = Math.max(...need) - from + 1;
+  const stop = createdMs === Infinity ? -Infinity : createdMs - ACTIVITY_SKEW_MS;
   const below = typeof before === 'string' && /^A\d+$/.test(before) ? Number(before.slice(1)) : Infinity;
   // More after the cap: '@<sheet row>' goes on above the rows already looked at (rows are only ever added below).
   const above = typeof before === 'string' && /^@\d+$/.test(before) ? Number(before.slice(1)) : Infinity;
@@ -78,7 +97,7 @@ function siteHistory_(diary, row, rep, before) {
       if (!isDate_(when) || isNaN(when.getTime()) || !/^A\d+$/.test(activityId)) continue;
       if (when.getTime() < stop) past = true;
       if (Number(activityId.slice(1)) >= below) continue;
-      if (text_(lines[i][c.site_id - from]) === id) hits.push(top + i);
+      if (siteIds.has(text_(lines[i][c.site_id - from])) || (wantParty && text_(lines[i][c.party_id - from]) === partyId)) hits.push(top + i);
     }
     if (past) { done = true; break; }
     bottom = top - 1;
@@ -112,6 +131,7 @@ function historyLine_(line, c, rep) {
   let note = text_(line[c.note]).replace(/\s+/g, ' ');
   if (by === ADMIN_ACTOR && note.startsWith(ADMIN_NOTE_PREFIX)) note = note.slice(ADMIN_NOTE_PREFIX.length);
   note = note.replace(/\b92(3\d{2})(\d{7})\b/g, '0$1 $2');
+  const tag = c.outcome_tag === undefined ? '' : text_(line[c.outcome_tag]);
   let what = '';
   if (action === 'created') what = `New site${to && to !== FIRST_STAGE ? ` · ${[to, money].filter(Boolean).join(' ')}` : ''}`;
   else if (action === 'stage_change') what = [to, money].filter(Boolean).join(' ');
@@ -119,9 +139,14 @@ function historyLine_(line, c, rep) {
   else if (action === 'snooze') what = followUp ? `Snoozed to ${weekdayDay_(followUp)}` : 'Snoozed';
   else if (action === 'details') { what = `Details: ${note}`; note = ''; }
   else if (action === 'contact') { what = note; note = ''; }
-  else what = money || (note ? '' : followUp ? `Follow-up ${weekdayDay_(followUp)}` : 'Update');
+  else if (action === 'party_created') { what = `Customer added${note ? `: ${note}` : ''}`; note = ''; }
+  else if (action === 'party_edited') { what = `Customer details: ${note}`; note = ''; }
+  else if (action === 'order_edited') { what = `Order changed: ${note}`; note = ''; }
+  else if (action === 'order_cancelled') { what = `Order cancelled: ${note}`; note = ''; }
+  else if (action === 'handover') { what = `Handed over: ${note}`; note = ''; }
+  else what = money || (note || tag ? '' : followUp ? `Follow-up ${weekdayDay_(followUp)}` : 'Update');
   const lost = (action === 'created' || action === 'stage_change') ? text_(line[c.lost_reason]) : '';
   const who = by === rep ? '' : `by ${by === ADMIN_ACTOR ? 'Admin' : by}`;
   const day = dayText_(line[c.timestamp]);
-  return [day ? weekdayDay_(day) : '', what, lost, note, who].filter(Boolean).join(' · ');
+  return [day ? weekdayDay_(day) : '', what, tag, lost, note, who].filter(Boolean).join(' · ');
 }
