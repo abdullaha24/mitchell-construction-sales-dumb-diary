@@ -323,10 +323,18 @@ function writeRowPatch_(tab, row, values, textHeaders = []) {
     if (last && bridge) last.end = run.end;
     else joined.push({ start: run.start, end: run.end });
   }
+  let landed = 0;
   for (const run of joined) {
     const line = [];
     for (let c = run.start; c <= run.end; c++) line.push(mine.has(c) ? mine.get(c) : was(c));
-    sheet.getRange(at, run.start + 1, 1, line.length).setValues([line]);
+    try {
+      sheet.getRange(at, run.start + 1, 1, line.length).setValues([line]);
+    } catch (e) {
+      // A later run failing after an earlier one landed: some of the row is written (the caller's pending entry stays).
+      if (landed > 0 && e && typeof e === 'object') /** @type {any} */ (e).partial = true;
+      throw e;
+    }
+    landed++;
   }
 }
 
@@ -524,8 +532,11 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     const lists = readTab_(diary, DIARY_TABS.lists);
     const done = savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId);
     if (done) return { ok: true, site: cardOf_(hisRow_(sites, text_(done.site_id), salesman.rep)), warning: noWarning_() };
-    const resumed = resumedReply_(gate, false, sites, activity, (r) => ({ ok: true, site: cardOf_(r), warning: noWarning_() }));
-    if (resumed) return resumed;
+    const unsure = unsureReply_(gate, false, () => {
+      const made = sites.rows.find((r) => text_(r.site_id) === (gate.pending || {}).siteId && tidyCode_(r.rep) === salesman.rep);
+      return made ? cardOf_(made) : undefined;
+    });
+    if (unsure) return unsure;
     const checked = checkNewSite_(input, choicesFor_(lists, salesman.region), dayKey_(now));
     if (!checked.ok) return checked;
     const site = checked.site;
@@ -554,8 +565,8 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
       value_rs: row.value_rs, payment_terms: row.payment_terms, lost_reason: site.lostReason,
       note: site.note, next_followup: followUp, save_id: saveId || '',
     }))];
-    gate.begin({ kind: 'site', siteId, at: now.getTime(), rows: created });
-    appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]);
+    gate.begin({ siteId, ids: [activityId] });
+    gate.first(() => appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]));
     appendRows_(activity.sheet, created);
     return { ok: true, site: cardOf_(row), warning, ...(site.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}) };
   });
@@ -583,111 +594,78 @@ function areasAfter_(lists, salesman, added) {
  */
 
 /**
- * What a save gets to guard against a half-done write (spec 017 fix rounds 2-3). Right before its first
- * write a save calls `begin(plan)`: a **durable** Script Properties entry `pending:<who>:<saveId>` holds
- * the save's plan (its site and the intended cells, `at` its time, and the `Activity` rows to append). It
- * is deleted when the save is done. A retry that finds it (`pending`) and no `Activity` row of the save
- * runs resumePending_: completes the save if its Sites side landed, or runs it normally if nothing did.
- * @typedef {{ kind: 'site' | 'patch', siteId: string, at: Date | number, cells?: Object<string, any>, rows?: any[][] }} PendingPlan
- * @typedef {{ pending: Object<string, any> | null, begin: (plan: PendingPlan) => void, clear: () => void, began: boolean }} Gate
+ * What a save gets to guard against a half-done write (spec 017 fix round 4: never guess what landed).
+ * Right before its first write a save calls `begin({ siteId, ids })`: a **durable** Script Property
+ * `pending:<who>:<saveId>` (time, site and `Activity` IDs; a few dozen bytes). `first(write)` runs the
+ * save's first write: if it throws before anything landed the entry is deleted (the retry runs normally);
+ * if something landed (a later write, or a patch that half-landed: `error.partial`) the entry stays. A
+ * done save deletes it. A retry that finds it and no `Activity` row of the save is never run again
+ * under that save ID: unsureReply_ answers with the site as the sheet has it.
+ * @typedef {{ siteId: string, ids?: string[] }} PendingPlan
+ * @typedef {{ pending: Object<string, any> | null, begin: (plan: PendingPlan) => void, first: (write: () => void) => void, began: boolean }} Gate
  */
 
-/** The reply to a save that may be half done and can't be completed: the page shows it as "not saved". */
+/** The reply to a save that may be half done: the page shows it as "not saved" and the site as it is. */
 const NOT_SURE_MESSAGE = 'Not sure it was saved. Open it to check.';
-/** A pending entry is kept at most this long (purged when the next one is made), and under Script Properties' 9 KB value limit. */
-const PENDING_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
-const PENDING_MAX_CHARS = 8000;
-
-/** @param {any} v a cell value, made JSON-safe (a Date is kept as { $d: ms }) */
-function packCell_(v) { return isDate_(v) ? { $d: v.getTime() } : v; }
-/** @param {any} v */
-function unpackCell_(v) { return v && typeof v === 'object' && '$d' in v ? new Date(v.$d) : v; }
+/** A pending entry is kept this long, then purged (once a day). */
+const PENDING_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+/** Script Properties holds 9 KB a value: the entry is far smaller, and cut to this many UTF-8 bytes just in case. */
+const PENDING_MAX_BYTES = 8000;
 
 /**
- * A pending entry as stored. Too big for one property (a very long note): only what is needed to
- * recognize the save is kept, and a retry says "Not sure" (it can't be completed safely).
- * @param {PendingPlan} plan
+ * The size of a text in UTF-8 bytes.
+ * @param {string} text
  */
-function pendingText_(plan) {
-  const at = plan.at instanceof Date || isDate_(plan.at) ? /** @type {Date} */ (plan.at).getTime() : plan.at;
-  const full = JSON.stringify({
-    kind: plan.kind, siteId: plan.siteId, at,
-    cells: Object.fromEntries(Object.entries(plan.cells || {}).map(([k, v]) => [k, packCell_(v)])),
-    rows: (plan.rows || []).map((r) => r.map(packCell_)),
-  });
-  return full.length <= PENDING_MAX_CHARS ? full : JSON.stringify({ kind: plan.kind, siteId: plan.siteId, at, big: true });
+function utf8Bytes_(text) {
+  let n = 0;
+  for (const ch of text) {
+    const c = /** @type {number} */ (ch.codePointAt(0));
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return n;
 }
 
 /**
- * Deletes pending entries older than PENDING_KEEP_MS (a save that never came back), one pass over the keys.
+ * A pending entry as stored.
+ * @param {PendingPlan} plan
+ * @param {number} nowMs
+ */
+function pendingText_(plan, nowMs) {
+  const text = JSON.stringify({ at: nowMs, siteId: plan.siteId, ids: (plan.ids || []).filter(Boolean) });
+  return utf8Bytes_(text) <= PENDING_MAX_BYTES ? text : JSON.stringify({ at: nowMs });
+}
+
+/**
+ * Deletes pending entries older than PENDING_KEEP_MS (a save that never came back), but only once a day:
+ * the day it last ran is kept in `pending_purged`.
  * @param {GoogleAppsScript.Properties.Properties} props
  * @param {number} nowMs
  */
 function purgePending_(props, nowMs) {
+  const day = String(Math.floor(nowMs / 86400000));
+  if (props.getProperty('pending_purged') === day) return;
   for (const key of props.getKeys()) {
     if (!key.startsWith('pending:')) continue;
     let at = 0;
     try { at = Number(JSON.parse(props.getProperty(key) || '{}').at) || 0; } catch (e) { at = 0; }
     if (nowMs - at > PENDING_KEEP_MS) props.deleteProperty(key);
   }
+  props.setProperty('pending_purged', day);
 }
 
 /**
- * Looks at a stored pending entry's cell: does the row hold what the save intended?
- * @param {any} now what the row holds
- * @param {any} intended what the save wrote (as written: a text may start with the apostrophe)
- */
-function sameCell_(now, intended) {
-  /** @param {any} v */
-  const norm = (v) => (isDate_(v) ? v.getTime() : typeof v === 'string' ? v.replace(/^'/, '') : v === null || v === undefined ? '' : v);
-  return norm(now) === norm(intended);
-}
-
-/**
- * A retry of a save that began writing (gate.pending) and left no `Activity` row: did its Sites side
- * land? Yes: its `Activity` rows are appended now (the save is completed, once). No: the entry is
- * deleted and the save runs normally. Can't tell (entry too big): unsure. Call under the lock, after
- * the check for the save's own `Activity` rows.
- * @param {Gate} gate
- * @param {Tab} sites
- * @param {Tab} activity
- * @returns {{ row: Object<string, any> } | { unsure: true } | null}
- */
-function resumePending_(gate, sites, activity) {
-  const p = /** @type {any} */ (gate.pending);
-  if (!p) return null;
-  if (p.big || typeof p.siteId !== 'string') return { unsure: true };
-  const row = sites.rows.find((r) => text_(r.site_id) === p.siteId);
-  let landed = false;
-  if (row) {
-    const cells = Object.entries(p.cells || {});
-    landed = p.kind === 'site'
-      || (typeof p.at === 'number' && isDate_(row.updated_at) && row.updated_at.getTime() === p.at)
-      || (cells.length > 0 && cells.every(([header, v]) => sameCell_(row[header], unpackCell_(v))));
-  }
-  if (!row || !landed) {
-    gate.clear();
-    gate.pending = null;
-    return null;
-  }
-  const rows = /** @type {any[][]} */ (p.rows || []).map((r) => r.map(unpackCell_));
-  if (rows.length) appendRows_(activity.sheet, rows);
-  return { row };
-}
-
-/**
- * The reply of a save completed (or refused) from its pending entry, or null to go on normally.
+ * The reply of a retry whose save began writing but left no `Activity` row (gate.pending), or null to go
+ * on normally. Call under the lock, after the check for the save's own `Activity` rows. It never runs the
+ * save again: `site` is the site as the sheet has it now (if there is one that is his), so his page shows
+ * the truth, and `unsure: true` tells the page this save ID is dead.
  * @param {Gate} gate
  * @param {boolean} redo the 6-hour memory has this save: its pending entry is old news
- * @param {Tab} sites
- * @param {Tab} activity
- * @param {(row: Object<string, any>) => any} reply
+ * @param {() => any} card the site's card now, or undefined
  */
-function resumedReply_(gate, redo, sites, activity, reply) {
+function unsureReply_(gate, redo, card) {
   if (redo || !gate.pending) return null;
-  const r = resumePending_(gate, sites, activity);
-  if (!r) return null;
-  return 'unsure' in r ? { ok: false, message: NOT_SURE_MESSAGE } : reply(r.row);
+  const site = card();
+  return { ok: false, unsure: true, message: NOT_SURE_MESSAGE, ...(site ? { site } : {}) };
 }
 
 /**
@@ -723,7 +701,7 @@ function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
     if (pendingKey && !stored) {
       const kept = props.getProperty(pendingKey);
       if (kept) {
-        try { pending = JSON.parse(kept); } catch (e) { pending = { big: true }; }
+        try { pending = JSON.parse(kept); } catch (e) { pending = {}; }
       }
     }
     /** @type {Gate} */
@@ -731,11 +709,22 @@ function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
       pending, began: false,
       begin(plan) {
         if (!pendingKey) return;
-        purgePending_(props, Date.now());
-        props.setProperty(pendingKey, pendingText_(plan));
+        const nowMs = Date.now();
+        purgePending_(props, nowMs);
+        props.setProperty(pendingKey, pendingText_(plan, nowMs));
         gate.began = true;
       },
-      clear() { if (pendingKey) props.deleteProperty(pendingKey); },
+      first(write) {
+        try {
+          write();
+        } catch (e) {
+          // Nothing landed (the write failed whole): the retry is a plain first try. A patch that half-landed says so.
+          if (gate.began && !(e && /** @type {any} */ (e).partial)) {
+            try { props.deleteProperty(pendingKey); } catch (e2) { /* the entry stays: the retry is told "not sure" */ }
+          }
+          throw e;
+        }
+      },
     };
     const result = work(!!stored, gate);
     // Remember the save only once the sheet has really taken it.
@@ -826,8 +815,8 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     }
     const rep = tidyCode_(row.rep);
     const before = currentSiteOf_(row);
-    const resumed = resumedReply_(gate, redo, sites, activity, (r) => ({ ok: true, site: replyCard_(saver, r), warning: noWarning_() }));
-    if (resumed) return resumed;
+    const unsure = unsureReply_(gate, redo, () => replyCard_(saver, row));
+    if (unsure) return unsure;
     const merge = mergeTouched_(input, before, dayKey_(now));
     if (merge.conflict) {
       return { ok: false, changed: true, message: CHANGED_MESSAGE, site: replyCard_(saver, row) };
@@ -916,9 +905,8 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     if (contactNote) {
       rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId, contactNote, saveId));
     }
-    const written = textify_(cells);
-    gate.begin({ kind: 'patch', siteId: text_(row.site_id), at: now, cells: written, rows });
-    writeRowPatch_(sites, row, written, ['contact_phone']);
+    gate.begin({ siteId: text_(row.site_id), ids: [firstId, secondId] });
+    gate.first(() => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
     appendRows_(activity.sheet, rows);
     return {
       ok: true, site: replyCard_(saver, { ...row, ...cells }), warning,
@@ -985,8 +973,8 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
       const edited = checked.ok && (checked.changes.length > 0 || checked.other.length > 0);
       return { ok: true, site: cardOf_(row), warning: noWarning_(), ...(edited ? { notice: ALREADY_SAVED_MESSAGE } : {}) };
     }
-    const resumed = resumedReply_(gate, redo, sites, activity, (r) => ({ ok: true, site: cardOf_(r), warning: noWarning_() }));
-    if (resumed) return resumed;
+    const unsure = unsureReply_(gate, redo, () => cardOf_(row));
+    if (unsure) return unsure;
     if (!checked.ok) return checked;
     const fields = checked.fields;
     const next = { name: fields.contactName, phone: fields.phone };
@@ -1024,9 +1012,8 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
       rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId,
         contactNote_(next, main, false), saveId));
     }
-    const written = textify_(cells);
-    gate.begin({ kind: 'patch', siteId: text_(row.site_id), at: now, cells: written, rows });
-    writeRowPatch_(sites, row, written, ['contact_phone']);
+    gate.begin({ siteId: text_(row.site_id), ids: [firstId, secondId] });
+    gate.first(() => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
     appendRows_(activity.sheet, rows);
     return {
       ok: true, site: cardOf_({ ...row, ...cells }), warning,
@@ -1054,8 +1041,8 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
     const activity = readActivityTail_(diary, Infinity);
     const row = hisRow_(sites, siteId, salesman.rep);
     if (!redo && savedRow_(savedRows_(activity, salesman.rep, saveId), salesman.rep, saveId)) return { ok: true, site: cardOf_(row) };
-    const resumed = resumedReply_(gate, redo, sites, activity, (r) => ({ ok: true, site: cardOf_(r) }));
-    if (resumed) return resumed;
+    const unsure = unsureReply_(gate, redo, () => cardOf_(row));
+    if (unsure) return unsure;
     const before = currentSiteOf_(row);
     const checked = checkSnooze_(input, before, dayKey_(now));
     if (!checked.ok) return checked;
@@ -1070,8 +1057,8 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
       activity_id: activityId,
       timestamp: now, rep: salesman.rep, site_id: siteId, action: 'snooze', next_followup: followUp, save_id: saveId || '',
     }))];
-    gate.begin({ kind: 'patch', siteId, at: now, cells, rows: snoozed });
-    writeRowPatch_(sites, row, cells);
+    gate.begin({ siteId, ids: [activityId] });
+    gate.first(() => writeRowPatch_(sites, row, cells));
     appendRows_(activity.sheet, snoozed);
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });
@@ -1098,8 +1085,8 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
     const row = hisRow_(sites, siteId, salesman.rep);
     const saved = savedRows_(activity, salesman.rep, saveId);
     if (savedRow_(saved, salesman.rep, saveId)) return { ok: true, site: cardOf_(row), ...alreadyNotice_(saved, salesman.rep, saveId, input) };
-    const resumed = resumedReply_(gate, false, sites, activity, (r) => ({ ok: true, site: cardOf_(r) }));
-    if (resumed) return resumed;
+    const unsure = unsureReply_(gate, false, () => cardOf_(row));
+    if (unsure) return unsure;
     const checked = checkOrder_(input, currentSiteOf_(row));
     if (!checked.ok) return checked;
     /** @type {Object<string, any>} */
@@ -1117,9 +1104,8 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
       site_id: siteId, action: 'order', value_rs: checked.value, payment_terms: checked.terms, note: checked.note,
       save_id: saveId || '',
     }))];
-    const written = textify_(cells);
-    gate.begin({ kind: 'patch', siteId, at: now, cells: written, rows: ordered });
-    writeRowPatch_(sites, row, written);
+    gate.begin({ siteId, ids: [activityId] });
+    gate.first(() => writeRowPatch_(sites, row, textify_(cells)));
     appendRows_(activity.sheet, ordered);
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });

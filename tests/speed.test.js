@@ -318,14 +318,14 @@ function failActivityAppend(w) {
 }
 const pendingKeys = (w) => [...w.props._store.keys()].filter((k) => k.startsWith('pending:'));
 
-test('spec 017 fix round 3: a save whose Activity append failed after the Sites side landed is completed by its retry, exactly once (cache or no cache)', () => {
+test('spec 017 fix round 4: a save whose Activity append failed (the Sites side landed) is never run again: "Not sure" with the site as it is; a new save ID works', () => {
   for (const kind of ['order', 'add', 'update', 'snooze', 'edit']) {
     for (const forget of [false, true]) {
       const w = world({ activity: oldRows(10) });
       w.s.repLoad(RIA);
       if (kind === 'order') w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
-      const call = (id = 'half000001') => (kind === 'order' ? w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: id })
-        : kind === 'add' ? w.s.repAddSite(RIA, { name: 'Half', buyerType: 'Dealer', followUp: 'tomorrow', saveId: id })
+      const call = (id = 'half000001', extra = {}) => (kind === 'order' ? w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: id })
+        : kind === 'add' ? w.s.repAddSite(RIA, { name: 'Half', buyerType: 'Dealer', followUp: 'tomorrow', saveId: id, ...extra })
           : kind === 'snooze' ? w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: id })
             : kind === 'edit' ? w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', phone: '923001234567', saveId: id })
               : w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'q', saveId: id }));
@@ -333,26 +333,63 @@ test('spec 017 fix round 3: a save whose Activity append failed after the Sites 
       assert.throws(() => call(), /Something went wrong/, kind);
       undo();
       assert.equal(pendingKeys(w).length, 1, `${kind}: a durable pending entry`);
+      assert.ok(w.props._store.get(pendingKeys(w)[0]).length < 200, 'IDs and time only');
       const sitesRows = rowsIn(sitesOf(w));
       const actRows = rowsIn(activityOf(w));
       if (forget) w.cache._clear();
-      const again = plain(call());
-      assert.equal(again.ok, true, `${kind}: ${again.message}`);
-      assert.equal(rowsIn(sitesOf(w)), sitesRows, `${kind}: no second site row`);
-      assert.equal(rowsIn(activityOf(w)), actRows + (kind === 'edit' ? 1 : 1), `${kind}: its Activity row added once`);
-      assert.deepEqual(pendingKeys(w), [], `${kind}: the entry is gone`);
-      if (kind === 'order') assert.equal(sitesOf(w).getRange(2, SITES.indexOf('orders') + 1).getValues()[0][0], 1, 'one order');
-      if (kind === 'add') assert.equal(again.site.name, 'Half');
-      // and again (even with the cache gone): found in Activity, nothing more
-      w.cache._clear();
-      assert.equal(call().ok, true);
-      assert.equal(rowsIn(activityOf(w)), actRows + 1, `${kind}: never twice`);
-      assert.equal(rowsIn(sitesOf(w)), sitesRows);
+      for (let again = 0; again < 2; again++) {
+        const r = plain(call('half000001', { name: 'Edited half' })); // even re-saved with other content: never run again
+        assert.equal(r.ok, false, kind);
+        assert.equal(r.unsure, true);
+        assert.equal(r.message, 'Not sure it was saved. Open it to check.');
+        assert.ok(r.site && r.site.id, `${kind}: the site as the sheet has it`);
+        if (kind === 'add') assert.equal(r.site.name, 'Half', 'the half-made site, as it is');
+        assert.equal(rowsIn(sitesOf(w)), sitesRows, `${kind}: nothing more written`);
+        assert.equal(rowsIn(activityOf(w)), actRows, kind);
+      }
+      assert.equal(pendingKeys(w).length, 1, 'the entry stays (that save ID is dead)');
+      if (kind === 'order') assert.equal(sitesOf(w).getRange(2, SITES.indexOf('orders') + 1).getValues()[0][0], 1, 'the order counted once, not twice');
+      // He opens it and saves again: a new save ID, which runs normally.
+      if (kind === 'update' || kind === 'snooze') assert.equal(call('fresh000001').ok, true, kind);
     }
   }
 });
 
-test('spec 017 fix round 3: nothing landed (the new area could not be added): the retry runs normally, never "Not sure"', () => {
+test('spec 017 fix round 4: the FIRST write failing (nothing landed) deletes the entry: the retry runs normally; a patch that half-landed keeps it', () => {
+  for (const kind of ['add', 'update', 'order']) {
+    const w = world({ activity: oldRows(10) });
+    w.s.repLoad(RIA);
+    if (kind === 'order') w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
+    const call = () => (kind === 'order' ? w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'first00001' })
+      : kind === 'add' ? w.s.repAddSite(RIA, { name: 'First', buyerType: 'Dealer', followUp: 'tomorrow', saveId: 'first00001' })
+        : w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'q', saveId: 'first00001' }));
+    const sheet = sitesOf(w);
+    const real = sheet.getRange.bind(sheet);
+    sheet.getRange = (...args) => { const r = real(...args); if (args.length >= 3) r.setValues = () => { throw new Error('Service error: Spreadsheets'); }; return r; };
+    assert.throws(call, /Something went wrong/, kind);
+    sheet.getRange = real;
+    assert.deepEqual(pendingKeys(w), [], `${kind}: nothing landed: no entry`);
+    assert.equal(call().ok, true, `${kind}: the retry runs normally`);
+    assert.equal(rowsIn(sitesOf(w)), kind === 'add' ? 2 : 1);
+    if (kind === 'order') assert.equal(sitesOf(w).getRange(2, SITES.indexOf('orders') + 1).getValues()[0][0], 1);
+    assert.deepEqual(pendingKeys(w), []);
+  }
+  // A patch whose second run fails after the first landed: something is written, the entry stays, the retry is told "not sure".
+  const w = world({ activity: oldRows(10) });
+  w.s.repLoad(RIA);
+  w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'has a note', saveId: 'seed0000001' }); // a note (a text) now splits the snooze's two runs
+  const sheet = sitesOf(w);
+  const real = sheet.getRange.bind(sheet);
+  let n = 0;
+  sheet.getRange = (...args) => { const r = real(...args); if (args.length >= 3 && ++n === 2) r.setValues = () => { throw new Error('Service error: Spreadsheets'); }; return r; };
+  assert.throws(() => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'split000001' }), /Something went wrong/);
+  sheet.getRange = real;
+  assert.equal(pendingKeys(w).length, 1, 'half landed: the entry stays');
+  const r = plain(w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'split000001' }));
+  assert.deepEqual([r.ok, r.unsure], [false, true]);
+});
+
+test('spec 017 fix round 4: a failing new-area write leaves no entry (the retry runs normally); old entries are purged once a day', () => {
   const w = world({ activity: oldRows(10) });
   w.s.repLoad(RIA);
   const lists = w.diary.getSheetByName('Lists');
@@ -361,32 +398,18 @@ test('spec 017 fix round 3: nothing landed (the new area could not be added): th
   const call = () => w.s.repAddSite(RIA, { name: 'Area Site', buyerType: 'Dealer', followUp: 'tomorrow', area: 'New Colony', newArea: true, saveId: 'area000001' });
   assert.throws(call, /Something went wrong/);
   lists.getRange = real;
-  assert.equal(rowsIn(sitesOf(w)), 1, 'nothing written');
-  const ok = plain(call());
-  assert.equal(ok.ok, true, ok.message);
+  assert.deepEqual(pendingKeys(w), []);
+  assert.equal(plain(call()).ok, true);
   assert.equal(rowsIn(sitesOf(w)), 2);
-  // A pending entry whose Sites side never landed (it failed before the first write): the retry deletes it and runs normally.
-  const w2 = world({ activity: oldRows(10) });
-  w2.s.repLoad(RIA);
-  w2.props._store.set('pending:RIA:ghost00001', JSON.stringify({ kind: 'patch', siteId: 'S000001', at: 1, cells: { site_name: "'Nope" }, rows: [] }));
-  const r = plain(w2.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'ghost00001' }));
-  assert.equal(r.ok, true, r.message);
-  assert.deepEqual(pendingKeys(w2), []);
-  assert.equal(rowsIn(activityOf(w2)), 11, 'run once, normally');
-});
-
-test('spec 017 fix round 3: a pending entry too big to keep whole only says "Not sure"; old entries are purged by the next save', () => {
-  const w = world({ activity: oldRows(10) });
-  w.s.repLoad(RIA);
-  // (a plan over 8000 characters is stored as IDs only: `big`; no valid save is that long, so the entry is made by hand)
-  assert.equal(w.s.pendingText_({ kind: 'patch', siteId: 'S000001', at: 5, cells: { last_note: 'x'.repeat(9000) }, rows: [] }), '{"kind":"patch","siteId":"S000001","at":5,"big":true}');
-  w.props._store.set('pending:RIA:big0000001', JSON.stringify({ kind: 'patch', siteId: 'S000001', at: Date.now(), big: true }));
-  const again = plain(w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'q', saveId: 'big0000001' }));
-  assert.deepEqual([again.ok, again.message], [false, 'Not sure it was saved. Open it to check.']);
-  // an entry older than 14 days goes when the next save begins
-  w.props._store.set('pending:RIA:old0000001', JSON.stringify({ kind: 'patch', siteId: 'S000001', at: Date.now() - 15 * 24 * HOUR, rows: [] }));
+  // purge: once a day, entries older than 30 days (the saves above already purged today: let it be tomorrow)
+  w.props._store.delete('pending_purged');
+  w.props._store.set('pending:RIA:old0000001', JSON.stringify({ at: Date.now() - 31 * 24 * HOUR }));
+  w.props._store.set('pending:RIA:mid0000001', JSON.stringify({ at: Date.now() - 20 * 24 * HOUR }));
   assert.equal(w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'next000001' }).ok, true);
-  assert.deepEqual(pendingKeys(w), ['pending:RIA:big0000001'], 'the old one is purged, the recent one stays');
+  assert.deepEqual(pendingKeys(w), ['pending:RIA:mid0000001'], 'the 31-day-old one is purged, the 20-day-old stays');
+  w.props._store.set('pending:RIA:old0000002', JSON.stringify({ at: Date.now() - 40 * 24 * HOUR }));
+  assert.equal(w.s.repSnoozeSite(RIA, 'S000001', { followUp: '3days', saveId: 'next000002' }).ok, true);
+  assert.ok(pendingKeys(w).includes('pending:RIA:old0000002'), 'not looked at again the same day');
 });
 
 test('spec 017: a save writes the site row once and appends once: at most 2 writes (and one format call for a phone)', () => {
@@ -741,21 +764,21 @@ test('spec 017 fix round 2: writeRowPatch_ with a row that was not read by readT
   assert.deepEqual(w.writes(), ['setValues on Sites', 'setValues on Sites']);
 });
 
-test('spec 017 fix round 3: repSaveStatus finds a save of any age in a sorted tab; a save with a pending entry is never claimed not landed', () => {
+test('spec 017 fix round 4: repSaveStatus finds a save in a sorted tab; "certain" only within the pending entries\' life; a pending ID alone is non-committal', () => {
   const rows = denseRows(300);
-  rows[3][ACTIVITY.indexOf('save_id')] = 'ancient0001'; // 60 days ago... in a tab sorted newest first it is near the bottom either way
-  rows[3][ACTIVITY.indexOf('timestamp')] = ago(40 * 24 * HOUR);
+  rows[3][ACTIVITY.indexOf('save_id')] = 'ancient0001';
+  rows[3][ACTIVITY.indexOf('timestamp')] = ago(20 * 24 * HOUR);
   rows[250][ACTIVITY.indexOf('save_id')] = 'recent00001';
   for (const tab of [rows, rows.slice().reverse()]) {
     const w = world({ activity: tab });
-    const r = plain(w.s.repSaveStatus(RIA, ['ancient0001', 'recent00001', 'neverSent01'], Date.now() - 41 * 24 * HOUR));
+    const r = plain(w.s.repSaveStatus(RIA, ['ancient0001', 'recent00001', 'neverSent01'], Date.now() - 21 * 24 * HOUR));
     assert.deepEqual(r.landed.sort(), ['ancient0001', 'recent00001']);
     assert.equal(r.from, 0, 'certain');
-    const c = w.cost(() => w.s.repSaveStatus(RIA, ['neverSent02'], Date.now() - HOUR));
-    assert.equal(c.reads.Activity, undefined);
+    assert.equal(w.cost(() => w.s.repSaveStatus(RIA, ['neverSent02'], Date.now() - HOUR)).reads.Activity, undefined);
+    assert.equal(plain(w.s.repSaveStatus(RIA, ['neverSent01'], Date.now() - 40 * 24 * HOUR)).from, undefined, 'older than a pending entry lives: not claimed');
   }
   const w = world({ activity: oldRows(5) });
-  w.props._store.set('pending:RIA:half000001', JSON.stringify({ kind: 'patch', siteId: 'S000001', at: Date.now() }));
-  const r = plain(w.s.repSaveStatus(RIA, ['half000001'], Date.now() - HOUR));
-  assert.deepEqual(r, { ok: true, landed: [] }, 'no `from`: the page can only say "Not sure"');
+  w.props._store.set('pending:RIA:half000001', JSON.stringify({ at: Date.now(), siteId: 'S000001', ids: [] }));
+  const r = plain(w.s.repSaveStatus(RIA, ['half000001', 'neverSent01'], Date.now() - HOUR));
+  assert.deepEqual(r, { ok: true, landed: [], from: 0, unsure: ['half000001'] }, 'only that ID is unsure; the batch is still certain');
 });

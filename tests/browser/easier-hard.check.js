@@ -131,7 +131,7 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
 
   if (want('old')) {
     // P2 / S1 (review e1): a save that failed 6 hours ago, the 6-hour memory gone: Google looks it up in
-    // its history and it goes again (never "Not sure"); one from 15 days ago is looked up the same way (whole column) and goes again.
+    // its history and it goes again (never "Not sure"); one from 15 days ago is looked up the same way (whole column) and goes again; one from 35 days ago is "Not sure".
     console.error('case old');
     const P = await phone();
     let page = await P.tab();
@@ -149,11 +149,48 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
     await aged('Later Site', 'six hours ago', 6 * HOUR);
     await P.until('the 6-hour-old save landed', () => P.site('Later Site').last_note === 'six hours ago');
     await page.waitForFunction(() => !queue.length);
-    // Fix round 3: Google answers "which landed" from the whole save_id column, whatever the age, so a save from 15 days
-    // ago that never landed is known not to have: it goes again by itself (it was "Not sure" while only 14 days were searched).
+    // Fix round 4: Google answers "which landed" for certain only within the life of its pending entries (30 days, less a day):
+    // a save older than that is "Not sure" (15 days ago is still looked up and goes again).
     await aged('Due Today', 'fifteen days ago', 15 * 24 * HOUR);
     await P.until('the 15-day-old save, known not landed, went', () => P.site('Due Today').last_note === 'fifteen days ago');
     await page.waitForFunction(() => !queue.length);
+    await aged('Due Two', 'thirty-five days ago', 35 * 24 * HOUR);
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed' && /^Not sure/.test(queue[0].message));
+    assert.equal(await page.evaluate(() => queue[0].message), 'Not sure it was saved. Open it to check.');
+    assert.equal(P.site('Due Two').last_note === 'thirty-five days ago', false, 'never sent by itself');
+    // He checks it and saves it himself.
+    await page.click('#tab-all');
+    await P.card(page, 'Due Two').locator('.name').click();
+    await page.click('#save');
+    await P.until('he saved it', () => P.site('Due Two').last_note === 'thirty-five days ago');
+    await P.done();
+  }
+
+  if (want('halfmade')) {
+    // Spec 017 fix round 4: a save Google began and never finished (its pending entry is there, no Activity row) is never
+    // run again under that save ID: the page shows the site as the sheet has it, says "Not sure", and opening the card
+    // again gives the save a NEW save ID, which goes through.
+    console.error('case halfmade');
+    const P = await phone();
+    let page = await P.tab(FAST);
+    await page.waitForFunction(() => window.fresh);
+    await page.evaluate(OFF);
+    await update(page, P, 'Due Today', 'half made note');
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
+    const oldId = await page.evaluate(() => queue[0].id);
+    P.world.props._store.set(`pending:RIA:${oldId}`, JSON.stringify({ at: Date.now(), siteId: 'S000001', ids: [] }));
+    await page.evaluate(() => { window.__offline = false; });
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed' && /^Not sure/.test(queue[0].message), null, { timeout: 15000 });
+    assert.equal(await page.evaluate(() => queue[0].dead), 1, 'that save ID is dead');
+    assert.equal(P.site('Due Today').last_note, 'first visit', 'never run again');
+    assert.equal(P.rowsOf(oldId), 0);
+    // Opening it again: a new save ID, and Save goes through.
+    await P.card(page, 'Due Today').locator('.name').click();
+    const renewed = await page.evaluate(() => queue[0].state.saveId);
+    assert.notEqual(renewed, oldId, 'a new save ID');
+    await page.click('#save');
+    await P.until('he saved it again', () => P.site('Due Today').last_note === 'half made note');
+    assert.equal(P.rowsOf(renewed), 1);
     await P.done();
   }
 

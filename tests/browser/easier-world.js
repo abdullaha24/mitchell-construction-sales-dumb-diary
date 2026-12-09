@@ -68,12 +68,13 @@ function buildWorld() {
   }, { name: 'Sales Diary' });
   const metaData = makeSpreadsheet(metaDataTabs(), { readOnly: true, timeZone: META_TIME_ZONE, name: 'Meta-Data' });
   const cache = makeCacheService();
+  const props = makePropertiesService();
   const src = loadSrc({
-    PropertiesService: makePropertiesService(),
+    PropertiesService: props,
     SpreadsheetApp: makeSpreadsheetApp({ byId: { [SALES_DIARY_ID]: diary, [META_DATA_ID]: metaData } }),
     Utilities: makeUtilities(), LockService: makeLockService(), HtmlService: makeHtmlService(), CacheService: cache,
   });
-  return { s: src.sandbox, diary, cache };
+  return { s: src.sandbox, diary, cache, props };
 }
 
 // google.script.run → the real server code. __offline: no signal. __hold[name]: that call's reply waits (ms).

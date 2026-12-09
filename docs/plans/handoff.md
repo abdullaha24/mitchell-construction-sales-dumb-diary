@@ -42,7 +42,7 @@ owner OK first**):
      `ScriptProperties` (taken before any write of a save), `CacheService` dedup with, on a miss, a narrow
      read of `Activity`'s `save_id` column (`savedRows_`, order-independent; fix round 2) plus one 60-row block at the
      bottom for the ID guard (`readActivityTail_`); `lateRetry` no longer matters; a durable `pending:` Script Property
-     lets a retry complete a half-written save exactly once; 0 whole-`Activity` reads on saves,
+     (IDs and time) makes a retry of a half-written save answer "Not sure" with the site, never run twice; 0 whole-`Activity` reads on saves,
      batched `writeRowPatch_` (replacing cell-by-cell `setCells_`; two runs share one write only across
      known number / Date / blank cells, never a text, the phone or an owner's column), and fold `repScoreboard` into `repLoad` (1 open round-trip).
    - Run `npm run check` + `npm run check:browser` + cold review → push & deploy M1!

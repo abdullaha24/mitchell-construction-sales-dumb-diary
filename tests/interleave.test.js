@@ -806,3 +806,20 @@ test('spec 017 fix round 1: re-saving a failed save with the same ID keeps its f
   // A save kept by an older page has no `first`: its `at` stands in.
   assert.equal(page.firstOf({ at: 7 }), 7);
 });
+
+test('spec 017 fix round 4: opening a save Google began and never finished (dead) gives it a NEW save ID; any other save keeps its own', () => {
+  const calls = [];
+  let n = 0;
+  const make = () => new Function('newSaveId', 'saveQueue', 'openSnooze', 'showForm', 'showSite', 'repOrder', 'problemHere', 'calls', 'RETRY_STUB',
+    `${pageFunction('retry')}\nreturn retry;`)(() => `new${++n}`, () => calls.push('saved'), () => {}, () => {}, () => calls.push('showSite'), () => {}, () => {}, calls, 0);
+  const retry = make();
+  const dead = { id: 'old1', fn: 'repUpdateSite', siteId: 'S000001', input: {}, state: { saveId: 'old1' }, message: 'Not sure it was saved. Open it to check.', dead: 1 };
+  retry(dead);
+  assert.equal(dead.state.saveId, 'new1');
+  assert.equal(dead.dead, 0, 'renewed once');
+  retry(dead);
+  assert.equal(dead.state.saveId, 'new1', 'not again on the next opening');
+  const plainOne = { id: 'p1', fn: 'repUpdateSite', siteId: 'S000001', input: {}, state: { saveId: 'p1' }, message: 'Not saved: no signal.' };
+  retry(plainOne);
+  assert.equal(plainOne.state.saveId, 'p1', 'a save that is only not sent keeps its ID (the server finds it if it landed)');
+});
