@@ -3,6 +3,11 @@
 > Updated 2026-12-09, session 13. **Every session: read this first, and update it before you
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
+## M5 built (2026-12-09, worktree `worktree-agent-aac1b7be88ee10156`, on top of M4): the Admin's laptop Review + M4 polish
+See spec 017 §11. New: `src/review.js` (`adminPageReview`, `adminPageReviewCode`; allow-list 38), `client/review/` (built to `dist/ReviewCode.html`, fetched at ≥ 900 px only),
+compact Search rows, newest-first Today feed, `shakeScript` in the build. `AdminPage2.html` 109.7 KB (aim 85 KB not met: needs the shared salesman half split out). NOT merged / pushed / deployed.
+Still to do for cutover: cold review, merge with the salesman v2 (M3), owner OK for the live `menuMigrateV2`, push + `update-deployment`, live check.
+
 ## Where we are
 **Live: deployment version 18** (2026-12-09, session 13: spec 017 **M1** — built pages, faster saves,
 never-guess save recovery; 6 review rounds), same address since phase 1. Launched to the 7 salesmen

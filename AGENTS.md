@@ -69,7 +69,7 @@ Node 22 or newer. All checks run locally with no Google account.
 
 Code rules that tests enforce (the tests are the source of truth; keep this list short):
 - **Public functions** (any page can call them, with any arguments) are an allow-list in
-  `tests/menu.test.js` (36 after M4: the 23 of spec 015, `menuPreviewV2`, `menuMigrateV2`, `menuHandOver`, the three `ownerHandOver…` of its window, and the seven v2 admin ones: `adminPageSearchIndex`, `adminPageSiteHistory`, `adminPagePartyHistory`, `adminPageEditSite`, `adminPageEditParty`, `adminPageFixOrder`, `adminPageCancelOrder`). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
+  `tests/menu.test.js` (38 after M5: the 23 of spec 015, `menuPreviewV2`, `menuMigrateV2`, `menuHandOver`, the three `ownerHandOver…` of its window, and the seven v2 admin ones: `adminPageSearchIndex`, `adminPageSiteHistory`, `adminPagePartyHistory`, `adminPageEditSite`, `adminPageEditParty`, `adminPageFixOrder`, `adminPageCancelOrder`, and M5's `adminPageReview`, `adminPageReviewCode`). Helpers end in `_`. Every `menu…` / `owner…` function (run from the
   sheet) starts with the signed-in-owner check; every `rep…` function with `requireRep_(k)` inside
   `forSalesman_`, and returns only that salesman's data: his own sites and their activity (ADR-0004,
   ADR-0015); every `adminPage…` function
@@ -91,7 +91,7 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
   `id_counters` in Script Properties (`allocateIds_`, `src/ids.js`). `repLoad` carries his scoreboard.
   **Pages are built, not stripped at request time** (ADR-0017): `npm run build` turns `client/` into
   `dist/RepPage.html` and `dist/AdminPage.html` (one minified page each), and `doGet` only fills in the
-  data; the built salesman's page stays ≤ 78,000 bytes and the admin's ≤ 90,000 (`tests/served.test.js`;
+  data; the built salesman's page stays ≤ 78,000 bytes and the admin's ≤ 90,000, the v2 admin's ≤ 111,000 (a phone downloads only that; the laptop Review's ≤ 30,000-byte code, `dist/ReviewCode.html`, is fetched by `adminPageReviewCode` at ≥ 900 px only) (`tests/served.test.js`;
   spec 017's aim was 65,000 / 85,000). Every link first gets a light page with no data; the page asks
   for it (`repLoad` / `adminPageLoad`, ADR-0014).
 - **A page's names are shortened by the build.** A browser check that needs a page variable or function

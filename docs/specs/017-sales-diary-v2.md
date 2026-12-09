@@ -512,3 +512,35 @@ the live sheet**; M3–M5 build on top and deploy **together** at cutover, after
   minified on top of a shared base that is already the whole of v17. Pinned at 110,000. Cutting it needs the shared salesman-only modules
   split out of the admin build (M5 / cutover, with the laptop code on demand per §8.2.9).
 - Cards of the Admin's lists gain `party` and `push` on the v2 sheet; this month's `orders` list also holds a customer's orders with no site.
+
+## 11. M5 as built (the laptop Review + M4 polish, 2026-12-09)
+
+**Where this section and §5.3 / §10 disagree, this section wins.** The allow-list is 38 (§6 plus `adminPageReview`, `adminPageReviewCode`).
+
+**M4 polish.** (1) Search results are compact two-line scan rows with no buttons (Call / WhatsApp stay on the customer and site screens), ≥ 8 per
+844 px screen, the found text marked: Customers `Name · type` / `AUR · North · 0300 …4567 · 3 orders · Rs. 425,000`; Sites `Name · stage · follow-up (red when late)` /
+`AUR · customer · area`; Orders `Rs. 110,000 Cash · Wed 9 Dec` / `AUR · customer · site · products`. Ten rows per group, then "Show all". (2) Today's feed is
+one list, newest first across everyone (`feedOf_` sorts by the time of each save; a `contact` row stays with its save). (3) Size: the admin pages' script is built with
+`ADMIN` fixed to `true` and unused top-level code removed (`shakeScript` in `scripts/build.js`: v17 admin 88,013 → 86,514); the Review's code is **not in any page**.
+`AdminPage2.html` is **109,700 B** (aim 85,000 **not met**; gzip ≈ 39,700): the rest is the shared salesman half (New Site form, areas, snooze, drafts, the form markup)
+that the site screen and save queue are entangled with; cutting it needs the shared modules split by marker (not done: shared files are being changed for the salesman's v2).
+Pinned at 111,000.
+
+**Review (≥ 900 px).** The Summary tab opens the Review; the tabs stay. The page asks `adminPageReviewCode` (the built `dist/ReviewCode.html`, ≤ 30,000 B, about 9,000 gzip)
+and `adminPageReview(k, period)` together; a phone never asks for either. One reply holds every scope (Team, North / Center / South, each salesman), so changing scope, Prev / Next
+and the scorecard need no trip. The phone Summary's own reply (`adminPageSummary`) is fetched too: Share on WhatsApp / Copy send its text for the period and scope, and its
+cards open the lists. Numbers are `summary.js`'s facts, so they equal the phone Summary's; Review adds only what it has no number for:
+- **Period** This week · Last week · This month · Last month; **deltas** against the period before: for a running period the **same number of days** of the one before ("last week, same days"),
+  for a finished one the whole one before. Up / down with the whole %, nothing before = "new" (never ∞), equal = "no change". Lost going up is red.
+- **KPI strip** Worked · New sites · Samples · Quoted (count, Rs.) · Won (count, Rs.; the phone's Won: sites won, Rs. including repeat orders) · Lost; target bar (months only).
+- **Scorecard** per salesman under his region's subtotal, Team last, sortable on every column (inside each region): **Days worked** = days with real work (a snooze-only day is not one);
+  Sites worked; **Pipe %** = share of won Rs. from `pipeline` orders; Quotes; Won Rs.; Target % (months); Zombies (open sites pushed ≥ 3 times now); Snoozes / real updates.
+- **Funnel** New leads → Samples → Quoted → Won (pipeline), % of new leads (counted in the period, not followed one by one); "+ N direct / repeat orders · Rs." apart.
+- **Product mix** (S17-8): an order with several categories counts, with its full Rs., under each; "Not tagged" for none; open Rate Quoted Rs. by category (now). Footnote on screen.
+- **Lost reasons** count and quoted Rs. lost per reason.
+- **Drawer** (right, 500 px): any tile, funnel step, product, reason or scorecard cell opens its list; a row opens the site (facts, pushes, cold days, follow-up, **Timeline** from
+  `adminPageSiteHistory` / `adminPagePartyHistory`, the customer's other sites and orders, Edit details, Open site screen) or the customer. The page behind keeps its scroll. Esc, ✕ and the
+  browser's Back close it. Edit details / Edit customer / Open site screen go full screen and come back to the Review with the drawer on the record as it is now (Back steps are kept).
+- The word "pipeline" appears only on this screen (the Admin asked for it).
+
+**Deviation:** Edit details runs in the existing full-screen form (then returns), not inline in the drawer.
