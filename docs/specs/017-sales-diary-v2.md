@@ -382,3 +382,69 @@ milestone; run `npm run check` + `npm run check:browser` before every commit/dep
 | **M3: Salesman v2 (4 Tabs + Outcome-First + Anti-Gaming)** | Build `Today's Chase` (Overdue + Due Today), `Pipeline`, `Parties` + `Party Profile`, `Orders` tab; `+ Order` fast picker; Outcome-first bottom sheet + context tags; empty-push → `snooze` enforcement; 3-push Zombie prompt; keep offline queue, auto-resend, hardware Back. | `tests/interleave.test.js` + 120-seed `resend-random.check.js` + new Playwright mobile (390px) tests for Party Profile, repeat `+ Order`, anti-gaming snooze demotion, and 3-push Zombie prompt all green. |
 | **M4: Admin Search, History, Edit & Red-Flag Radar** | Unlock Admin global Search & Filters, `adminPageSiteHistory` / `adminPagePartyHistory`, `adminPageEditSite` / `adminPageEditParty`, and 5-pill `Red Flags` radar (Late, Cold, Zombies, Pipeline Gaps, Clashes/Missing). | Security tests prove salesmen cannot invoke any `adminPage*` RPC; Playwright mobile (390px) checks verify Search, History, Edit, and Red Flags accuracy. |
 | **M5: Laptop Review Powerhouse & Live Cutover** | Build `≥ 900px` split-pane Review Mode (KPI WoW/MoM deltas, sortable Rep Scorecard, Conversion Funnel with `Pipe%`, Product Mix, Lost-Reason Rs. deep dive, slide-over Timeline Drawer); cold adversarial review; **get owner OK for live `menuMigrateV2` run**; `clasp push --force` + `clasp update-deployment`; live verification. | Desktop (1280px) + Mobile (390px) Playwright checks green; served sizes under pins (`≤ 65 KB` / `≤ 85 KB`); secrets sweep clean; live migration rupee totals match `Backup_Sites_v1` exactly. |
+
+---
+
+## 8. Session-13 amendments (2026-12-09): adversarial review + owner answers `S17-8` – `S17-12`
+
+**Where this section and §1–§7 disagree, this section wins.** It was written after a cold review of
+§1–§7 against the v17 code and the live sheet (read only).
+
+### 8.1 Owner decisions (see `docs/product/open-questions.md`)
+| # | Decision | Where it lands |
+| --- | --- | --- |
+| S17-8 | Product Mix: a multi-category order's **full Rs. and count go under each tagged category**, footnote *"Orders with several products show under each"*. | M5 |
+| S17-9 | Migration merge rule: within **one salesman**, rows join one Party when the **phone is identical** (after `tidyPhone_`), **or** when the **normalized names match** (lower-case; strip `sb`, `shb`, `sahab`, `sahib`, `mr`, `mr.`, dots, apostrophes, extra spaces) **and** the two phones have the same length and **differ in ≤ 2 digit positions**. Merging is transitive (union-find). The Party's main phone = the most-used number in the group (tie: most recent); every other number becomes an `earlier_contacts` line. The dry-run lists every name+near-number merge (site IDs only, phones masked to last 3 digits) before anything is written. | M2 |
+| S17-10 | **A salesman can fix (Rs., Cash/Credit, products, note, order day) or cancel his own orders any time**; the Admin can too. Every fix / cancel writes an `Activity` row (`order_edited` / `order_cancelled`, `rep` = who did it, `note` = old → new). A cancelled order counts nowhere. | M2 (server), M3 (salesman), M4 (Admin) |
+| S17-11 | **Sheet menu → `Hand over customers…`** (`menuHandOver`, signed-in owner check, in the public allow-list): pick From and To salesman, then *all his customers* or tick chosen parties; moves `Parties.rep/region` and **all** those parties' `Sites.rep/region` in one locked write; one `Activity` row per party (`action` `handover`, `rep` `admin`, `note` `AUR → AR`). Orders keep their `rep` (credit stays with who won). | M2 |
+| S17-12 | **Order day:** `Today` (default) · `Yesterday` · pick a day **up to 7 days back**; never a future date (server re-checks in PKT). `Orders.order_date` = that day; `Orders.created_at` = when typed. Summaries, targets, Daily message and scoreboard count an order on its `order_date`. | M2, M3 |
+
+### 8.2 Engineering corrections (agent's calls; no owner decision needed)
+1. **Save idempotency never trusts the cache alone.** `CacheService` can drop an entry long before 6 h,
+   which would let a resent order count twice. Order of checks inside the lock: (a) cache
+   `save:<who>:<saveId>`; (b) on a miss, a **bounded bottom-up tail** of `Activity` (and of `Orders` for
+   order saves) covering the last 6 h (`activitySince_`-style blocks — never the whole tab); (c) only for
+   `repSaveStatus` / `input.lateRetry`, the 14-day bounded scan. The speed test still proves no
+   **whole-tab** read on any save.
+2. **IDs:** `id_counters` in Script Properties as §2.2, **but** each allocation takes
+   `max(counter, highest ID in the tab's last row block)` so a hand-added or restored row can never be
+   reused. Never read a whole tab for an ID.
+3. **No stored totals on `Parties`.** Drop `orders_count`, `orders_rs`, `last_order_at` from §3.1: they
+   would go stale the first time anyone hand-edits `Orders`. Compute them from `Orders` when building
+   the page (the tab is small: ~150 rows a month).
+4. **`Orders` gets `status`** (`ok` / `cancelled`), `updated_at`, `cancelled_at`. Only `ok` rows count.
+   Moving a Won site back to an open stage **cancels its pipeline order** (same rule, `Activity`
+   `order_cancelled`); winning it again makes a new order.
+5. **`Orders` is the only source of won Rs.** after cutover: summaries (spec 009/010), the Team tab,
+   scoreboard, Daily message (spec 012) and targets read `Orders`; `Sites.value_rs` on a Won site is a
+   display copy of its pipeline order; v17's `Sites.orders` / `Sites.orders_rs` and `Activity` `order`
+   rows stay in the sheet as history but are **never counted again** (they are migrated into `Orders`).
+   **Parity test:** the v17 summary code and the v2 summary code, run on the same anonymized live-shaped
+   fixture (before / after migration), give identical won Rs. and won counts per rep per month.
+6. **A Site with a blank `party_id`** (typed by hand, or saved by an old page during cutover) never
+   crashes anything: the server links it to a new or phone-matching Party of the same salesman on its next
+   save, and lists show it as its own Party until then.
+7. **Cutover safety (open old pages and waiting saves).** Phones will have v17 pages open and v17-shaped
+   saves waiting in `salesdiary.queue.<kh>`. (a) Every v2 reply carries `appVersion`; a page whose own
+   build version differs shows a sticky *"New version — tap to reload"* bar (a `target="_top"` link to the
+   same address) once its queue is empty. (b) The server keeps accepting the v17 save shapes
+   (`repAddSite`, `repUpdateSite`, `repEditSite`, `repSnoozeSite`, `repAddOrder`-style + New order on a
+   site) and maps them onto v2 (a v17 + New site makes or matches a Party; a v17 + New order on a site makes
+   a `repeat` order). (c) `repScoreboard` stays callable for one version, returning what `repLoad` now
+   carries. Tested in `tests/interleave.test.js` with v17-shaped queued saves.
+8. **The Admin's Plan tab and Daily message stay** (spec 011, spec 012): §5.1 silently dropped Plan —
+   its "last save day this month" moves into the Team tab, nothing is lost.
+9. **Size pins.** Salesman ≤ 65,000 B and Admin ≤ 85,000 B for what a **phone** downloads. The laptop
+   Review Powerhouse code may be fetched on demand at ≥ 900 px (one extra `adminPage…` call behind
+   `requireAdminLink_`, added to the allow-list) if it doesn't fit. Pins are tightened to measured + ~3 KB
+   at the end of each milestone.
+10. **Words on screen:** "Party" stays (the salesmen already say it; v17's tab is *All My Parties*).
+    "Admin", never "owner". No "pipeline" on salesman screens: the tab is **`Hot`** with the sub-line
+    *"Samples & quotes"* (product rule: no jargon). The Admin's laptop Review may say "Pipeline" (he
+    asked for it).
+
+### 8.3 Build order and gates (unchanged in spirit)
+M1 deploys on its own (no sheet change). M2's schema and migration are built and tested but **not run on
+the live sheet**; M3–M5 build on top and deploy **together** at cutover, after the owner's OK to run
+`menuMigrateV2` live (dry-run shown to him first). Every milestone: builder → `npm run check` +
+`npm run check:browser` → cold review → fix rounds re-reviewed until clean.
