@@ -254,6 +254,8 @@ function resend(now) {
     if (mine && asking !== tag) return;
     clearTimeout(t);
     asking = 0;
+    // (a tab that could not even ask — no signal — lets go of the claim, so a tab that has signal can send)
+    if (!r && mine && (fetchStored(TAB_KEY) || {}).t === TAB) store(TAB_KEY, null);
     list.forEach((e) => {
       // (he retried it meanwhile, or it went)
       if (queue.indexOf(e) < 0 || !due(e) || e === retrying) return;
