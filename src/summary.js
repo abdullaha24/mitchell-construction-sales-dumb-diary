@@ -274,6 +274,8 @@ function addOrderResults_(orders, period, byId, results, repeats) {
   for (const o of orders.slice().sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || a.row - b.row)) {
     if (!orderCounts_(o, startKey, endKey, period.end)) continue;
     const real = o.site ? byId.get(o.site) : undefined;
+    // A name-only row has `id: ''` ON PURPOSE: no site ID goes to a page that may not own the site (ADR-0004), and the pages
+    // draw such a row without a tap (`if (r.id)`). It has no key of its own: M3's lists must key a row by its order, not by this ID.
     /** @type {SummarySite} */
     const site = real && real.rep === o.rep ? real : /** @type {SummarySite} */ ({
       id: '', name: (real && real.name) || o.partyName || o.site || o.id, stage: summaryStages_().won, value: o.value, terms: o.terms,

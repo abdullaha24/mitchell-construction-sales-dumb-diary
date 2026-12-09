@@ -581,7 +581,7 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
     }))].concat(v2 ? v2.extraRows(extraIds, salesman.rep, siteId) : []);
     // Spec 017 M2 write order: the party row, the site, the order, and the Activity rows LAST (the marker: found = all landed).
     gate.begin({ siteId, ids: [activityId, ...extraIds] });
-    writesV2_(gate, v2, siteId, () => appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]));
+    writesV2_(v2, siteId, () => appendRows_(sites.sheet, [rowFor_(sites.columns, textify_(row))], [sites.columns.contact_phone]));
     appendRows_(activity.sheet, created);
     return { ok: true, site: cardOf_(row), warning, ...(site.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}) };
   });
@@ -671,12 +671,11 @@ function purgePending_(props, nowMs) {
  * The writes of a save, in the v2 order (spec 017): the party row (and a lone site's number moving its customer's),
  * the site, the order; the caller then appends the `Activity` rows LAST (the marker: found = everything landed).
  * Any throw after `gate.begin` leaves the entry: the retry is told "Not sure" (M1 fix round 5).
- * @param {Gate} _gate
  * @param {V2Plan | null} v2
  * @param {string} siteId
  * @param {() => void} writeSite
  */
-function writesV2_(_gate, v2, siteId, writeSite) {
+function writesV2_(v2, siteId, writeSite) {
   if (v2) v2.writeFirst(siteId);
   writeSite();
   if (v2) v2.writeLast(siteId);
@@ -931,7 +930,7 @@ function saveUpdate_(diary, saver, siteId, input, now, saveId) {
     }
     if (v2 && v2.extra) rows.push(...v2.extraRows(ids.slice(ids.length - v2.extra), admin ? ADMIN_ACTOR : rep, siteId));
     gate.begin({ siteId: text_(row.site_id), ids });
-    writesV2_(gate, v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
+    writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
     appendRows_(activity.sheet, rows); // last: the marker (found = everything landed)
     return {
       ok: true, site: replyCard_(saver, { ...row, ...cells }), warning,
@@ -1045,7 +1044,7 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     }
     if (v2 && v2.extra) rows.push(...v2.extraRows(ids.slice(ids.length - v2.extra), salesman.rep, siteId));
     gate.begin({ siteId: text_(row.site_id), ids });
-    writesV2_(gate, v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
+    writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
     appendRows_(activity.sheet, rows); // last: the marker
     return {
       ok: true, site: cardOf_({ ...row, ...cells }), warning,
@@ -1095,7 +1094,7 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
       ...(v2 ? v2.activity : {}),
     }))].concat(v2 ? v2.extraRows(ids.slice(1), salesman.rep, siteId) : []);
     gate.begin({ siteId, ids });
-    writesV2_(gate, v2, text_(row.site_id), () => writeRowPatch_(sites, row, cells));
+    writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, cells));
     appendRows_(activity.sheet, snoozed); // last: the marker
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });
@@ -1145,7 +1144,7 @@ function saveOrder_(diary, salesman, siteId, input, now, saveId) {
       save_id: saveId || '', ...(v2 ? v2.activity : {}),
     }))].concat(v2 ? v2.extraRows(ids.slice(1), salesman.rep, siteId) : []);
     gate.begin({ siteId, ids });
-    writesV2_(gate, v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells)));
+    writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells)));
     appendRows_(activity.sheet, ordered); // last: the marker
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });

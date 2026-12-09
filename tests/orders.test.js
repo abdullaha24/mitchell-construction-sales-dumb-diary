@@ -789,3 +789,134 @@ test('nit: an order day typed by hand (day first, or a date cell) is read; one t
   assert.equal(orderDayOf_(dayStart('2026-12-07')), '2026-12-07');
   for (const bad of ['31/02/2026', 'soon', '', '12/2026', null]) assert.equal(orderDayOf_(bad), '', String(bad));
 });
+
+// ---- M2 fix round 2
+
+const addRow = (w, tab, values) => {
+  const sheet = w.diary.getSheetByName(tab);
+  sheet.getRange(sheet.getLastRow() + 1, 1, 1, values.length).setValues([values]);
+};
+const setCell = (w, tab, row, header, value) => {
+  const sheet = w.diary.getSheetByName(tab);
+  const at = sheet.getDataRange().getValues()[0].indexOf(header) + 1;
+  sheet.getRange(row, at).setValues([[value]]);
+};
+
+test('round 2, blocker 1: a column with no header but with the Admin\'s notes is never written over or read as party_id', () => {
+  for (const setup of [false, true]) {
+    const sites = [
+      site('S000001', 'RIA', 'Askari Homes', { stage: WON, value_rs: 100000, payment_terms: 'Cash' }).concat(['call back sat']),
+      site('S000002', 'RIA', 'F-11 Tower', { contact_phone: '923007654321' }).concat(['']),
+      site('S000003', 'AUR', 'Gulberg Mall', { contact_phone: '923009998887' }).concat(['vip']),
+    ];
+    const w = world({ sites, migrate: false });
+    if (setup) w.s.setUpSalesDiary_(w.diary); // Check setup adds the columns first
+    assert.equal(plain(w.s.runMigrationV2_(w.diary, new Date())).ok, true, `setup ${setup}`);
+    const values = w.diary.getSheetByName('Sites').getDataRange().getValues();
+    const notes = SITES.length; // the headerless column's index
+    assert.equal(values[0][notes], '', 'still no header');
+    assert.deepEqual(values.slice(1).map((r) => r[notes]), ['call back sat', '', 'vip'], `setup ${setup}: the notes are intact`);
+    assert.deepEqual(w.rows('Sites').map((r) => /^P\d{6}$/.test(r.party_id)), [true, true, true], `setup ${setup}: party_id is its own column`);
+    assert.equal(w.rows('Parties').length, 3);
+  }
+});
+
+test('round 2, should-fix 1: Move to v2 again after a rollback makes no second order for a v2-era win and the figures still agree', () => {
+  const w = world({
+    sites: [site('S000001', 'RIA', 'Askari Homes', { stage: LEAD }), site('S000002', 'RIA', 'B', { stage: WON, value_rs: 1000, payment_terms: 'Cash', contact_phone: '923001112223' })],
+    activity: [act(pk(2026, 10, 5), 'RIA', 'S000001', 'created', { to_stage: LEAD }), act(pk(2026, 10, 5), 'RIA', 'S000002', 'created', { to_stage: WON, value_rs: 1000, payment_terms: 'Cash' })],
+  });
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '50,000', terms: 'Cash', saveId: 'upd00000001' })).ok, true);
+  assert.equal(plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: partyOf(w, 'S000002'), siteId: 'S000002', value: '7,000', terms: 'Cash' }, new Date(), 'addord000009').result).ok, true);
+  const before = w.rows('Orders').map((o) => [o.order_id, o.site_id, o.source, o.status, o.save_id]);
+  w.props.getScriptProperties().deleteProperty('schema_version'); // the rollback of the ADR
+  const now = new Date();
+  assert.deepEqual(plain(w.s.planMigration_(w.diary, now).differences), [], 'the figures agree with the v2-era orders in Orders');
+  const again = plain(w.s.runMigrationV2_(w.diary, now));
+  assert.equal(again.ok, true, again.message);
+  assert.equal(again.orders, 0, 'no second order for the v2-era win or order');
+  assert.deepEqual(w.rows('Orders').map((o) => [o.order_id, o.site_id, o.source, o.status, o.save_id]), before);
+});
+
+test('round 2, should-fix 2: a move to Won again (the stage changed by hand in between) never leaves two open wins on one site', () => {
+  const w = world({ sites: [site('S000001', 'RIA', 'Askari Homes', { stage: LEAD })], activity: [act(pk(2026, 10, 5), 'RIA', 'S000001', 'created', { to_stage: LEAD })] });
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '50,000', terms: 'Cash', saveId: 'upd00000001' })).ok, true);
+  setCell(w, 'Sites', 2, 'stage', RQ); // the Admin changes it by hand
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '60,000', terms: 'Cash', saveId: 'upd00000002' })).ok, true);
+  assert.deepEqual(w.rows('Orders').map((o) => [o.source, o.status, o.value_rs]), [['pipeline', 'reopened', 50000], ['pipeline', 'ok', 60000]]);
+  // the order core's move to Won does the same
+  setCell(w, 'Sites', 2, 'stage', RQ);
+  const reply = plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: partyOf(w, 'S000001'), siteId: 'S000001', value: '70,000', terms: 'Cash' }, new Date(), 'addord000010').result);
+  assert.equal(reply.ok, true, reply.message);
+  assert.deepEqual(w.rows('Orders').map((o) => o.status), ['reopened', 'reopened', 'ok']);
+});
+
+test('round 2, should-fix 3 (server): All his customers also moves his sites with no customer yet, after linking them', () => {
+  const w = world();
+  addRow(w, 'Sites', site('S000050', 'RIA', 'Hand Typed', { contact_phone: '923331234567' }));
+  assert.equal(w.rows('Sites').find((r) => r.site_id === 'S000050').party_id, '');
+  const done = plain(w.s.handOverParties_(w.diary, 'RIA', { rep: 'AUR', region: 'South' }, null, new Date(), 'handall00001'));
+  assert.equal(done.ok, true, done.message);
+  const moved = w.rows('Sites').find((r) => r.site_id === 'S000050');
+  assert.equal(moved.rep, 'AUR');
+  assert.match(moved.party_id, /^P\d{6}$/);
+  assert.equal(w.rows('Parties').find((p) => p.party_id === moved.party_id).rep, 'AUR');
+  assert.ok(w.rows('Sites').every((r) => r.rep !== 'RIA'), 'nothing of his is left behind');
+});
+
+test('round 2, should-fix 4: a cancel cut off after its order patch is answered Not sure, not "already cancelled"', () => {
+  const w = world();
+  const now = new Date();
+  const id = plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: partyOf(w, 'S000001'), siteId: 'S000001', value: '40,000', terms: 'Credit' }, now, 'addord000001').result).order.id;
+  w.diary._failAfterWrites(1); // the order patch lands, the next write throws
+  assert.throws(() => w.s.saveCancelOrder_(w.diary, RIA_SALER, id, {}, now, 'cancel000001'), /cut off/);
+  w.diary._failAfterWrites(Infinity);
+  const again = plain(w.s.saveCancelOrder_(w.diary, RIA_SALER, id, {}, now, 'cancel000001').result);
+  assert.equal(again.ok, false);
+  assert.equal(again.unsure, true);
+  assert.equal(w.rows('Activity').filter((r) => r.action === 'order_cancelled').length, 0, 'nothing more written');
+});
+
+test('round 2, should-fix 5: the Admin\'s Won card carries the WIN\'s salesman after a hand-over (Team tab and region bar credit as the summaries do)', () => {
+  const w = world({ sites: [site('S000001', 'RIA', 'Askari Homes', { stage: LEAD })], activity: [act(pk(2026, 10, 5), 'RIA', 'S000001', 'created', { to_stage: LEAD })] });
+  const now = new Date();
+  assert.equal(plain(w.s.repUpdateSite(RIA, 'S000001', { stage: WON, value: '50,000', terms: 'Cash', saveId: 'upd00000001' })).ok, true);
+  assert.equal(plain(w.s.handOverParties_(w.diary, 'RIA', { rep: 'AUR', region: 'South' }, [partyOf(w, 'S000001')], now, 'handrun0001')).ok, true);
+  const data = plain(w.s.adminDataFor_(w.diary, [], now));
+  const card = data.sites.find((c) => c.id === 'S000001');
+  assert.equal(w.rows('Sites')[0].rep, 'AUR', 'the site is with AUR now');
+  assert.deepEqual([card.rep, card.region, card.value], ['RIA', 'North', 50000], 'its Won card credits who won it');
+});
+
+test('round 2, nits: the order core answers "not found" alike, takes an unchanged old day back, and words a reopened order', () => {
+  const w = world();
+  const now = new Date();
+  const mine = plain(w.s.saveAddOrder_(w.diary, RIA_SALER, { partyId: partyOf(w, 'S000001'), siteId: 'S000001', value: '9,000', terms: 'Cash' }, now, 'addord000002').result).order.id;
+  const stranger = plain(w.s.saveFixOrder_(w.diary, { rep: 'AUR', region: 'South' }, mine, { value: '9,500' }, now, 'fixord000001').result);
+  const nobody = plain(w.s.saveFixOrder_(w.diary, { rep: 'AUR', region: 'South' }, 'O999999', { value: '9,500' }, now, 'fixord000002').result);
+  assert.equal(stranger.message, nobody.message, "one neutral answer: another's order and no order look the same");
+  // an old day (20 days back, typed in the sheet) sent back unchanged is not a new day: no 7-day check
+  const old = karachiDay(-20);
+  const row = w.rows('Orders').findIndex((o) => o.order_id === mine) + 2;
+  setCell(w, 'Orders', row, 'order_date', dayStart(old));
+  const fixed = plain(w.s.saveFixOrder_(w.diary, RIA_SALER, mine, { value: '9,700', orderDay: old }, now, 'fixord000003').result);
+  assert.equal(fixed.ok, true, fixed.message);
+  const changed = plain(w.s.saveFixOrder_(w.diary, RIA_SALER, mine, { value: '9,800', orderDay: karachiDay(-19) }, now, 'fixord000004').result);
+  assert.equal(changed.ok, false, 'a CHANGED day is still range-checked');
+  // a reopened order
+  setCell(w, 'Orders', row, 'status', 'reopened');
+  const reopened = plain(w.s.saveFixOrder_(w.diary, RIA_SALER, mine, { value: '9,900' }, now, 'fixord000005').result);
+  assert.match(reopened.message, /moved back/);
+});
+
+test('round 2, nit: a re-run after a run cut off between Sites.party_id and Parties finishes those customers first', () => {
+  const w = world({ migrate: false });
+  w.s.setUpSalesDiary_(w.diary);
+  setCell(w, 'Sites', 2, 'party_id', 'P000001'); // written, its Parties row was not
+  addRow(w, 'Sites', site('S000004', 'RIA', 'Askari Homes Two')); // the same number, no customer yet
+  const done = plain(w.s.runMigrationV2_(w.diary, new Date()));
+  assert.equal(done.ok, true, done.message);
+  const sites = w.rows('Sites');
+  assert.equal(sites.find((r) => r.site_id === 'S000004').party_id, 'P000001', 'it joined the customer the cut-off run had named');
+  assert.equal(w.rows('Parties').filter((p) => p.party_id === 'P000001').length, 1);
+});

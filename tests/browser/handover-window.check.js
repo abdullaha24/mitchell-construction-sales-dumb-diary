@@ -118,9 +118,34 @@ function stub({ options, list }) {
   await page.click('#go');
   await page.click('#go');
   await page.waitForSelector('#status.error:has-text("Only the admin")');
+  const failedId = (await page.evaluate(() => window.__calls)).filter((c) => c[0] === 'ownerHandOver').at(-1)[4];
   await page.evaluate(() => { window.__calls.length = 0; });
   await page.click('#go');
   assert.equal((await page.evaluate(() => window.__calls)).length, 0, 'a single tap after a failure only asks again');
+
+  // The run goes again after a failure (the run was cut off after its Activity rows): the SAME run ID, so no handover row twice.
+  await page.evaluate(() => { window.__fail = null; });
+  await page.click('#go');
+  await page.waitForSelector('#status:has-text("Done")');
+  const again = (await page.evaluate(() => window.__calls)).filter((c) => c[0] === 'ownerHandOver').at(-1);
+  assert.equal(again[4], failedId, 'a retry after a failure keeps its run ID');
+
+  // A refusal ("not his any more") makes a new run and reads the customers again.
+  await page.selectOption('#from', 'RIA');
+  await page.waitForSelector('.customer');
+  await page.selectOption('#to', 'AUR');
+  await page.evaluate(() => { window.__answer = ((was) => (name) => (name === 'ownerHandOver' ? { ok: false, message: 'Customer P000002 is not with RIA.' } : was(name)))(window.__answer); window.__calls.length = 0; });
+  await page.click('#go');
+  await page.click('#go');
+  await page.waitForSelector('#status.error:has-text("is not with RIA")');
+  const calls = (await page.evaluate(() => window.__calls)).map((c) => c[0]);
+  assert.deepEqual(calls, ['ownerHandOver', 'ownerHandOverList'], 'the list is read again after a refusal');
+  const refusedId = (await page.evaluate(() => window.__calls))[0][4];
+  await page.click('#go');
+  await page.click('#go');
+  await page.waitForSelector('#status.error:has-text("is not with RIA")');
+  const next = (await page.evaluate(() => window.__calls)).filter((c) => c[0] === 'ownerHandOver').at(-1)[4];
+  assert.notEqual(next, refusedId, 'after a refusal the next run is a new one');
 
   await browser.close();
   console.log('hand-over window: OK');

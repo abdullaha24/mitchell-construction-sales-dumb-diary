@@ -78,10 +78,10 @@ migrated **in place**, and every figure the salesmen and the Admin saw must stay
    corrects its order; `+ New order` makes a `repeat` order. A site with no `party_id` (typed by hand)
    gets one on its next save of any kind (Update, Snooze, Edit details, + New order). Phones with an old page open
    and saves waiting on them keep working. **Write order of such a save:** every read and every ID (`P`, `O`, `A`)
-   first; then the new party's row (harmless alone); the site; the `Activity` rows (the marker the save is found
-   by); the `Orders` row or patch **last**. A save cut off between writes therefore never leaves an order v17 would
-   not count; a resend finds the `Activity` row and finishes the order (a missing order, a missing `reopened`, a
-   revised Rs. not yet on its order). `Orders.save_id` is also read (one narrow column) by the order core.
+   first; then the pending entry; then the new party's row, the site, the `Orders` row or patch (a move to Won also
+   marks any still-open win of the site `reopened`), and the `Activity` rows **last**: they are the marker, so a save
+   found by its `Activity` row has everything. A retry that finds the pending entry and no marker is told "Not sure"
+   and writes nothing (M1 fix rounds 4-5); the page then uses a new save ID. `Orders.save_id` is also read (one narrow column) by the order core.
    **`order_edited`:** whenever an order's Rs. or Cash / Credit changes, by any path (a revised Rs. on a Won site in an
    Update, the Admin's Update, the order core) an `order_edited` row (old → new) is written in the same save.
    **`Sites.push_count`** (S17-3) after the migration: Snooze +1; an Update with no stage change, no note, no Rs. /

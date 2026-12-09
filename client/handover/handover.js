@@ -5,6 +5,7 @@ var busy = false;
 var armed = false;
 var timer = null;
 var runId = '';
+var runKey = null;
 
 function setStatus(text, isError) {
   var status = document.getElementById('status');
@@ -57,12 +58,15 @@ function chosenIds() {
   return ids;
 }
 
-// A new choice is a new run (a tap repeated after a failure keeps its ID, so no record is written twice).
+// A new choice (From, To or the ticks) is a new run. Anything else (a failure, a timeout, the confirm step going away)
+// keeps the run ID, so a tap repeated after a cut-off run writes no record twice.
 function refresh() {
   disarm();
-  newRun();
   var from = document.getElementById('from').value;
   var to = document.getElementById('to').value;
+  var ids = chosenIds();
+  var key = JSON.stringify([from, to, ids]);
+  if (key !== runKey) { runKey = key; newRun(); }
   document.getElementById('go').disabled = !from || !to || from === to || busy;
 }
 
@@ -86,7 +90,7 @@ function showCustomers(result) {
   refresh();
 }
 
-function loadCustomers() {
+function loadCustomers(note) {
   var from = document.getElementById('from').value;
   document.getElementById('what').hidden = true;
   refresh();
@@ -95,6 +99,7 @@ function loadCustomers() {
   google.script.run.withSuccessHandler(function (result) {
     if (!result.ok) { setStatus(result.message, true); return; }
     showCustomers(result);
+    if (typeof note === 'string' && note) setStatus(note, true);
   }).withFailureHandler(fail).ownerHandOverList(from);
 }
 
@@ -121,7 +126,8 @@ function handOver() {
   setStatus('Working…');
   google.script.run.withSuccessHandler(function (result) {
     busy = false;
-    if (!result.ok) { setStatus(result.message, true); refresh(); return; }
+    // Refused (e.g. a customer is not his any more): a new run, and the list is read again so it shows what is true.
+    if (!result.ok) { runKey = null; loadCustomers(result.message); return; }
     setStatus(result.message);
     loadOptions(true);
   }).withFailureHandler(fail).ownerHandOver(from, to, ids, runId);
@@ -139,7 +145,7 @@ function loadOptions(afterRun) {
   }).withFailureHandler(fail).ownerHandOverOptions();
 }
 
-document.getElementById('from').addEventListener('change', loadCustomers);
+document.getElementById('from').addEventListener('change', function () { loadCustomers(); });
 document.getElementById('to').addEventListener('change', refresh);
 document.getElementById('go').addEventListener('click', handOver);
 var radios = document.querySelectorAll('input[name=which]');

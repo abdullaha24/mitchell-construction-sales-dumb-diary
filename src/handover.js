@@ -92,6 +92,8 @@ function handOverParties_(diary, from, to, partyIds, now, saveId = '') {
   return withScriptLock_(() => {
     if (!schemaV2_(diary)) return fail_('Hand over customers works after Move to v2.');
     if (from === to.rep) return fail_('Pick two different salesmen.');
+    // "All his customers" includes his sites that have no customer yet (hand-typed ones): they get theirs first, then move with it.
+    if (!partyIds) linkBlankSites_(diary, now, from);
     const parties = readTab_(diary, DIARY_TABS.parties);
     const sites = readTab_(diary, DIARY_TABS.sites);
     const his = parties.rows.filter((r) => tidyCode_(r.rep) === from && text_(r.party_id));

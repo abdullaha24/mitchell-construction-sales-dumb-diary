@@ -173,6 +173,43 @@ function orderSaved_(orders, who, saveId) {
   }
   return null;
 }
+/**
+ * The rows of `Orders` whose `column` holds `value`, anywhere in the tab: a narrow read of that one column, then
+ * only the matching rows (the tab is never read whole).
+ * @param {Tab} orders (readOrdersTail_: its sheet and columns)
+ * @param {string} column
+ * @param {string} value
+ * @returns {Array<Object<string, any>>}
+ */
+function ordersWhere_(orders, column, value) {
+  const sheet = orders.sheet;
+  const last = sheet.getLastRow();
+  if (!value || last < 2) return [];
+  const cells = sheet.getRange(2, orders.columns[column] + 1, last - 1, 1).getValues();
+  const width = Math.max(sheet.getLastColumn(), 1);
+  /** @type {Array<Object<string, any>>} */
+  const out = [];
+  for (let i = 0; i < cells.length; i++) {
+    if (text_(cells[i][0]) !== value) continue;
+    const line = sheet.getRange(i + 2, 1, 1, width).getValues()[0];
+    /** @type {Object<string, any>} */
+    const row = { _row: i + 2 };
+    for (const [name, index] of Object.entries(orders.columns)) row[name] = line[index];
+    out.push(row);
+  }
+  return out;
+}
+
+/**
+ * The still-`ok` pipeline / direct orders of a site: its open wins. A move to Won ends any (they become
+ * `reopened`, the migration's rule), so a site never has two at once, however its stage was changed in between.
+ * @param {Array<Object<string, any>>} rows the site's orders
+ * @returns {Array<Object<string, any>>}
+ */
+function openWinsOf_(rows) {
+  return rows.filter((r) => looseText_(r.status || 'ok') === 'ok' && ['pipeline', 'direct'].includes(looseText_(r.source)));
+}
+
 /** How many rows from the bottom of `Orders` a save looks at (a few hours of orders; the tab grows ~150 a month). */
 const ORDERS_TAIL_ROWS = 200;
 
@@ -253,13 +290,12 @@ function partyCreatedRow_(activity, id, now, by, siteId, party, saveId) {
  * number: idempotent), the site, `writeLast` (the order), and **the `Activity` rows last**: they are the marker, so
  * "marker found" means everything landed, and a pending entry with no marker means "Not sure" (M1 fix round 4:
  * nothing is guessed, nothing is completed). Any throw after `gate.begin` leaves the entry (M1 fix round 5).
- * `hasFirst`: the plan has a `writeFirst` to do (a new party's row, a number moving): then that is the first write.
  * `siteCells`: cells to add to the site's row; `activity`: columns for the main `Activity` row; `extra`: how many
  * more `Activity` rows (party_created, order_edited) it writes.
  * @typedef {{
  *   ok: true, siteCells: Object<string, any>, activity: Object<string, any>, extra: number,
  *   extraRows: (ids: string[], by: string, siteId: string) => any[][], writeFirst: (siteId: string) => void,
- *   writeLast: (siteId: string) => void, hasFirst: boolean,
+ *   writeLast: (siteId: string) => void,
  * }} V2Plan
  */
 
@@ -310,7 +346,6 @@ function v2PlanNewSite_(diary, salesman, site, activity, now, saveId) {
     ok: true, siteCells: { party_id: party.id }, activity: { party_id: party.id, ...(order ? { order_id: order.order_id } : {}) },
     extra: party.values ? 1 : 0,
     extraRows: (ids, by, siteId) => (party.values ? [partyCreatedRow_(activity, ids[0], now, by, siteId, party.values, saveId)] : []),
-    hasFirst: !!party.values,
     writeFirst() {
       if (party.values) appendParty_(parties, party.values);
     },
@@ -399,7 +434,6 @@ function v2PlanParty_(diary, row, sites, activity, now, saveId, phone = null) {
       if (sync && phone) writeRowPatch_(sync.tab, sync.row, textify_({ contact_phone: phone.now, updated_at: now }), ['contact_phone']);
     },
     writeLast() {},
-    hasFirst: !!(values || sync),
   };
 }
 
@@ -448,11 +482,14 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
   let orderCells = null;
   /** @type {Object<string, any> | null} */
   let orderRow = null;
+  /** @type {Array<Object<string, any>>} */
+  let priors = [];
   let orderId = '';
   let edited = '';
   if (stageIn || stageOut || revised) {
     orders = readTab_(diary, DIARY_TABS.orders);
     if (stageIn) {
+      priors = openWinsOf_(orders.rows.filter((o) => text_(o.site_id) === text_(row.site_id)));
       [orderId] = nextIds_('O', orders, 'order_id', 1);
       order = orderValues_({ id: orderId, party: partyId, site: text_(row.site_id), rep, region, day: day.day, value: update.value || 0,
         terms: update.terms, products: text_(row.products), note: '', source: 'pipeline', now, saveId, savedBy: actor });
@@ -492,11 +529,12 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
       if (editedNote) out.push(orderEditedRow_(activity, ids[i++], now, by, siteId, partyId, orderId, editedNote, saveId));
       return out;
     },
-    hasFirst: !!newParty,
+    
     writeFirst() {
       if (partiesTab && newParty) appendParty_(partiesTab, newParty);
     },
     writeLast() {
+      if (tab) for (const p of priors) writeRowPatch_(tab, p, textify_({ status: 'reopened', cancelled_at: now, updated_at: now }));
       if (tab && order) appendRows_(tab.sheet, [rowFor_(tab.columns, textify_(order))]);
       if (tab && orderRow && orderCells) writeRowPatch_(tab, orderRow, textify_(orderCells));
     },
@@ -538,7 +576,6 @@ function v2PlanRepeat_(diary, salesman, row, checked, activity, now, saveId) {
     activity: { party_id: partyId, order_id: id },
     extra: newParty ? 1 : 0,
     extraRows: (ids, by, siteId) => (newParty ? [partyCreatedRow_(activity, ids[0], now, by, siteId, newParty, saveId)] : []),
-    hasFirst: !!(parties && newParty),
     writeFirst() { if (parties && newParty) appendParty_(parties, newParty); },
     writeLast() {
       appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
@@ -554,7 +591,6 @@ function actorOfSaver_(saver) {
 }
 
 const NOT_YOUR_PARTY_MESSAGE = "That customer isn't in your list.";
-const NOT_YOUR_ORDER_MESSAGE = "That order isn't yours.";
 const NO_ORDER_MESSAGE = "That order isn't in the diary.";
 
 /**
@@ -573,9 +609,10 @@ function orderCard_(o) {
  * @param {string[]} categories the active product categories
  * @param {string} todayKey
  * @param {boolean} partial
+ * @param {string} [oldDay] a fix: the order's own day, which may be sent back unchanged (only a CHANGED day is range-checked)
  * @returns {{ ok: true, value?: number, terms?: string, products?: string[], note?: string, day?: string } | Failure}
  */
-function checkOrderFields_(input, categories, todayKey, partial) {
+function checkOrderFields_(input, categories, todayKey, partial, oldDay) {
   if (!input || typeof input !== 'object') return fail_('Something went wrong. Try again.');
   /** @type {{ ok: true, value?: number, terms?: string, products?: string[], note?: string, day?: string }} */
   const out = { ok: true };
@@ -600,7 +637,9 @@ function checkOrderFields_(input, categories, todayKey, partial) {
     if (note === null) return fail_(`The note is too long (${LIMITS.note} letters at most).`);
     out.note = note;
   }
-  if (!partial || input.orderDay !== undefined) {
+  if (partial && oldDay && input.orderDay === oldDay) {
+    out.day = oldDay;
+  } else if (!partial || input.orderDay !== undefined) {
     const day = checkOrderDay_(input.orderDay, todayKey);
     if (!day.ok) return day;
     out.day = day.day;
@@ -678,9 +717,10 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     /** @type {string} */
     let source = closing ? 'pipeline' : 'repeat';
     if (!siteRow) {
-      const all = readTab_(diary, DIARY_TABS.orders);
-      source = all.rows.some((r) => text_(r.party_id) === partyId && looseText_(r.status || 'ok') !== 'cancelled') ? 'repeat' : 'direct';
+      source = ordersWhere_(orders, 'party_id', partyId).some((r) => looseText_(r.status || 'ok') !== 'cancelled') ? 'repeat' : 'direct';
     }
+    // A move to Won ends any open win of the site (however its stage was changed in between): it becomes `reopened`.
+    const priors = closing && siteRow ? openWinsOf_(ordersWhere_(orders, 'site_id', text_(siteRow.site_id))) : [];
     const products = checked.products ? checked.products.join(PRODUCTS_SEPARATOR) : siteRow ? text_(siteRow.products) : '';
     const [orderId] = nextIds_('O', orders, 'order_id', 1);
     const [ids] = activityIds_(activity, 1);
@@ -720,7 +760,10 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
     }))];
     gate.begin({ siteId: siteRow ? text_(siteRow.site_id) : '', ids });
     // The site, then the order, then the Activity row last (the marker).
-    const writeOrder = () => appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
+    const writeOrder = () => {
+      for (const p of priors) writeRowPatch_(orders, p, textify_({ status: 'reopened', cancelled_at: now, updated_at: now }));
+      appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
+    };
     if (siteRow && cells) {
       writeRowPatch_(sites, siteRow, written, ['contact_phone']);
       writeOrder();
@@ -742,8 +785,8 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
  */
 function findOrderFor_(orders, orderId, saver) {
   const row = typeof orderId === 'string' && /^O\d{6,}$/.test(orderId) ? orders.rows.find((r) => text_(r.order_id) === orderId) : undefined;
-  if (!row) return fail_(NO_ORDER_MESSAGE);
-  if (!('admin' in saver) && tidyCode_(row.rep) !== saver.rep) return fail_(NOT_YOUR_ORDER_MESSAGE);
+  // One neutral answer for "no such order" and "not his": a salesman learns nothing about another's order IDs.
+  if (!row || (!('admin' in saver) && tidyCode_(row.rep) !== saver.rep)) return fail_(NO_ORDER_MESSAGE);
   return { row };
 }
 
@@ -771,9 +814,9 @@ function saveFixOrder_(diary, saver, orderId, input, now, saveId) {
     if (!redo && savedRow_(savedRows_(activity, key, saveId), key, saveId)) return { ok: true, order: orderCard_(old), repeat: true };
     const unsure = unsureReply_(gate, redo, () => undefined);
     if (unsure) return unsure;
-    if (old.status !== 'ok') return fail_('That order was cancelled.');
+    if (old.status !== 'ok') return fail_(old.status === 'reopened' ? 'That order was undone: its site was moved back.' : 'That order was cancelled.');
     const lists = readTab_(diary, DIARY_TABS.lists);
-    const checked = checkOrderFields_(input, choicesFor_(lists, old.region).categories, dayKey_(now), true);
+    const checked = checkOrderFields_(input, choicesFor_(lists, old.region).categories, dayKey_(now), true, old.day);
     if (!checked.ok) return checked;
     /** @type {Object<string, any>} */
     const cells = {};
@@ -869,9 +912,9 @@ function saveCancelOrder_(diary, saver, orderId, input, now, saveId) {
     const row = found.row;
     const old = orderFactOf_(row);
     if (savedRow_(savedRows_(activity, key, saveId), key, saveId)) return { ok: true, order: orderCard_(old), repeat: true };
-    if (old.status === 'cancelled') return { ok: true, order: orderCard_(old), notice: 'That order was already cancelled.' };
     const unsure = unsureReply_(gate, false, () => undefined);
     if (unsure) return unsure;
+    if (old.status === 'cancelled') return { ok: true, order: orderCard_(old), notice: 'That order was already cancelled.' };
     const cells = { status: 'cancelled', cancelled_at: now, updated_at: now };
     const [ids] = activityIds_(activity, 1); // before any write
     const written = textify_(cells);

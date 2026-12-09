@@ -57,7 +57,7 @@ function requireAdminLink_(k) {
  * @typedef {{
  *   when: Date, by: string, site: string, action: string, from: string, to: string,
  *   value: number | null, terms: string, lostReason: string, note: string, followUp: string, id?: string,
- *   saveId?: string,
+ *   saveId?: string, orderId?: string,
  * }} MonthMove
  */
 
@@ -224,7 +224,9 @@ function adminDataFor_(diary, linked, now) {
       const closed = !closedStage ? '' : counted && card.stage === WON_STAGE ? (win ? win.day : '') : ((movedTo[card.id] || {})[card.stage] || '');
       if (closedStage && !closed && !inFeed.has(card.id)) return null;
       return {
-        card: { ...card, ...(win ? { value: win.value, terms: win.terms } : {}), rep: tidyCode_(r.rep), region: text_(r.region),
+        // A Won card of the v2 sheet is the WIN's: its Rs. and Cash / Credit, and its salesman and region (the credit stays with
+        // who won it after a hand-over, ADR-0018), so the Team tab and the region bars add up as the summaries and the Daily message do.
+        card: { ...card, ...(win ? { value: win.value, terms: win.terms } : {}), rep: win && win.rep ? win.rep : tidyCode_(r.rep), region: win && win.region ? win.region : text_(r.region),
           snoozes: siteSnoozes[card.id] || 0, closed },
         when: isDate_(r.created_at) ? r.created_at.getTime() : 0,
         row: r._row,
