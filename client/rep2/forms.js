@@ -46,12 +46,25 @@ function fNote(st, label) {
   noteBox('f-note', (v) => { st.note = v; fTouched(); });
   noteFit('f-note');
 }
+// A Rs. box: 450,000 as he types (the state keeps the digits only; the server gets digits)
+function rsInput(v, start, set) {
+  v.inputMode = 'numeric'; v.maxLength = 16;
+  function show(d) { v.value = d.replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  show(digitsOf(start));
+  v.oninput = () => {
+    var at = v.selectionStart, before = v.value.slice(0, at).replace(/\D/g, '').length, d = digitsOf(v.value).replace(/\D/g, '').slice(0, 12), n = 0, i = 0;
+    show(d);
+    for (; i < v.value.length && n < before; i++) if (/\d/.test(v.value[i])) n++;
+    try { v.setSelectionRange(i, i); } catch (e) { /* not a text box that takes a caret */ }
+    set(d);
+  };
+}
 function fMoney(st, label) {
   var box = $('formBody');
   box.put(el('label', label || 'Total Rs. value')).htmlFor = 'fx-value';
   var v = box.put(el('input'));
-  v.id = 'fx-value'; v.type = 'text'; v.inputMode = 'numeric'; v.maxLength = 16; v.autocomplete = 'off'; v.placeholder = 'e.g. 450,000'; v.value = st.value;
-  v.oninput = () => { st.value = v.value; fTouched(); };
+  v.id = 'fx-value'; v.type = 'text'; v.autocomplete = 'off'; v.placeholder = 'e.g. 450,000';
+  rsInput(v, st.value, (d) => { st.value = d; fTouched(); });
   fPills('Cash or Credit', rules().paymentTerms, st.terms, (t) => { st.terms = t; fChanged(); });
 }
 function fFollow(st, s) {
@@ -186,7 +199,6 @@ function useExisting(st, phone) {
     box.put(el('button', 'Use existing: ' + p.name, 'plain')).onclick = () => { st.partyId = p.id; st.np = null; F.pick(st, p); fChanged(); };
   }
 }
-function stagePhone(st, s) { return (s && s.phone) || tidyPhone(st.phone); }
 // ---- + Order (spec 017 §4.3, S17-12) ----
 function openOrder(pid, entry) {
   reindex();
@@ -453,6 +465,10 @@ function drawFixForm() {
   fMulti('Products', data.categories, st, 'products');
   fDay(st, 'Keep ' + shortDay(st.was.day));
   fNote(st);
+  if (!F.retry) {
+    var c = $('formBody').put(el('button', 'Cancel this order', 'plain wide cancel'));
+    c.onclick = () => { askCancel(st.orderId, 1); };
+  }
 }
 function saveFixForm() {
   var st = F.st, o = byId(data.orders, st.orderId), w = st.was, input = { saveId: st.saveId }, patch = {};
@@ -476,13 +492,14 @@ function saveFixForm() {
   goBack();
 }
 FORMS.fix = drawFixForm;
-function askCancel(orderId) {
+function askCancel(orderId, fromFix) {
   var o = byId(data.orders, orderId);
   if (!o) return;
   ask('Cancel this order? ' + rs(o.value) + ' · ' + shortDay(o.day), [['Yes, cancel it', () => {
     var saveId = newSaveId();
     enqueue({ id: saveId, fn: 'repCancelOrder', siteId: o.id, input: { saveId: saveId }, card: { id: 'x-' + saveId, x: 1, cancel: o.id }, state: { orderId: o.id }, carries: [], quick: 1 });
     toast('Order cancelled');
+    if (fromFix) { store(fKey(), null); F = null; return goBack(); }
     redraw();
   }], ['No, keep it', () => {}]]);
 }

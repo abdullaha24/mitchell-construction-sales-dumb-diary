@@ -204,7 +204,9 @@ function showSite(id, same) {
   box.put(siteHead(s, today));
   var row = box.put(el('div', undefined, 'btnrow stack'));
   if (!/^new-/.test(id)) {
-    row.put(el('button', 'Log outcome', 'big')).onclick = () => { openOutcome(id); };
+    // a Won site is done: + Order for a repeat, no Log outcome
+    if (has(rules().closedStages, s.stage) && s.stage !== rules().lostStage) row.put(el('button', '+ Order', 'big')).onclick = () => { openOrder(s.party); };
+    else row.put(el('button', 'Log outcome', 'big')).onclick = () => { openOutcome(id); };
     var r2 = box.put(el('div', undefined, 'btnrow'));
     r2.put(el('button', 'Edit details')).onclick = () => { openEditDetails(id); };
     r2.put(el('button', 'History')).onclick = () => { openHist('site', id, s.name); };

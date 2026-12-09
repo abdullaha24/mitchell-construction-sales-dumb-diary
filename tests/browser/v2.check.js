@@ -45,6 +45,12 @@ const { RIA, TODAY, addDays, short, buildV2World, stub } = W;
   const names = () => page.$$eval('#sites .card .name', (els) => els.map((e) => e.textContent));
   const site = (id) => world.rows('Sites').find((r) => r.site_id === id);
   const orders = () => world.rows('Orders');
+  // nothing in a card clips: every button, chip and card fits its own width
+  const noClip = async (what) => {
+    const bad = await page.$$eval('#sites .card, #sites .card button, #sites .card a, #sites .tag, #chips .pill, #profView .card button', (els) => els
+      .filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.slice(0, 30)));
+    assert.deepEqual(bad, [], `no clipped text: ${what}`);
+  };
   const noSideways = async (what) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, `no sideways scrolling: ${what}`);
   const open = async () => { await page.goto(`file://${path.join(dir, 'app.html')}`); await page.waitForFunction(() => window.fresh); };
   const sheet = (sel) => page.locator(`#snoozeSheet ${sel}`);
@@ -60,7 +66,13 @@ const { RIA, TODAY, addDays, short, buildV2World, stub } = W;
   assert.deepEqual(await page.$$eval('.closed-h', (els) => els.map((e) => e.textContent)), ['Overdue · 1', 'Due today · 2']);
   assert.equal(await page.locator('#chips .pill, #areaRow').count(), 0, 'no area filter on Chase (S17-4)');
   assert.equal(await card('Late Quote').locator('.meta.late').textContent(), `2 days late · was ${short(addDays(TODAY, -2))}`);
-  assert.deepEqual(await card('Late Quote').locator('.btnrow button, .btnrow a').allTextContents(), ['Log outcome', 'Snooze', 'Call', 'WhatsApp']);
+  assert.equal(await card('Late Quote').locator('.value').textContent(), 'Quoted Rs. 450,000 · Credit');
+  assert.deepEqual(await card('Late Quote').locator('.btnrow button, .btnrow a').allTextContents(), ['Log outcome', 'Call', 'WhatsApp', 'Snooze'], 'ONE action row');
+  assert.equal(await card('Late Quote').locator('.btnrow').count(), 1);
+  assert.equal(await card('Late Quote').locator('.chips .tag').count(), 2, 'stage and going cold in one chips line');
+  // dense cards: at least 3 whole cards in the first 844 px
+  const whole = await page.$$eval('#sites .card', (els) => els.filter((e) => e.getBoundingClientRect().bottom <= 844).length);
+  assert.ok(whole >= 3, `Chase shows ${whole} whole cards in the first screen; at least 3 wanted`);
   assert.equal(await card('Due Two').locator('.tag.push').textContent(), 'Pushed 3×');
   assert.match(await page.textContent('#target'), /Worked 3 days in a row/);
   await noSideways('Chase');
@@ -74,6 +86,7 @@ const { RIA, TODAY, addDays, short, buildV2World, stub } = W;
   await shot('hot');
 
   await page.click('#tab-parties');
+  await noClip('Parties');
   assert.equal(await page.locator('#sites .card').count(), 9);
   assert.deepEqual(await page.$$eval('#chips .pill', (els) => els.map((e) => e.textContent)), ['All', 'Contractors', 'Dealers', 'Consultants', 'Owners']);
   await page.click('#chips .pill:text-is("Consultants")');
@@ -112,6 +125,13 @@ const { RIA, TODAY, addDays, short, buildV2World, stub } = W;
   assert.equal(await page.locator('#profView h2').first().textContent(), 'Won Site');
   assert.deepEqual(await page.$$eval('#profView .section', (els) => els.map((e) => e.textContent)), ['Open sites (0)', 'Orders (3)', 'Closed sites (1)']);
   assert.deepEqual(await page.$$eval('#profView .btnrow:not(.stack) > button', (els) => els.map((e) => e.textContent).slice(0, 4)), ['+ Order', '+ Site', 'Edit customer', 'History']);
+  assert.equal(await page.locator('#profView .card.oc button').count(), 3, 'one small Fix on each order');
+  assert.equal(await page.locator('#profView .card.oc button:text-is("Cancel order")').count(), 0, 'Cancel is inside Fix');
+  assert.ok((await page.locator('#profView .card.oc').first().boundingBox()).height <= 64, 'an order is one compact row');
+  assert.equal(await page.locator('#profView .card.closed .log').count(), 1, 'a Won site has + Order');
+  assert.equal(await page.locator('#profView .card.closed .log').textContent(), '+ Order');
+  assert.equal(await page.locator('#profView .card.closed button:text-is("Log outcome")').count(), 0, 'no Log outcome on a Won site');
+  await noClip('profile');
   await shot('profile');
   assert.equal(await page.evaluate(() => nav.d), 1);
   await page.goBack();
@@ -187,7 +207,7 @@ const { RIA, TODAY, addDays, short, buildV2World, stub } = W;
   await page.click('#tab-hot');
   await card('Big Quote').locator('.log').click();
   await out('won');
-  assert.equal(await sheet('input[inputmode=numeric]').inputValue(), '1200000', 'the quote prefilled');
+  assert.equal(await sheet('input[inputmode=numeric]').inputValue(), '1,200,000', 'the quote prefilled, with separators');
   await shot('outcome-won');
   await sheet('#outSave').click();
   await settled();
@@ -316,8 +336,17 @@ const { RIA, TODAY, addDays, short, buildV2World, stub } = W;
   await settled();
   assert.equal(orders().find((x) => x.order_id === 'O900001').value_rs, 90000);
   await page.waitForSelector('#profView .card:has-text("Rs. 90,000")');
-  await page.locator('#profView .card:has-text("Rs. 90,000") button:text-is("Cancel order")').click();
+  await page.locator('#profView .card:has-text("Rs. 90,000") button:text-is("Fix")').click();
+  assert.equal(await page.inputValue('#fx-value'), '90,000', 'Rs. shown with thousands separators');
+  await page.fill('#fx-value', '');
+  await page.type('#fx-value', '1234567');
+  assert.equal(await page.inputValue('#fx-value'), '1,234,567', 'separators while typing');
+  await page.click('button:text-is("Cancel this order")');
+  await page.click('#snoozeChoices button:text-is("No, keep it")');
+  await page.waitForSelector('#formView:not([hidden])');
+  await page.click('button:text-is("Cancel this order")');
   await page.click('#snoozeChoices button:text-is("Yes, cancel it")');
+  await page.waitForSelector('#profView:not([hidden])');
   await settled();
   assert.equal(orders().find((x) => x.order_id === 'O900001').status, 'cancelled');
   assert.equal(await page.locator('#profView .card:has-text("Rs. 90,000")').count(), 0);
@@ -346,9 +375,18 @@ const { RIA, TODAY, addDays, short, buildV2World, stub } = W;
     assert.deepEqual(small, [], `${t}: tap targets are at least 40 px high`);
     await noSideways(t);
   }
-  await page.setViewportSize({ width: 320, height: 640 });
-  await page.click('#tab-chase');
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 320, 'no sideways scrolling at 320 px');
+  for (const w of [390, 360, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    for (const t of ['chase', 'hot', 'parties', 'orders']) {
+      await page.click(`#tab-${t}`);
+      await noClip(`${t} at ${w} px`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= w, `no sideways scrolling at ${w} px (${t})`);
+    }
+  }
+  await page.click('#tab-parties');
+  const rowsTop = await page.$$eval('#chips .pill', (els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().top)))].length);
+  assert.ok(rowsTop <= 2, 'the customer chips wrap to at most two lines');
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.setViewportSize({ width: 390, height: 844 });
 
   // ---- 10. The list the v18 page kept, and its waiting save, move to the v2 page (same kh) ----

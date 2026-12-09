@@ -87,8 +87,8 @@ function drawOut() {
   if (o === 'quote' || o === 'won') {
     box.put(el('div', 'Total Rs. value', 'label'));
     var v = box.put(el('input'));
-    v.type = 'text'; v.inputMode = 'numeric'; v.maxLength = 16; v.placeholder = 'e.g. 450,000'; v.value = O.value;
-    v.oninput = () => { O.value = v.value; O.saveId = newSaveId(); };
+    v.type = 'text'; v.placeholder = 'e.g. 450,000';
+    rsInput(v, O.value, (d) => { O.value = d; O.saveId = newSaveId(); });
     outPills('Cash or Credit', r.paymentTerms, O.terms, (t) => { O.terms = t; outChanged(); });
   }
   if (o === 'won') {

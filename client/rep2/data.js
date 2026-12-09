@@ -57,10 +57,6 @@ function partyText(p) {
   sitesOfParty(p.id).forEach((s) => { t.push(s.name, s.area, (s.products || []).join(' ')); });
   return t.join(' ');
 }
-function siteText(s) {
-  var p = IX.p[s.party] || {};
-  return [s.name, s.contactName, s.area, s.buyerType, s.stage, s.note, p.name, (s.products || []).join(' ')].concat(phones(s)).join(' ');
-}
 function areaKey(s) { return String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); }
 // His areas, the most used first (his sites'), as the spelling most of them use
 function areaGroups() {
