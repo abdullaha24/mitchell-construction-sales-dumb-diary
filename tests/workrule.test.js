@@ -72,11 +72,25 @@ test('the page rule says what the real save does (empty push, nothing to save, r
 
 test('whether a bare No answer resets the push count is ONE switch: the server sends it, both rules read it', () => {
   const w = W.buildV2World();
-  assert.equal(plain(w.s.repLoad(W.RIA)).rules.noAnswerResets, true);
+  assert.equal(plain(w.s.repLoad(W.RIA)).rules.noAnswerResets, false, 'the owner: work, not progress (S17-13)');
   const b = { stage: 'Visited / Lead', value: null, terms: '', followUp: '2026-12-10', pushes: 3 };
   const x = { outcome: 'noanswer', stage: 'Visited / Lead', value: null, terms: '', followUp: '2026-12-11', tag: '', note: '', phone: '', alive: false };
   assert.equal(pageRule({ ...R, noAnswerResets: true }, b, x).zombie, false, 'resets: a No answer is progress');
   const off = pageRule({ ...R, noAnswerResets: false }, b, x);
   assert.deepEqual([off.zombie, off.push, off.real], [true, true, true], 'does not reset: one more push, and the zombie question');
   assert.deepEqual(plain(w.s.workVerdict_({ ...R, noAnswerResets: false }, b, x)), plain(off));
+});
+
+test('S17-13: a No answer is a day worked but adds one push; the third in a row meets "Still alive?"', () => {
+  const w = W.buildV2World();
+  const day = (n) => W.addDays(W.TODAY, n);
+  w.setCells('Sites', 'site_id', 'S000002', { push_count: 2 });
+  const before = w.rows('Sites').find((s) => s.site_id === 'S000002');
+  let r = plain(w.s.repUpdateSite(W.RIA, 'S000002', { outcome: 'noanswer', followUp: day(1), saveId: 'na0000000000001' }));
+  assert.equal(r.ok, true, r.message);
+  const row = w.rows('Sites').find((s) => s.site_id === 'S000002');
+  assert.equal(row.push_count, 3, 'one more push');
+  assert.ok(row.no_answer_at !== '' && row.worked_at.getTime() > before.worked_at.getTime(), 'and still a day worked');
+  r = plain(w.s.repUpdateSite(W.RIA, 'S000002', { outcome: 'noanswer', followUp: day(2), saveId: 'na0000000000002' }));
+  assert.deepEqual([r.ok, r.zombie], [false, true]);
 });

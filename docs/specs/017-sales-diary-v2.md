@@ -553,7 +553,7 @@ of source), `client/rep2/` (about 70 KB of source), 13 KB of styles and the 5.7 
    a v17-shaped load shows the bar and "The diary was changed" instead of throwing; ADR-0018 lists what happens to waiting v2 saves.
 5. Nits: dead `saveAddParty_` removed; `realPartyId_` finds an order-made customer by the narrow `save_id` read;
    `stamped_` uses the same `schemaV2_` test as `withVersion_` / `doGet`; whether a bare No answer resets the 3-push zombie count is ONE
-   switch, `NO_ANSWER_RESETS_PUSHES` (server; sent to the page as `rules.noAnswerResets`; both `workVerdict` copies read it).
+   switch, `NO_ANSWER_RESETS_PUSHES` (set to `false` by the owner's answer S17-13, 2026-12-09, "work, not progress": a No answer is a day worked but adds 1 to `push_count`, and 3 in a row meets "Still alive?"; server; sent to the page as `rules.noAnswerResets`; both `workVerdict` copies read it).
 
 ## 10. M4 as built (Admin's v2 screen, 2026-12-09)
 

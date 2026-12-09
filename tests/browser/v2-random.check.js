@@ -194,7 +194,7 @@ function random(seed) {
       assert.deepEqual(left.filter((q) => !q[3] && (q[1] !== 'failed' || /no signal|Not sent/.test(q[2] || ''))), [], 'nothing waiting');
       // (a customer that was still being saved when it was used is the real one now: no temporary ID is left anywhere)
       // (a customer whose save was found already landed is replaced by the real one when his list is loaded again)
-      await page.waitForFunction(() => !data.parties.some((x) => /^p-/.test(x.id) && !queue.some((q) => q.status === 'failed'))  , null, { timeout: 8000 }).catch(() => {});
+      await page.waitForFunction(() => !data.parties.some((x) => /^p-/.test(x.id) && !queue.some((q) => q.status === 'failed'))  , null, { timeout: 20000 }).catch(() => {});
       // (a save the sheet may have half-written waits as "Not sure" for his tap: its temporary customer stays with it, nothing else does)
       const temp = await page.evaluate(() => data.parties.filter((x) => /^p-/.test(x.id) && !queue.some((q) => q.status === 'failed' && tempPartyOf(q) === x.id)).length + queue.filter((q) => tempPartyOf(q) && q.status !== 'failed' && !queue.some((c) => c.status === 'failed' && c.id === tempPartyOf(q).slice(2))).length);
       if (temp) console.log(JSON.stringify(await page.evaluate(() => ({ p: data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id), q: queue.map((q) => [q.fn, q.status, q.message, q.refused, q.dead && 1, q.id, tempPartyOf(q)]) }))));

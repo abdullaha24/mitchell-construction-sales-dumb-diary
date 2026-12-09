@@ -49,7 +49,7 @@ function workVerdict_(r, b, w) {
 
 /** The rule's stage lists, from the server's constants. */
 /** Does a bare No answer reset the 3-push zombie count? (the owner's call; the one place it is decided) */
-const NO_ANSWER_RESETS_PUSHES = true;
+const NO_ANSWER_RESETS_PUSHES = false;
 function workRules_() { return { valueStages: VALUE_STAGES, closedStages: CLOSED_STAGES, zombiePushes: ZOMBIE_PUSHES, noAnswerResets: NO_ANSWER_RESETS_PUSHES }; }
 
 /** A context tag as the Lists have it: spaces tidied the same way on both sides, so a tag never fails on its spacing. */
