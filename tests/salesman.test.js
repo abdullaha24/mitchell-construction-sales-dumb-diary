@@ -380,9 +380,10 @@ test('a save is remembered (for repeats) only after the sheet has taken it', () 
   const events = w.lockService._events;
   const cache = w.cacheService.getScriptCache();
   const put = cache.put.bind(cache);
-  cache.put = (...args) => { events.push('remember'); put(...args); };
+  cache.put = (...args) => { events.push(String(args[0]).startsWith('pending:') ? 'pending' : 'remember'); put(...args); };
   w.s.repAddSite(RIA, { ...GOOD, saveId: 'ordered001' });
-  assert.deepEqual(events, ['waitLock 10000', 'flush', 'remember', 'flush', 'releaseLock']);
+  // (fix round 2: the `pending` marker goes in right before the first write, and the done-marker only after the flush)
+  assert.deepEqual(events, ['waitLock 10000', 'pending', 'flush', 'remember', 'flush', 'releaseLock']);
 });
 
 test('repAddSite straight to Lost: reason and note in Sites and in the created row', () => {

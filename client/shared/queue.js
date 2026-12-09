@@ -101,6 +101,8 @@ function due(e) {
   return !(e.wait > now) && !(e.h && e.at + GIVE_UP_MS > now) && (e.status === 'checking' || (e.status === 'failed' && !e.refused));
 }
 // ---- END queue rules ----
+// When this save ID was first sent (a re-save with the same ID moves `at`, not this).
+function firstOf(e) { return e.first || e.at; }
 function savedToast(r) {
   var w = r.warning || {};
   if (r.notice) toast(r.notice);
@@ -117,6 +119,9 @@ function removeEntry(entry) {
 // Puts a save in the queue (replacing the failed one it retries) and shows it at once.
 function enqueue(entry, replaces) {
   if (dead) return;
+  // The time of the FIRST send of this save ID survives a re-save by hand (same ID): lateRetry and the
+  // history question go by it, never by the re-save's own time (fix round 1).
+  var first = replaces && replaces.id === entry.id ? firstOf(replaces) : 0;
   if (replaces) removeEntry(replaces);
   // Spec 011: its site only the admin's summary brought (kept with the save, for a reload).
   if (sum.c[entry.card.id]) entry.sumOnly = 1;
@@ -124,6 +129,7 @@ function enqueue(entry, replaces) {
   entry.message = '';
   entry.v = 2;
   entry.at = Date.now() + clockGap;
+  entry.first = first || entry.first || entry.at;
   delete gone[entry.id];
   queue.push(entry);
   saveQueue();

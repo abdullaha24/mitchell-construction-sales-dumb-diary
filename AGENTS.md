@@ -97,8 +97,9 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
 - **A page's names are shortened by the build.** A browser check that needs a page variable or function
   from outside lists its name in `client/globals.txt` (or the variant's own `globals.txt`).
 - Every row a save writes carries its `save_id`; a save found there is never run again (ADR-0014):
-  the 6-hour cache first, then the last 6 hours of `Activity` (a save the page kept more than 5 hours
-  marks itself `lateRetry`: then the last 14 days).
+  the 6-hour cache first, then on a miss the tab's `save_id` column (one narrow read, wherever the rows
+  are: a sorted tab still works; never the whole tab). A save that began writing and didn't finish leaves
+  a `pending:` cache marker and is never run again (answered "Not sure it was saved").
   Changes to the page's save queue get a case in `tests/interleave.test.js` and the seeded
   `tests/browser/resend-random.check.js`.
 - Link codes never go into git, logs or errors, and onto no page except the owner's Links
@@ -113,8 +114,9 @@ directly**: no feature branches, no PRs, even if a session's setup names another
 `main` (`git merge-base --is-ancestor`), switch to `main` and ignore it.
 
 **Deploying:** the owner gave a **standing OK** (2026-11-11) for the agent to push to `main`,
-`clasp push --force` and `clasp update-deployment` on the existing deployment ID without asking
-each time, once `npm run check` (and `check:browser` when `.html` changed) pass. **Never
+`npm run push` (build + `clasp push --force`; never a bare `clasp push`, which would send a stale
+`dist/`) and `clasp update-deployment` on the existing deployment ID without asking each time, once
+`npm run check` (and `check:browser` when anything under `client/` changed) pass. **Never
 `create-deployment`**: a new address breaks every salesman's link. Data changes to the live sheets
 and anything that touches Meta-Data still need his OK.
 

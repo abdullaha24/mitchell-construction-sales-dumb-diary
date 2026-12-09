@@ -142,6 +142,30 @@ function readOrdersTail_(diary) {
   }
   return { sheet, columns: found.columns, rows };
 }
+/**
+ * An order a save already wrote (its one-time ID is in `Orders.save_id`): a narrow read of that one column, then
+ * the matching row (the tab is never read whole).
+ * @param {Tab} orders (readOrdersTail_: its sheet and columns)
+ * @param {string} who the saver's key
+ * @param {string} saveId
+ * @returns {Object<string, any> | null}
+ */
+function orderSaved_(orders, who, saveId) {
+  const sheet = orders.sheet;
+  const last = sheet.getLastRow();
+  if (!saveId || last < 2) return null;
+  const ids = sheet.getRange(2, orders.columns.save_id + 1, last - 1, 1).getValues();
+  const width = Math.max(sheet.getLastColumn(), 1);
+  for (let i = 0; i < ids.length; i++) {
+    if (text_(ids[i][0]) !== saveId) continue;
+    const line = sheet.getRange(i + 2, 1, 1, width).getValues()[0];
+    /** @type {Object<string, any>} */
+    const row = { _row: i + 2 };
+    for (const [name, index] of Object.entries(orders.columns)) row[name] = line[index];
+    if (actorOf_(row.saved_by) === who) return row;
+  }
+  return null;
+}
 /** How many rows from the bottom of `Orders` a save looks at (a few hours of orders; the tab grows ~150 a month). */
 const ORDERS_TAIL_ROWS = 200;
 
@@ -216,14 +240,37 @@ function partyCreatedRow_(activity, id, now, by, siteId, party, saveId) {
 }
 
 /**
- * What a v17-shaped save adds on the v2 sheet: the site's party, an order, extra `Activity` rows.
+ * What a v17-shaped save adds on the v2 sheet: the site's party, an order, extra `Activity` rows. Made before the
+ * gate (every read and every ID, P and O too, is done in it); nothing is written until the save calls `writeFirst`
+ * (a new party's row: harmless alone) and, **last of all**, `writeLast` (the order: after the site patch and the
+ * `Activity` row, so a save cut off half way never leaves an order v17 wouldn't count; a resend finds the
+ * `Activity` row and `healV2_` finishes it).
  * `siteCells`: cells to add to the site's row; `activity`: columns for the main `Activity` row; `extra`: how many
- * more `Activity` rows (party_created) it writes; `write`: writes the party and order rows.
+ * more `Activity` rows (party_created, order_edited) it writes.
  * @typedef {{
  *   ok: true, siteCells: Object<string, any>, activity: Object<string, any>, extra: number,
- *   extraRows: (ids: string[], by: string, siteId: string) => any[][], write: (siteId: string) => void,
+ *   extraRows: (ids: string[], by: string, siteId: string) => any[][], writeFirst: (siteId: string) => void,
+ *   writeLast: (siteId: string) => void,
  * }} V2Plan
  */
+
+/**
+ * An `order_edited` row for `Activity` (S17-10: every change of an order's Rs. or Cash / Credit, whatever the path).
+ * @param {Tab} activity
+ * @param {string} id
+ * @param {Date} now
+ * @param {string} by an actor, already as text
+ * @param {string} siteId
+ * @param {string} partyId
+ * @param {string} orderId
+ * @param {string} note old → new
+ * @param {string} saveId
+ */
+function orderEditedRow_(activity, id, now, by, siteId, partyId, orderId, note, saveId) {
+  return rowFor_(activity.columns, textify_({
+    activity_id: id, timestamp: now, rep: by, site_id: siteId, action: 'order_edited', note, save_id: saveId, party_id: partyId, order_id: orderId,
+  }));
+}
 
 /**
  * The plan of a new site saved on the v2 sheet: its party (found by number or made), and, for a site added
@@ -254,8 +301,10 @@ function v2PlanNewSite_(diary, salesman, site, activity, now, saveId) {
     ok: true, siteCells: { party_id: party.id }, activity: { party_id: party.id, ...(order ? { order_id: order.order_id } : {}) },
     extra: party.values ? 1 : 0,
     extraRows: (ids, by, siteId) => (party.values ? [partyCreatedRow_(activity, ids[0], now, by, siteId, party.values, saveId)] : []),
-    write(siteId) {
+    writeFirst() {
       if (party.values) appendParty_(parties, party.values);
+    },
+    writeLast(siteId) {
       if (orders && order) {
         order.site_id = siteId;
         appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
@@ -276,9 +325,49 @@ function latestWinOf_(orders, siteId) {
 }
 
 /**
+ * The party a site with no `party_id` is given on its next save of any kind (§8.2.6): the salesman's party with
+ * its number (main or earlier), else a new one. Nothing is written here.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {Object<string, any>} row the site's row
+ * @param {Date} now
+ * @returns {{ parties: Tab, id: string, values: Object<string, any> | null }}
+ */
+function partyForSiteRow_(diary, row, now) {
+  const parties = readTab_(diary, DIARY_TABS.parties);
+  const current = currentSiteOf_(row);
+  const party = partyFor_(parties, { rep: tidyCode_(row.rep), region: text_(row.region) }, {
+    name: current.name, buyerType: current.buyerType, contactName: current.contactName, phone: current.phone, area: current.area,
+  }, now);
+  return { parties, id: party.id, values: party.values };
+}
+
+/**
+ * The plan of a save that only needs the site to have a party (Snooze, Edit details): the v2 hook of those saves
+ * (§8.2.6). `null` when the site has one already.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {Object<string, any>} row
+ * @param {Tab} activity
+ * @param {Date} now
+ * @param {string} saveId
+ * @returns {V2Plan | null}
+ */
+function v2PlanParty_(diary, row, activity, now, saveId) {
+  if (text_(row.party_id)) return null;
+  const mine = partyForSiteRow_(diary, row, now);
+  const values = mine.values;
+  return {
+    ok: true, siteCells: { party_id: mine.id }, activity: {}, extra: values ? 1 : 0,
+    extraRows: (ids, by, siteId) => (values ? [partyCreatedRow_(activity, ids[0], now, by, siteId, values, saveId)] : []),
+    writeFirst() { if (values) appendParty_(mine.parties, values); },
+    writeLast() {},
+  };
+}
+
+/**
  * The plan of an Update saved on the v2 sheet (the v17 shape): the site gets its party if it had none (§8.2.6);
  * a move to Won makes a `pipeline` order; a move from Won to any other stage marks its order `reopened`; a
- * revised Rs. or Cash / Credit on a Won site corrects its order. Spec 017 §8.2.4 (refined).
+ * revised Rs. or Cash / Credit on a Won site fixes its order (S17-10) and says so in an `order_edited` row.
+ * Spec 017 §8.2.4 (refined).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {string} actor a salesman's code, or ADMIN_ACTOR
  * @param {Object<string, any>} row the site's row as read
@@ -306,12 +395,10 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
   /** @type {Object<string, any> | null} */
   let newParty = null;
   if (!partyId) {
-    parties = readTab_(diary, DIARY_TABS.parties);
-    const party = partyFor_(parties, { rep, region }, {
-      name: before.name, buyerType: before.buyerType, contactName: before.contactName, phone: before.phone, area: before.area,
-    }, now);
-    partyId = party.id;
-    newParty = party.values;
+    const made = partyForSiteRow_(diary, row, now);
+    parties = made.parties;
+    partyId = made.id;
+    newParty = made.values;
   }
   /** @type {Tab | null} */
   let orders = null;
@@ -322,6 +409,7 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
   /** @type {Object<string, any> | null} */
   let orderRow = null;
   let orderId = '';
+  let edited = '';
   if (stageIn || stageOut || revised) {
     orders = readTab_(diary, DIARY_TABS.orders);
     if (stageIn) {
@@ -334,19 +422,35 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
         orderId = text_(orderRow.order_id);
         orderCells = stageOut ? { status: 'reopened', cancelled_at: now, updated_at: now }
           : { value_rs: update.value || 0, payment_terms: update.terms, updated_at: now };
+        if (revised) {
+          const was = orderFactOf_(orderRow);
+          edited = [update.value !== was.value ? `Rs. ${was.value ? rsDigits_(was.value) : '-'} → ${rsDigits_(update.value || 0)}` : '',
+            update.terms !== was.terms ? `${was.terms || '-'} → ${update.terms}` : ''].filter(Boolean).join('; ');
+        }
       }
     }
   }
   const tab = orders;
   const partiesTab = parties;
+  const editedNote = edited;
+  const extra = (newParty ? 1 : 0) + (editedNote ? 1 : 0);
   return {
     ok: true,
     siteCells: text_(row.party_id) ? {} : { party_id: partyId },
     activity: { party_id: partyId, ...(orderId ? { order_id: orderId } : {}) },
-    extra: newParty ? 1 : 0,
-    extraRows: (ids, by, siteId) => (newParty ? [partyCreatedRow_(activity, ids[0], now, by, siteId, newParty, saveId)] : []),
-    write() {
+    extra,
+    extraRows: (ids, by, siteId) => {
+      /** @type {any[][]} */
+      const out = [];
+      let i = 0;
+      if (newParty) out.push(partyCreatedRow_(activity, ids[i++], now, by, siteId, newParty, saveId));
+      if (editedNote) out.push(orderEditedRow_(activity, ids[i++], now, by, siteId, partyId, orderId, editedNote, saveId));
+      return out;
+    },
+    writeFirst() {
       if (partiesTab && newParty) appendParty_(partiesTab, newParty);
+    },
+    writeLast() {
       if (tab && order) appendRows_(tab.sheet, [rowFor_(tab.columns, textify_(order))]);
       if (tab && orderRow && orderCells) writeRowPatch_(tab, orderRow, textify_(orderCells));
     },
@@ -366,19 +470,16 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
  * @returns {V2Plan}
  */
 function v2PlanRepeat_(diary, salesman, row, checked, activity, now, saveId) {
-  const current = currentSiteOf_(row);
   let partyId = text_(row.party_id);
   /** @type {Tab | null} */
   let parties = null;
   /** @type {Object<string, any> | null} */
   let newParty = null;
   if (!partyId) {
-    parties = readTab_(diary, DIARY_TABS.parties);
-    const party = partyFor_(parties, salesman, {
-      name: current.name, buyerType: current.buyerType, contactName: current.contactName, phone: current.phone, area: current.area,
-    }, now);
-    partyId = party.id;
-    newParty = party.values;
+    const made = partyForSiteRow_(diary, row, now);
+    parties = made.parties;
+    partyId = made.id;
+    newParty = made.values;
   }
   const orders = readOrdersTail_(diary);
   const [id] = nextIds_('O', orders, 'order_id', 1);
@@ -391,11 +492,61 @@ function v2PlanRepeat_(diary, salesman, row, checked, activity, now, saveId) {
     activity: { party_id: partyId, order_id: id },
     extra: newParty ? 1 : 0,
     extraRows: (ids, by, siteId) => (newParty ? [partyCreatedRow_(activity, ids[0], now, by, siteId, newParty, saveId)] : []),
-    write() {
-      if (parties && newParty) appendParty_(parties, newParty);
-      appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
-    },
+    writeFirst() { if (parties && newParty) appendParty_(parties, newParty); },
+    writeLast() { appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]); },
   };
+}
+
+/**
+ * Finishes a v17-shaped save that was cut off after its `Activity` row (the order is written last): called when a
+ * resend finds that row (`rows`: the save's own rows). An `Activity` row carrying an `order_id` says which order
+ * it made or changed; if `Orders` lacks it the order is made now from the row (a win: `created` / `stage_change`
+ * to Won; a repeat order: `order`), a move from Won not yet marked is marked `reopened`, a revised Rs. not yet
+ * on its order is put there. Nothing else changes; a finished save is not touched (one `Orders` read).
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @param {Array<Object<string, any>>} rows the save's `Activity` rows
+ * @param {any} input what was sent (`orderDay`)
+ */
+function healV2_(diary, rows, input) {
+  if (!schemaV2_(diary)) return;
+  const mine = rows.filter((r) => text_(r.order_id));
+  if (!mine.length) return;
+  const orders = readTab_(diary, DIARY_TABS.orders);
+  for (const r of mine) {
+    const orderId = text_(r.order_id);
+    const found = orders.rows.find((o) => text_(o.order_id) === orderId);
+    const action = text_(r.action);
+    const when = isDate_(r.timestamp) ? r.timestamp : new Date();
+    if (!found) {
+      const wonNow = text_(r.to_stage) === WON_STAGE;
+      if (!(action === 'order' || (wonNow && (action === 'created' || action === 'stage_change')))) continue;
+      const sites = readTab_(diary, DIARY_TABS.sites);
+      const site = sites.rows.find((s) => text_(s.site_id) === text_(r.site_id));
+      const party = text_(r.party_id) || (site ? text_(site.party_id) : '');
+      const day = checkOrderDay_(wonNow && action === 'stage_change' && input && typeof input === 'object' ? input.orderDay : undefined, dayKey_(when));
+      const by = actorOf_(r.rep);
+      const value = parseRs_(typeof r.value_rs === 'number' ? r.value_rs : text_(r.value_rs)) || 0;
+      /** @type {string} */
+      let source = action === 'created' ? 'direct' : wonNow ? 'pipeline' : 'repeat';
+      if (action === 'order' && !site) {
+        source = orders.rows.some((o) => text_(o.party_id) === party && looseText_(o.status || 'ok') !== 'cancelled') ? 'repeat' : 'direct';
+      }
+      const rep = site ? tidyCode_(site.rep) : by;
+      const region = site ? text_(site.region) : '';
+      const order = orderValues_({ id: orderId, party, site: site ? text_(site.site_id) : text_(r.site_id), rep, region,
+        day: day.ok ? day.day : dayKey_(when), value, terms: text_(r.payment_terms), products: site ? text_(site.products) : '',
+        note: action === 'order' ? text_(r.note) : '', source, now: when, saveId: text_(r.save_id), savedBy: by });
+      appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
+    } else if (action === 'stage_change' && text_(r.from_stage) === WON_STAGE && text_(r.to_stage) !== WON_STAGE && looseText_(found.status || 'ok') === 'ok') {
+      writeRowPatch_(orders, found, textify_({ status: 'reopened', cancelled_at: when, updated_at: when }));
+    } else if (action === 'update' && !isBlank_(r.value_rs) && looseText_(found.status || 'ok') === 'ok') {
+      const value = parseRs_(typeof r.value_rs === 'number' ? r.value_rs : text_(r.value_rs));
+      const cells = /** @type {Object<string, any>} */ ({});
+      if (value !== null && value !== orderFactOf_(found).value) cells.value_rs = value;
+      if (text_(r.payment_terms) && text_(r.payment_terms) !== text_(found.payment_terms)) cells.payment_terms = text_(r.payment_terms);
+      if (Object.keys(cells).length) writeRowPatch_(orders, found, textify_({ ...cells, updated_at: when }));
+    }
+  }
 }
 
 // ---- The order core (spec 017 §8.2, owner S17-10 to S17-12): add, fix, cancel ----
@@ -490,16 +641,22 @@ function repeatCopyCells_(siteRow, orderRows) {
 function saveAddOrder_(diary, saver, input, now, saveId) {
   const key = actorOfSaver_(saver);
   const admin = 'admin' in saver;
-  return oncePerSave_(key, saveId, fingerprintOf_('', input), 'report', () => {
+  return oncePerSave_(key, saveId, fingerprintOf_('', input), 'report', (_redo, gate) => {
     const parties = readTab_(diary, DIARY_TABS.parties);
     const sites = readTab_(diary, DIARY_TABS.sites);
     const lists = readTab_(diary, DIARY_TABS.lists);
-    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
+    const activity = readActivityTail_(diary, Infinity);
     const orders = readOrdersTail_(diary);
-    const doneOrder = saveId ? orders.rows.find((r) => text_(r.save_id) === saveId && actorOf_(r.saved_by) === key) : null;
-    if (doneOrder || savedRow_(activity, key, saveId)) {
-      return { ok: true, order: doneOrder ? orderCard_(orderFactOf_(doneOrder)) : null, repeat: true };
+    const saved = savedRows_(activity, key, saveId);
+    if (savedRow_(saved, key, saveId)) {
+      // Cut off after its Activity row (the order is written last): a resend finishes it.
+      healV2_(diary, saved.rows, input);
+      const done = orderSaved_(readOrdersTail_(diary), key, saveId || '');
+      return { ok: true, order: done ? orderCard_(orderFactOf_(done)) : null, repeat: true };
     }
+    const doneOrder = orderSaved_(orders, key, saveId || '');
+    if (doneOrder) return { ok: true, order: orderCard_(orderFactOf_(doneOrder)), repeat: true };
+    if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE };
     const partyRow = input && typeof input.partyId === 'string' ? parties.rows.find((r) => text_(r.party_id) === input.partyId) : undefined;
     if (!partyRow || (!admin && tidyCode_(partyRow.rep) !== saver.rep)) return fail_(NOT_YOUR_PARTY_MESSAGE);
     const partyId = text_(partyRow.party_id);
@@ -549,7 +706,7 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
       if (!admin && !isBlank_(siteRow.no_answer_at)) cells.no_answer_at = '';
       if (!text_(siteRow.party_id)) cells.party_id = partyId;
     }
-    appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
+    gate.begin();
     if (siteRow && cells) {
       // A repeat order on a Won site: the v17 card's totals (orders, orders_rs) move with it.
       if (!closing) Object.assign(cells, { orders: countOf_(siteRow.orders) + 1, orders_rs: countOf_(siteRow.orders_rs) + (checked.value || 0) });
@@ -561,6 +718,7 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
       value_rs: checked.value, payment_terms: checked.terms, note: checked.note || '', save_id: saveId || '',
       party_id: partyId, order_id: orderId,
     }))]);
+    appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]); // last: the Activity row is the marker
     return { ok: true, order: orderCard_(orderFactOf_({ ...order, _row: 0 })), ...(siteRow && cells ? { site: cardOf_({ ...siteRow, ...cells }) } : {}) };
   });
 }
@@ -594,14 +752,15 @@ function findOrderFor_(orders, orderId, saver) {
  */
 function saveFixOrder_(diary, saver, orderId, input, now, saveId) {
   const key = actorOfSaver_(saver);
-  return oncePerSave_(key, saveId, fingerprintOf_(String(orderId), input), 'redo', (redo) => {
+  return oncePerSave_(key, saveId, fingerprintOf_(String(orderId), input), 'redo', (redo, gate) => {
     const orders = readTab_(diary, DIARY_TABS.orders);
-    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
+    const activity = readActivityTail_(diary, Infinity);
     const found = findOrderFor_(orders, orderId, saver);
     if (!('row' in found)) return found;
     const row = found.row;
     const old = orderFactOf_(row);
-    if (!redo && savedRow_(activity, key, saveId)) return { ok: true, order: orderCard_(old), repeat: true };
+    if (!redo && savedRow_(savedRows_(activity, key, saveId), key, saveId)) return { ok: true, order: orderCard_(old), repeat: true };
+    if (gate.pending && !redo) return { ok: false, message: NOT_SURE_MESSAGE };
     if (old.status !== 'ok') return fail_('That order was cancelled.');
     const lists = readTab_(diary, DIARY_TABS.lists);
     const checked = checkOrderFields_(input, choicesFor_(lists, old.region).categories, dayKey_(now), true);
@@ -632,10 +791,11 @@ function saveFixOrder_(diary, saver, orderId, input, now, saveId) {
     }
     if (!said.length) return fail_('Nothing to save.');
     cells.updated_at = now;
+    const [ids] = activityIds_(activity, 1); // before any write
+    gate.begin();
     writeRowPatch_(orders, row, textify_(cells));
     const after = orderFactOf_({ ...row, ...cells });
-    const siteCells = siteCopyAfterFix_(diary, orders, after, cells, now);
-    const [ids] = activityIds_(activity, 1);
+    const siteCells = siteCopyAfterFix_(diary, orders, after, cells, now, saver);
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
       activity_id: ids[0], timestamp: now, rep: key, site_id: old.site, action: 'order_edited', note: said.join('; '),
       save_id: saveId || '', party_id: old.party, order_id: old.id,
@@ -653,12 +813,15 @@ function saveFixOrder_(diary, saver, orderId, input, now, saveId) {
  * @param {OrderFact} after the order as it is now
  * @param {Object<string, any>} cells what changed on the order row
  * @param {Date} now
+ * @param {Saver} saver whose site it may be: a salesman never has a site patched or returned that is not his now
+ *   (ADR-0004; after a hand-over the order is fixed, the card stays with its new owner); the admin may
  */
-function siteCopyAfterFix_(diary, orders, after, cells, now) {
+function siteCopyAfterFix_(diary, orders, after, cells, now, saver) {
   if (!after.site) return null;
   const sites = readTab_(diary, DIARY_TABS.sites);
   const site = sites.rows.find((r) => text_(r.site_id) === after.site);
   if (!site) return null;
+  if (!('admin' in saver) && tidyCode_(site.rep) !== saver.rep) return null;
   /** @type {Object<string, any>} */
   const out = {};
   if (after.source !== 'repeat' && after.status === 'ok' && text_(site.stage) === WON_STAGE) {
@@ -686,20 +849,22 @@ function siteCopyAfterFix_(diary, orders, after, cells, now) {
  */
 function saveCancelOrder_(diary, saver, orderId, input, now, saveId) {
   const key = actorOfSaver_(saver);
-  return oncePerSave_(key, saveId, fingerprintOf_(String(orderId), input), 'report', () => {
+  return oncePerSave_(key, saveId, fingerprintOf_(String(orderId), input), 'report', (_redo, gate) => {
     const orders = readTab_(diary, DIARY_TABS.orders);
-    const activity = readActivityTail_(diary, saveLookFrom_(input, now));
+    const activity = readActivityTail_(diary, Infinity);
     const found = findOrderFor_(orders, orderId, saver);
     if (!('row' in found)) return found;
     const row = found.row;
     const old = orderFactOf_(row);
-    if (savedRow_(activity, key, saveId)) return { ok: true, order: orderCard_(old), repeat: true };
+    if (savedRow_(savedRows_(activity, key, saveId), key, saveId)) return { ok: true, order: orderCard_(old), repeat: true };
     if (old.status === 'cancelled') return { ok: true, order: orderCard_(old), notice: 'That order was already cancelled.' };
+    if (gate.pending) return { ok: false, message: NOT_SURE_MESSAGE };
     const cells = { status: 'cancelled', cancelled_at: now, updated_at: now };
+    const [ids] = activityIds_(activity, 1); // before any write
+    gate.begin();
     writeRowPatch_(orders, row, textify_(cells));
     const after = orderFactOf_({ ...row, ...cells });
-    const siteCard = siteCopyAfterFix_(diary, orders, after, cells, now);
-    const [ids] = activityIds_(activity, 1);
+    const siteCard = siteCopyAfterFix_(diary, orders, after, cells, now, saver);
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
       activity_id: ids[0], timestamp: now, rep: key, site_id: old.site, action: 'order_cancelled',
       note: [old.value ? formatRs_(old.value) : '', old.terms, old.day].filter(Boolean).join(' · '),

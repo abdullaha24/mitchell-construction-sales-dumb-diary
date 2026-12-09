@@ -5,7 +5,9 @@
 //   next = max(the counter, the highest ID among the rows at the bottom of the tab) + 1
 // so a row somebody added or restored by hand at the bottom, with a higher ID, is never reused. A
 // missing (or damaged) counter is made once from a single-column read of the ID column(s). Site IDs
-// stay unique across `Sites` and `Activity`, as nextId_ made them (the S counter is seeded from both).
+// stay unique across `Sites` and `Activity`, as nextId_ made them: a new site's S ID is the highest of the
+// counter, every site ID in `Sites` (the save has read that tab whole anyway) and the bottom of `Activity`;
+// a missing S counter is seeded by reading Activity's site_id column (one column).
 // Never reads a whole tab.
 
 /** The Script Properties key holding the counters. */

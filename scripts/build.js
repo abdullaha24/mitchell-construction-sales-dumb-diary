@@ -157,22 +157,42 @@ function build(options = {}) {
   const outDir = options.outDir || DIST;
   const minify = options.minify !== false;
   const tmp = `${outDir}.tmp-${process.pid}`;
-  fs.rmSync(tmp, { recursive: true, force: true });
-  fs.mkdirSync(tmp, { recursive: true });
   /** @type {Object<string, number>} */
   const sizes = {};
-  const put = (/** @type {string} */ name, /** @type {string | Buffer} */ content) => {
-    fs.writeFileSync(path.join(tmp, name), content);
-    sizes[name] = Buffer.byteLength(content);
-  };
-  for (const name of fs.readdirSync(SRC).sort()) {
-    if (name.endsWith('.js') || name === 'appsscript.json') put(name, fs.readFileSync(path.join(SRC, name)));
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    const put = (/** @type {string} */ name, /** @type {string | Buffer} */ content) => {
+      fs.writeFileSync(path.join(tmp, name), content);
+      sizes[name] = Buffer.byteLength(content);
+    };
+    for (const name of fs.readdirSync(SRC).sort()) {
+      if (name.endsWith('.js') || name === 'appsscript.json') put(name, fs.readFileSync(path.join(SRC, name)));
+    }
+    for (const variant of Object.keys(VARIANTS)) put(`${variant}.html`, buildPage(variant, minify));
+    put('Page.html', buildError(minify));
+    put('Links.html', buildLinks(minify));
+    // Swap it in: the old folder is moved aside (not deleted first), then the new one renamed into place. Another
+    // process building the same folder at the same moment may win a step: only "not there" / "not empty" races
+    // (ENOENT, ENOTEMPTY, EEXIST) are tolerated, and only if a built folder is there afterwards; anything else
+    // puts the old folder back and fails, so a failed build never leaves a missing or half-new dist/.
+    const old = `${outDir}.old-${process.pid}`;
+    const race = (/** @type {any} */ e) => !!e && ['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code);
+    let moved = false;
+    try { fs.renameSync(outDir, old); moved = true; } catch (e) { if (!race(e)) throw e; }
+    try {
+      fs.renameSync(tmp, outDir);
+    } catch (e) {
+      if (race(e) && fs.existsSync(path.join(outDir, 'Links.html'))) { /* the other process's identical output stands */ } else {
+        if (moved) { try { fs.rmSync(outDir, { recursive: true, force: true }); fs.renameSync(old, outDir); } catch (e2) { /* nothing more to do */ } }
+        throw e;
+      }
+    }
+    fs.rmSync(old, { recursive: true, force: true });
+  } finally {
+    // A failed build (or a lost race) leaves no `dist.tmp-<pid>` behind (it is in .gitignore as well).
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
-  for (const variant of Object.keys(VARIANTS)) put(`${variant}.html`, buildPage(variant, minify));
-  put('Page.html', buildError(minify));
-  put('Links.html', buildLinks(minify));
-  fs.rmSync(outDir, { recursive: true, force: true });
-  fs.renameSync(tmp, outDir);
   return sizes;
 }
 

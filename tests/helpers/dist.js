@@ -28,7 +28,18 @@ function newest(dirs) {
 function ensureBuilt() {
   const marker = path.join(DIST_DIR, 'RepPage.html');
   const stale = !fs.existsSync(marker) || fs.statSync(marker).mtimeMs < newest([path.join(ROOT, 'src'), path.join(ROOT, 'client')]);
-  if (stale) require(path.join(ROOT, 'scripts', 'build.js')).build();
+  if (stale) {
+    // Two test files starting together may both build: each into its own temp folder (build.js), the last rename wins.
+    // A real build error (esbuild, a syntax error) is always thrown: stale pages are never used. Only a lost race is
+    // tolerated, and only when the built pages are fresh afterwards (newer than every source).
+    try {
+      require(path.join(ROOT, 'scripts', 'build.js')).build();
+    } catch (e) {
+      const lostRace = e && ['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code);
+      const fresh = fs.existsSync(marker) && fs.statSync(marker).mtimeMs >= newest([path.join(ROOT, 'src'), path.join(ROOT, 'client')]);
+      if (!(lostRace && fresh)) throw e;
+    }
+  }
   return DIST_DIR;
 }
 

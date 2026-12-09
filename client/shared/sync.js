@@ -103,14 +103,19 @@ function sendNext() {
       redraw();
       sendNext();
     });
-  // A save kept for more than 5 hours says so: Google's own memory of it (6 hours) may be gone, so the
-  // server looks for its one-time ID in the sheet's last 14 days (spec 017 M1). (Not stored with it.)
-  var input = Date.now() + clockGap - entry.at > LONG_MS ? Object.assign({}, entry.input, { lateRetry: true }) : entry.input;
+  // A save kept for more than 5 hours says so (`lateRetry`). Since spec 017 fix round 2 the server no longer needs
+  // it: with Google's memory gone it finds the one-time ID in the sheet's save_id column, however old. Still sent
+  // (and the asked-about time kept across re-saves, `first`) for the "which landed" question. (Not stored with it.)
+  var input = lateInput(entry);
   if (entry.fn === 'repAddSite') run.repAddSite(k, input);
   else if (entry.fn === 'repUpdateSite') run.repUpdateSite(k, entry.siteId, input);
   else if (entry.fn === 'repSnoozeSite') run.repSnoozeSite(k, entry.siteId, input);
   else if (entry.fn === 'adminPageUpdateSite') run.adminPageUpdateSite(k, entry.siteId, input);
   else run.repEditSite(k, entry.siteId, input);
+}
+// What goes to Google: the save, marked late when its first send (kept across re-saves of the same ID) is old.
+function lateInput(entry) {
+  return Date.now() + clockGap - firstOf(entry) > LONG_MS ? Object.assign({}, entry.input, { lateRetry: true }) : entry.input;
 }
 // Tapping a card that didn't save reopens it exactly as he left it, with the reason. It stays
 // in the queue (still "Not saved") until he saves it again; Back keeps it.
@@ -178,7 +183,7 @@ function resend(now) {
   var list = queue.filter((e) => due(e) && e !== retrying), at = Date.now() + clockGap, since = 0, mine = fresh && sender(), t;
   if (!fresh || asking || !list.length || (!now && Date.now() - lastAsk < 10000)) return;
   // (asked from 10 minutes before the oldest: the server says from when it looked)
-  list.forEach((e) => { if (at - e.at > LONG_MS && (!since || e.at - 6e5 < since)) since = e.at - 6e5; });
+  list.forEach((e) => { if (at - firstOf(e) > LONG_MS && (!since || firstOf(e) - 6e5 < since)) since = firstOf(e) - 6e5; });
   function settle(r) {
     if (mine && asking !== tag) return;
     clearTimeout(t);
@@ -192,7 +197,7 @@ function resend(now) {
         removeEntry(e);
         if (e.fn === 'repAddSite') data.sites = data.sites.filter((s) => s.id !== e.card.id);
         r.got = 1;
-      } else if (e.old || (at - e.at > LONG_MS && !(r.from <= e.at - 6e5))) {
+      } else if (e.old || (at - firstOf(e) > LONG_MS && !(r.from <= firstOf(e) - 6e5))) {
         failSave(e, 'Not sure it was saved. Open it to check.', 1);
       } else e.status = 'saving';
     });

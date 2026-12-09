@@ -42,7 +42,7 @@ external servers, zero external AI APIs, and **zero broken links**.
 | --- | --- | --- |
 | Served HTML size (Salesman / Admin) | 100.1 KB / 117.6 KB (~166 B left) | **≤ 65 KB / ≤ 85 KB** (≥ 35% smaller, huge headroom) |
 | Cold-open round-trips & sheet reads | 3 calls (`doGet` → `repLoad` → `repScoreboard`); `Sites` 2×, `Links` 3× | **1 data call** (`repLoad` includes scoreboard); `Sites` read once |
-| `Activity` rows scanned per save | **100% of tab** (`readTab_(Activity)` in `src/sites.js`) | **0 rows** on happy path (O(1) counters + bounded tail check only on late retry) |
+| `Activity` cells read per save | **100% of tab** (`readTab_(Activity)` in `src/sites.js`) | **the `save_id` column (1 of 13 columns, one cell a row) + one 60-row block**; never the whole tab; no per-row scan of the other columns |
 | Write API calls per save | 8–12 individual cell writes (`setCells_`) | **≤ 2** (1 batched row patch + 1 `Activity` append) |
 | Duplicate Won rows for repeat phones | 14 repeat phones → 32 extra Won rows | **~0** (Party auto-match + top-level `+ Order` + `Orders` tab) |
 | Empty date-push "fake work" updates | 162 / 219 updates (74%) counted as work | **0%** (auto-demoted to `snooze`) |
@@ -406,7 +406,15 @@ milestone; run `npm run check` + `npm run check:browser` before every commit/dep
    `save:<who>:<saveId>`; (b) on a miss, a **bounded bottom-up tail** of `Activity` (and of `Orders` for
    order saves) covering the last 6 h (`activitySince_`-style blocks — never the whole tab); (c) only for
    `repSaveStatus` / `input.lateRetry`, the 14-day bounded scan. The speed test still proves no
-   **whole-tab** read on any save.
+   **whole-tab** read on any save. **M1 fix rounds 1–2:** (b) is now a **narrow read of
+   `Activity`'s `save_id` column** (one single-column `getValues`, rows 2..last; only matched rows are then read
+   in full), wherever the rows are, so a tab the owner sorted still finds a late resend and no age limit matters
+   (the page's `lateRetry` is still accepted, ignored). A 14-day bottom-up tail would have read most of the live tab
+   (~20 rows a day) on every save and assumed append order. The tab's bottom is read only as one 60-row block, for
+   ID allocation's last-block guard. The page also keeps the first-send time across re-saves of one save ID (`first`).
+   (d) **Half-written saves:** right before its first write a save puts `pending:<who>:<saveId>` in the cache
+   (6 h); a save that finds its marker but no `Activity` row is never run again and answers "Not sure it was saved.
+   Open it to check."; the normal done-marker replaces it on success.
 2. **IDs:** `id_counters` in Script Properties as §2.2, **but** each allocation takes
    `max(counter, highest ID in the tab's last row block)` so a hand-added or restored row can never be
    reused. Never read a whole tab for an ID.

@@ -217,7 +217,8 @@ Starting contents (filled in by phase 1 setup, only when a list has no rows yet)
 | Script Properties | `schema_version` | `2` once `menuMigrateV2` has finished (set **last**). Until then the code counts won Rs. the v17 way, so a push before the migration, or a migration cut off half way, changes nothing anybody sees. |
 | Script Properties | `id_counters` | The highest number given out per kind: `S`, `A` (spec 017 M1) and, from M2, `P` and `O`. Each new ID is the larger of the counter and the highest in the bottom of the tab, plus one. |
 | Sheet tabs made by the migration | `Backup_Sites_v1`, `Backup_Activity_v1`, `Migration_Preview` | The copies of `Sites` and `Activity` as they were (never overwritten; keep them until the Admin says); the dry run's full lists (made again each time; phones shown by their last 3 digits). |
-| Script cache | `save:<rep>:<saveId>` | What a save did, for 6 hours, so a repeat after a lost reply isn't saved twice (specs 003–005). The admin's saves use `save:admin:<saveId>` (spec 008). After 6 hours `Activity.save_id` does the same job (spec 015). |
+| Script cache | `save:<rep>:<saveId>` | What a save did, for 6 hours, so a repeat after a lost reply isn't saved twice (specs 003–005). The admin's saves use `save:admin:<saveId>` (spec 008). After 6 hours `Activity.save_id` does the same job (spec 015, spec 017: found by reading that one column, wherever the rows are). |
+| Script cache | `pending:<rep>:<saveId>` | Put right before a save's first write, 6 hours, removed when the save is done (spec 017 fix round 2). Found with no `Activity` row of that save: the save may be half written, so it is never run again ("Not sure it was saved. Open it to check."). |
 
 ## Kept on the phone (spec 015, ADR-0014)
 

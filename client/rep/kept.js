@@ -29,7 +29,8 @@ function repKeep() {
 // made again: its kept list is his) — drafts and waiting saves; the rest of theirs is forgotten.
 function repFresh(first) {
   // (his scoreboard comes with his list: one trip; a reply to an older ask is ignored from here on)
-  if (data.scoreboard) { SB = data.scoreboard; sbN++; }
+  // (a reply without it, e.g. from a server that can't work it out, is asked once more, as before spec 017)
+  if (data.scoreboard) { SB = data.scoreboard; sbN++; } else getScore();
   repKeep();
   if (!first) return;
   adopt(data.rep);

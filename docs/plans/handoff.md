@@ -30,8 +30,8 @@ on 2026-11-05. `main` = GitHub = what is deployed (plus session 12's audit & app
 
 ## Next (Claude: start here — Spec 017, Milestones M1 → M5)
 Read **[`docs/specs/017-sales-diary-v2.md`](../specs/017-sales-diary-v2.md)** in full before writing code.
-Execute sequentially on `main` (standing OK to commit, push, `clasp push --force` and
-`clasp update-deployment` once checks + cold review pass; **live sheet data migration in M2/M5 needs
+Execute sequentially on `main` (standing OK to commit, push, `npm run push` (build + `clasp push --force`, never a bare
+`clasp push`) and `clasp update-deployment` once checks + cold review pass; **live sheet data migration in M2/M5 needs
 owner OK first**):
 
 1. **M1 — Build & Speed Foundation (BUILT and committed locally 2026-12-09, awaiting cold review, `npm run push` and `update-deployment`; zero live sheet schema change; ADR-0017 is Proposed):**
@@ -39,9 +39,12 @@ owner OK first**):
    - Split client HTML/CSS/JS into modular `client/` files, add `scripts/build.js` (`npm run build`),
      remove runtime regex stripping (`servedHtml_`) from `src/webapp.js`, tighten pins (`≤ 65 KB` / `≤ 85 KB`).
    - Fix backend bottlenecks in `src/sites.js` / `src/salesman.js`: O(1) monotonic `id_counters` in
-     `ScriptProperties`, O(1) `CacheService` dedup with bounded bottom-up `activitySince_` fallback only
-     on late retries (0 full-`Activity` scans on happy-path saves), batched single-row `writeRowPatch_`
-     (replacing cell-by-cell `setCells_`), and fold `repScoreboard` into `repLoad` (1 open round-trip).
+     `ScriptProperties` (taken before any write of a save), `CacheService` dedup with, on a miss, a narrow
+     read of `Activity`'s `save_id` column (`savedRows_`, order-independent; fix round 2) plus one 60-row block at the
+     bottom for the ID guard (`readActivityTail_`); `lateRetry` no longer matters; a `pending:` cache marker
+     stops a half-written save from running again; 0 whole-`Activity` reads on saves,
+     batched `writeRowPatch_` (replacing cell-by-cell `setCells_`; two runs share one write only across
+     known number / Date / blank cells, never a text, the phone or an owner's column), and fold `repScoreboard` into `repLoad` (1 open round-trip).
    - Run `npm run check` + `npm run check:browser` + cold review → push & deploy M1!
 2. **M2 — Data Model v2 (`Parties` → `Sites` & `Orders`) + Safe In-Place Migration (BUILT and committed locally 2026-12-09, awaiting cold review; NOT run on the live sheet; ADR-0018 is Proposed):**
    - **Built:** `src/parties.js` (S17-9 grouping), `src/orders.js` (order facts, counting rule, order day, v2 hooks for the v17 save shapes, `saveAddOrder_` / `saveFixOrder_` / `saveCancelOrder_`), `src/migrate.js` (`menuMigrateV2`: dry run to the `Migration_Preview` tab, then the locked, re-runnable migration; `menuHandOver`), Orders as the won source in `summary.js` / `daily.js` / `admin.js`, setup creating the tabs and columns. Everything switches on the Script Property `schema_version` = `2`, which the migration sets **last**: until then the code counts the v17 way, so pushing M2 before the migration changes nothing anyone sees. Parity gate: `tests/migrate-parity.test.js` (fixture `tests/fixtures/live-shaped/`, v17 figures frozen in `v17-expected.json`).
@@ -114,7 +117,7 @@ can be refused once (he taps Save again; nothing lost).
 - Test rows are named **TEST …**; delete only with his OK.
 
 ## How a change goes live
-1. `npm run check` and `npm run check:browser` green; cold review clean; secrets sweep (no real
+1. `npm run check` green, and `npm run check:browser` green whenever anything under `client/` changed; cold review clean; secrets sweep (no real
    targets, link codes or `.clasprc.json`).
 2. A new `Sites` / `Activity` column: add its header on the live sheet **first** (old code ignores
    extra columns), then push.
