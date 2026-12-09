@@ -157,22 +157,34 @@ function build(options = {}) {
   const outDir = options.outDir || DIST;
   const minify = options.minify !== false;
   const tmp = `${outDir}.tmp-${process.pid}`;
-  fs.rmSync(tmp, { recursive: true, force: true });
-  fs.mkdirSync(tmp, { recursive: true });
   /** @type {Object<string, number>} */
   const sizes = {};
-  const put = (/** @type {string} */ name, /** @type {string | Buffer} */ content) => {
-    fs.writeFileSync(path.join(tmp, name), content);
-    sizes[name] = Buffer.byteLength(content);
-  };
-  for (const name of fs.readdirSync(SRC).sort()) {
-    if (name.endsWith('.js') || name === 'appsscript.json') put(name, fs.readFileSync(path.join(SRC, name)));
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    const put = (/** @type {string} */ name, /** @type {string | Buffer} */ content) => {
+      fs.writeFileSync(path.join(tmp, name), content);
+      sizes[name] = Buffer.byteLength(content);
+    };
+    for (const name of fs.readdirSync(SRC).sort()) {
+      if (name.endsWith('.js') || name === 'appsscript.json') put(name, fs.readFileSync(path.join(SRC, name)));
+    }
+    for (const variant of Object.keys(VARIANTS)) put(`${variant}.html`, buildPage(variant, minify));
+    put('Page.html', buildError(minify));
+    put('Links.html', buildLinks(minify));
+    // Swap it in: the old folder is moved aside (not deleted first), then the new one renamed into place. Another
+    // process building the same folder at the same moment may win either step: its output is the same, so that
+    // is fine; only a folder that is still missing afterwards is an error.
+    const old = `${outDir}.old-${process.pid}`;
+    try { fs.renameSync(outDir, old); } catch (e) { /* none there, or the other process moved it */ }
+    try { fs.renameSync(tmp, outDir); } catch (e) {
+      if (!fs.existsSync(path.join(outDir, 'Links.html'))) throw e;
+    }
+    fs.rmSync(old, { recursive: true, force: true });
+  } finally {
+    // A failed build (or a lost race) leaves no `dist.tmp-<pid>` behind (it is in .gitignore as well).
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
-  for (const variant of Object.keys(VARIANTS)) put(`${variant}.html`, buildPage(variant, minify));
-  put('Page.html', buildError(minify));
-  put('Links.html', buildLinks(minify));
-  fs.rmSync(outDir, { recursive: true, force: true });
-  fs.renameSync(tmp, outDir);
   return sizes;
 }
 

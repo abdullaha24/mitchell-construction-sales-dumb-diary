@@ -162,7 +162,7 @@ let browser;
     await page.exposeFunction('__server', (fn, argsJson) => {
       if (!allowed.includes(fn)) throw new Error(`page called ${fn}`);
       const reply = world.s[fn](...JSON.parse(argsJson));
-      // (this check is about what he sees without a scoreboard: his target line. repLoad's `scoreboard` (spec 017 M1) is left out, as the refused repScoreboard call used to leave it)
+      // (this check is about what he sees without a scoreboard: his target line. repLoad's `scoreboard` (spec 017 M1) is left out, and the page's own repScoreboard ask (fix round 1) is refused, as it used to be)
       if (fn === 'repLoad') delete reply.scoreboard;
       return JSON.stringify(reply);
     });
@@ -272,7 +272,8 @@ let browser;
     const page = await open(RIA, 'ria', ['repLoad', 'repSummary', 'repUpdateSite', 'repSnoozeSite', 'repSaveStatus']);
     const h = helpers(page);
     await page.waitForSelector('#who');
-    assert.deepEqual(await h.calls(), ['repLoad'], 'spec 015: the light page asks for his data; spec 017 M1: his scoreboard comes with it');
+    // (this world takes the scoreboard out of repLoad's reply, so the page asks for it once, as version 17 did: spec 017 M1 fix round 1)
+    assert.deepEqual(await h.calls(), ['repLoad', 'repScoreboard'], 'spec 015: the light page asks for his data; with no scoreboard in it, once more for that');
     await h.fitsTopLine('#newSite');
     await h.oneLineUnderName();
     await h.noSideways('his list');
@@ -511,7 +512,7 @@ let browser;
     await h.shown();
     assert.equal(await page.textContent('#sumUnsent'), '1 save not sent yet is not in this summary.');
     assert.equal(await page.isVisible('#sumUnsent'), true);
-    assert.deepEqual([...new Set(await h.calls())].sort(), ['repLoad', 'repSnoozeSite', 'repSummary', 'repUpdateSite']);
+    assert.deepEqual([...new Set(await h.calls())].sort(), ['repLoad', 'repScoreboard', 'repSnoozeSite', 'repSummary', 'repUpdateSite']);
     await page.context().close();
   }
 

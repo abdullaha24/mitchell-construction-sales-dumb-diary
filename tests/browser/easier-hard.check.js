@@ -140,7 +140,7 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
       await page.evaluate(() => { window.__offline = true; });
       await update(page, P, name, note);
       await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
-      await page.evaluate((t) => { queue[0].at -= t; saveQueue(); }, ms);
+      await page.evaluate((t) => { queue[0].at -= t; queue[0].first -= t; saveQueue(); }, ms);
       await page.close();
       P.world.cache._store.clear();
       page = await P.tab();

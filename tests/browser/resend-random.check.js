@@ -304,7 +304,7 @@ function look() {
           await page.evaluate(() => { queue.forEach((e) => { e.wait = 0; e.h = 0; }); });
         } else if (what === 'age') {
           // Hours pass: his waiting saves are 6 hours old (in both tabs) and Google's 6-hour memory is gone.
-          for (const p of [page, B].filter(Boolean)) await p.evaluate(() => { queue.forEach((e) => { e.at -= 6 * 3600 * 1000; }); saveQueue(); });
+          for (const p of [page, B].filter(Boolean)) await p.evaluate(() => { queue.forEach((e) => { e.at -= 6 * 3600 * 1000; e.first -= 6 * 3600 * 1000; }); saveQueue(); });
           world.cache._store.clear();
         } else if (what === 'reopen') {
           // The app closed (what was on its way: no reply) and opened again, maybe with no signal at first.

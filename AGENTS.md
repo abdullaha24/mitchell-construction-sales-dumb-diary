@@ -106,8 +106,9 @@ directly**: no feature branches, no PRs, even if a session's setup names another
 `main` (`git merge-base --is-ancestor`), switch to `main` and ignore it.
 
 **Deploying:** the owner gave a **standing OK** (2026-11-11) for the agent to push to `main`,
-`clasp push --force` and `clasp update-deployment` on the existing deployment ID without asking
-each time, once `npm run check` (and `check:browser` when `.html` changed) pass. **Never
+`npm run push` (build + `clasp push --force`; never a bare `clasp push`, which would send a stale
+`dist/`) and `clasp update-deployment` on the existing deployment ID without asking each time, once
+`npm run check` (and `check:browser` when anything under `client/` changed) pass. **Never
 `create-deployment`**: a new address breaks every salesman's link. Data changes to the live sheets
 and anything that touches Meta-Data still need his OK.
 

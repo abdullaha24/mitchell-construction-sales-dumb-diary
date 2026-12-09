@@ -28,7 +28,15 @@ function newest(dirs) {
 function ensureBuilt() {
   const marker = path.join(DIST_DIR, 'RepPage.html');
   const stale = !fs.existsSync(marker) || fs.statSync(marker).mtimeMs < newest([path.join(ROOT, 'src'), path.join(ROOT, 'client')]);
-  if (stale) require(path.join(ROOT, 'scripts', 'build.js')).build();
+  if (stale) {
+    // Two test files starting together may both build: each into its own temp folder (build.js), the last rename wins,
+    // and a build that lost the race is fine as long as a built dist/ is there afterwards.
+    try {
+      require(path.join(ROOT, 'scripts', 'build.js')).build();
+    } catch (e) {
+      if (!fs.existsSync(marker)) throw e;
+    }
+  }
   return DIST_DIR;
 }
 

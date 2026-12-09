@@ -779,3 +779,30 @@ test('the lost-reply retry case (third review): an untouched value is never writ
   assert.equal(sheetState(byId[SALES_DIARY_ID]).snap.value, 350000, "the admin's value stays");
   assert.equal(sheetState(byId[SALES_DIARY_ID]).note, 'n1 and more');
 });
+
+// ---- Fix round 1 (spec 017 M1): a re-save by hand keeps the time of the first send ----
+test('spec 017 fix round 1: re-saving a failed save with the same ID keeps its first-send time, so lateRetry is still sent', () => {
+  const HOUR = 3600 * 1000;
+  const stubs = ['dead', 'sum', 'gone', 'saveQueue', 'showCard', 'sendNext', 'clockGap', 'queue', 'LONG_MS'];
+  const make = () => new Function(...stubs, [pageFunction('firstOf'), pageFunction('removeEntry'), pageFunction('enqueue'), pageFunction('lateInput')].join('\n') +
+    '\nreturn { enqueue: enqueue, lateInput: lateInput, firstOf: firstOf };')(false, { c: {} }, {}, () => {}, () => {}, () => {}, 0, [], 5 * HOUR);
+  const page = make();
+  // 10:00 the order is sent, the reply is lost; it shows orange. That evening, 10 hours later, he re-saves it by hand.
+  const first = { id: 'order00001', fn: 'repUpdateSite', siteId: 'S000001', card: { id: 'S000001' }, input: { order: { value: '1000' }, saveId: 'order00001' } };
+  page.enqueue(first);
+  assert.ok(page.firstOf(first) > Date.now() - 1000, 'first send now');
+  first.first = first.at = Date.now() - 10 * HOUR; // ten hours pass
+  first.status = 'failed';
+  const again = { id: 'order00001', fn: 'repUpdateSite', siteId: 'S000001', card: { id: 'S000001' }, input: { order: { value: '1000' }, saveId: 'order00001' } };
+  page.enqueue(again, first);
+  assert.ok(again.at > Date.now() - 1000, 'the entry itself is new (its give-up wait and tab matching go by at)');
+  assert.equal(again.first, first.first, 'the time of the first send is kept');
+  assert.equal(page.lateInput(again).lateRetry, true, 'a save first sent 10 hours ago is marked late whatever its re-save time');
+  // A fresh save, or one replacing a save with another ID (the form changed: a new save), starts its own clock.
+  const other = { id: 'order00002', fn: 'repUpdateSite', siteId: 'S000001', card: { id: 'S000001' }, input: { saveId: 'order00002' } };
+  page.enqueue(other, again);
+  assert.equal(other.first, other.at);
+  assert.equal(page.lateInput(other).lateRetry, undefined);
+  // A save kept by an older page has no `first`: its `at` stands in.
+  assert.equal(page.firstOf({ at: 7 }), 7);
+});

@@ -405,7 +405,10 @@ milestone; run `npm run check` + `npm run check:browser` before every commit/dep
    `save:<who>:<saveId>`; (b) on a miss, a **bounded bottom-up tail** of `Activity` (and of `Orders` for
    order saves) covering the last 6 h (`activitySince_`-style blocks — never the whole tab); (c) only for
    `repSaveStatus` / `input.lateRetry`, the 14-day bounded scan. The speed test still proves no
-   **whole-tab** read on any save.
+   **whole-tab** read on any save. **M1 fix round 1:** (b) now always looks back 14 days (the page's
+   `lateRetry` is still accepted but no longer matters): a manual re-save of a failed save resets the page's
+   clock, and a v17 page never sends it, so a 6 h look-back could count an order twice. The page also keeps
+   the first-send time across re-saves of one save ID (`first`).
 2. **IDs:** `id_counters` in Script Properties as §2.2, **but** each allocation takes
    `max(counter, highest ID in the tab's last row block)` so a hand-added or restored row can never be
    reused. Never read a whole tab for an ID.

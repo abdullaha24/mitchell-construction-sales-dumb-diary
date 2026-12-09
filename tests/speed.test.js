@@ -282,7 +282,9 @@ test('spec 017: no save ever reads Activity whole: only a few rows at its bottom
     assert.equal(c.result.ok, true, `${what}: ${c.result.message}`);
     assert.equal(c.reads.Activity, undefined, `${what}: Activity never read whole`);
     const rows = activityOf(w)._rowsRead - before;
-    assert.ok(rows <= 2 * 61, `${what}: ${rows} Activity rows read (of ${activityOf(w).getLastRow() - 1})`);
+    // The 14-day look-back (fix round 1): blocks of 60, 200, 500 from the bottom until one is wholly older; here the
+    // two newest blocks hold the last 14 days' rows (the order case is two saves), the third is never needed, and the tab (1200+) is never read whole.
+    assert.ok(rows <= (what === 'order' ? 2 : 1) * (60 + 200 + 1) && rows < activityOf(w).getLastRow() - 1, `${what}: ${rows} Activity rows read (of ${activityOf(w).getLastRow() - 1})`);
   }
 });
 
@@ -298,18 +300,32 @@ test('spec 017: a save writes the site row once and appends once: at most 2 writ
     return { sitesSet: n('setValues on Sites'), activitySet: n('setValues on Activity'), formats: writes.filter((x) => x.startsWith('setNumberFormat')).length,
       other: writes.filter((x) => !/^(setValues|setNumberFormat)/.test(x)).length };
   };
-  // A wide update: the stage, Rs., Cash / Credit, the follow-up and note, plus the times: seven cells apart, one write.
+  // The rule (fix round 1): two runs of changed cells share one write only when every cell between them is a known app
+  // column read as a number, a Date or blank (never the phone, never a text, never an owner's column). So the count
+  // depends on the row: here is each save shape, on a row with and without a note (a text) between the cells.
+  // A wide update on a row with no note yet: stage, Rs., Cash / Credit, follow-up, note and the times, one write.
   assert.deepEqual(counts(() => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'quoted', saveId: 'wide000001' })),
     { sitesSet: 1, activitySet: 1, formats: 0, other: 0 });
-  assert.deepEqual(counts(() => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'snz0000001' })), { sitesSet: 1, activitySet: 1, formats: 0, other: 0 });
-  assert.deepEqual(counts(() => w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', contactName: 'Asif', phone: '0300 1112222', saveId: 'edt0000001' })).sitesSet, 1);
-  // A phone written: one plain-text format call more.
+  // A snooze on that row, which now has a note between next_followup and updated_at: two runs, two writes.
+  assert.deepEqual(counts(() => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'snz0000001' })), { sitesSet: 2, activitySet: 1, formats: 0, other: 0 });
+  // The same snooze on a row with no note: one write.
+  const bare = world({ activity: oldRows(20) });
+  bare.s.repLoad(RIA);
+  {
+    const before = bare.diary._writes().length;
+    assert.equal(bare.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: 'snz0000002' }).ok, true);
+    assert.equal(bare.diary._writes().slice(before).filter((x) => x === 'setValues on Sites').length, 1);
+  }
+  // Edit details: the name..products run, then the stage (a text) sits before updated_at: two writes.
+  assert.deepEqual(counts(() => w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', contactName: 'Asif', phone: '0300 1112222', saveId: 'edt0000001' })),
+    { sitesSet: 2, activitySet: 1, formats: 1, other: 0 });
+  // A phone written in an update: one plain-text format call more; the phone is never carried as a gap.
   const phone = counts(() => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '1week', note: 'n', phone: '0300 7654321', saveId: 'phn0000001' }));
-  assert.ok(phone.sitesSet <= 1 && phone.activitySet === 1 && phone.formats <= 1 && phone.other === 0, JSON.stringify(phone));
+  assert.ok(phone.sitesSet <= 2 && phone.activitySet === 1 && phone.formats <= 1 && phone.other === 0, JSON.stringify(phone));
   // A new site: its row (with the plain-text phone format), the created row, and nothing else.
   const added = counts(() => w.s.repAddSite(RIA, { name: 'New', buyerType: 'Dealer', phone: '0300 9998887', followUp: 'tomorrow', saveId: 'add0000001' }));
   assert.deepEqual(added, { sitesSet: 1, activitySet: 1, formats: 1, other: 0 });
-  // Won, then a repeat order.
+  // Won, then a repeat order: its own note is one of the changed cells, and what is between (a Date, blank cells) is plain: one write.
   w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
   assert.deepEqual(counts(() => w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'ord0000001' })),
     { sitesSet: 1, activitySet: 1, formats: 0, other: 0 });
@@ -424,23 +440,36 @@ test('spec 017: Google drops its memory of a save: sent again, it is still never
   }
 });
 
-test('spec 017: a save the page kept for more than 5 hours says so (lateRetry): found in the last 14 days; a plain one only in the last 6 hours', () => {
+test('spec 017 fix round 1: a save is found in the last 14 days with or without lateRetry: a re-save by hand 10 hours later, cache gone, never counts twice', () => {
   // The save landed 30 hours ago; 70 rows of 12 hours ago come after it (the tab's bottom).
   const rows = () => [activityRow('A0000100', ago(30 * HOUR), 'S000001', 'update', 'late000001'),
     ...Array.from({ length: 70 }, (_, i) => activityRow(`A${String(101 + i).padStart(7, '0')}`, ago(12 * HOUR - i * 1000), 'S000001', 'update'))];
   const send = (w, input) => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x', saveId: 'late000001', ...input });
-  const w = world({ activity: rows() });
-  w.s.repLoad(RIA);
-  assert.equal(send(w, { lateRetry: true }).ok, true);
-  assert.equal(rowsIn(activityOf(w)), 71, 'marked late: found 30 hours back, not saved again');
-  assert.deepEqual(w.s.repSaveStatus(RIA, ['late000001'], Date.now() - 31 * HOUR).landed, ['late000001'], 'and the status question finds it');
+  for (const input of [{ lateRetry: true }, {}]) {
+    const w = world({ activity: rows() });
+    w.s.repLoad(RIA);
+    assert.equal(send(w, input).ok, true);
+    assert.equal(rowsIn(activityOf(w)), 71, `${JSON.stringify(input)}: found 30 hours back, not saved again`);
+  }
+  assert.deepEqual(world({ activity: rows() }).s.repSaveStatus(RIA, ['late000001'], Date.now() - 31 * HOUR).landed, ['late000001'], 'and the status question finds it');
   // lateRetry is not part of what was sent (a repeat that says it is late is the same save)
-  assert.deepEqual(plain(w.s.fingerprintOf_('S000001', { stage: 'X', saveId: 'a', lateRetry: true })), plain(w.s.fingerprintOf_('S000001', { stage: 'X', saveId: 'a' })));
-  // Without the mark the sheet is searched only 6 hours back (Google's cache covers a save that is newer): the page marks any save it kept 5 hours.
-  const w2 = world({ activity: rows() });
-  w2.s.repLoad(RIA);
-  assert.equal(send(w2, {}).ok, true);
-  assert.equal(rowsIn(activityOf(w2)), 72, 'not marked, 30 hours old, memory gone: run again (this is why the page marks it)');
+  const w0 = world();
+  assert.deepEqual(plain(w0.s.fingerprintOf_('S000001', { stage: 'X', saveId: 'a', lateRetry: true })), plain(w0.s.fingerprintOf_('S000001', { stage: 'X', saveId: 'a' })));
+  // The double save the review found: an order lands, its reply is lost, the cache is gone, and 10 hours later he
+  // re-saves the orange card by hand (the page sends no lateRetry): the order is not counted twice.
+  const w = world({ activity: oldRows(30) });
+  w.s.repLoad(RIA);
+  const order = () => w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: 'order00001' });
+  w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
+  assert.equal(order().ok, true);
+  const snapshot = () => JSON.stringify(w.diary._snapshot().sheets.filter((x) => ['Sites', 'Activity'].includes(x.name)).map((x) => x.values));
+  // 10 hours pass (the saved rows are 10 hours old), and Google's memory is gone.
+  activityOf(w).getRange(activityOf(w).getLastRow(), ACTIVITY.indexOf('timestamp') + 1).setValues([[ago(10 * HOUR)]]); // the order's row
+  const saved2 = snapshot();
+  w.cache._clear();
+  assert.equal(order().ok, true, 're-saved by hand, with no lateRetry');
+  assert.equal(snapshot(), saved2, 'nothing written by the second send: the order is counted once');
+  assert.equal(sitesOf(w).getRange(2, SITES.indexOf('orders') + 1).getValues()[0][0], 1);
 });
 
 // ------------------------------------------------------------------------------- writeRowPatch_
@@ -462,20 +491,28 @@ const patchHeaders = (extra = {}) => {
   return list;
 };
 
-test('spec 017: writeRowPatch_ writes cells next to each other in one call, and cells apart in one call when what is between is plain', () => {
+test('spec 017: writeRowPatch_: neighbours in one call; cells apart share one only across numbers, dates and blanks of known columns (not the phone, no text)', () => {
   const headers = SITES;
-  const row = headers.map((h) => ({ site_id: 'S000001', rep: 'RIA', site_name: 'F-11', stage: 'Visited / Lead', last_note: 'old note', created_at: D, updated_at: D, value_rs: '' })[h] ?? '');
+  const row = headers.map((h) => ({ site_id: 'S000001', rep: 'RIA', site_name: 'F-11', stage: 'Visited / Lead', last_note: 'old note', created_at: D, updated_at: D, value_rs: 5000 })[h] ?? '');
   const w = patchWorld(headers, row);
   w.s.writeRowPatch_(w.tab, w.row, { site_name: "'New", buyer_type: "'Dealer" });
   assert.deepEqual(w.writes(), ['setValues on Sites'], 'two neighbours: one write, nothing read for it');
+  // Across a number (value_rs), blanks and a Date (created_at): the stage and updated_at share one write, the Date and number written back as they were.
+  const noNote = headers.map((h, i) => (h === 'last_note' ? '' : row[i]));
+  const w1 = patchWorld(headers, noNote);
+  w1.s.writeRowPatch_(w1.tab, w1.row, { stage: "'Rate Quoted", updated_at: new Date('2026-12-09T05:00:00Z') });
+  assert.deepEqual(w1.writes(), ['setValues on Sites'], 'only a number, a Date and blanks between: one write');
+  const after1 = w1.values();
+  assert.equal(after1[headers.indexOf('created_at')].getTime(), D.getTime());
+  assert.equal(after1[headers.indexOf('value_rs')], 5000);
+  // A text between (last_note), or the phone (even blank) between: separate writes, and what is between is not written at all.
   const w2 = patchWorld(headers, row);
   w2.s.writeRowPatch_(w2.tab, w2.row, { site_name: "'New", stage: "'Rate Quoted", updated_at: new Date('2026-12-09T05:00:00Z'), worked_at: new Date('2026-12-09T05:00:00Z') });
-  assert.deepEqual(w2.writes(), ['setValues on Sites'], 'four cells apart: still one write');
+  assert.deepEqual(w2.writes(), ['setValues on Sites', 'setValues on Sites', 'setValues on Sites'], 'site_name | stage | updated_at+worked_at: the phone and the note split them');
   const after = w2.values();
   assert.equal(after[3], 'New');
   assert.equal(after[9], 'Rate Quoted');
-  assert.equal(after[headers.indexOf('created_at')].getTime(), D.getTime(), 'a date between is written back as it was');
-  assert.equal(after[headers.indexOf('last_note')], 'old note', 'a text between is written back as it was');
+  assert.equal(after[headers.indexOf('last_note')], 'old note');
   assert.equal(after[headers.indexOf('site_id')], 'S000001');
 });
 
@@ -522,4 +559,79 @@ test('spec 017: writeRowPatch_ writes a text it carries back as plain text (no f
   assert.equal(w2.writes().filter((x) => x === 'setNumberFormat on Sites').length, 1);
   assert.equal(w2.diary.getSheetByName('Sites').getRange(2, headers.indexOf('contact_phone') + 1).getValues()[0][0], '923007654321');
   assert.equal(w2.diary.getSheetByName('Sites')._numberFormat(2, headers.indexOf('contact_phone') + 1), '@');
+});
+
+// ----------------------------------------------------------------- Fix round 1: more cases
+
+test('spec 017 fix round 1: IDs are taken before anything is written: Script Properties failing leaves the sheet as it was, and the retry counts once', () => {
+  const saves = {
+    update: (w, id) => w.s.repUpdateSite(RIA, 'S000001', { stage: 'Rate Quoted', value: 250000, terms: 'Credit', followUp: '3days', note: 'q', saveId: id }),
+    details: (w, id) => w.s.repEditSite(RIA, 'S000001', { name: 'F-11 B', buyerType: 'Dealer', phone: '923001234567', area: 'DHA', newArea: true, saveId: id }),
+    snooze: (w, id) => w.s.repSnoozeSite(RIA, 'S000001', { followUp: '1week', saveId: id }),
+    order: (w, id) => w.s.repUpdateSite(RIA, 'S000001', { order: { value: 1000, terms: 'Cash' }, note: 'again', saveId: id }),
+    add: (w, id) => w.s.repAddSite(RIA, { name: 'X', buyerType: 'Dealer', followUp: 'tomorrow', area: 'DHA', newArea: true, saveId: id }),
+  };
+  for (const [kind, call] of Object.entries(saves)) {
+    const w = world({ activity: oldRows(10) });
+    w.s.repLoad(RIA);
+    if (kind === 'order') w.s.repUpdateSite(RIA, 'S000001', { stage: 'Won (Order)', value: 5000, terms: 'Cash', note: 'won', saveId: 'won0000001' });
+    const all = () => JSON.stringify(w.diary._snapshot().sheets.map((x) => x.values));
+    const before = all();
+    const real = w.props.getScriptProperties;
+    const inner = real();
+    // (only the ID counters fail: the rest of Script Properties, e.g. the kept salesmen list, works)
+    w.props.getScriptProperties = () => ({ getProperty: (key) => inner.getProperty(key),
+      setProperty(key, value) { if (key === 'id_counters') throw new Error('Service invoked too many times'); return inner.setProperty(key, value); } });
+    assert.throws(() => call(w, 'fail000001'), /Something went wrong/, kind);
+    assert.equal(all(), before, `${kind}: nothing written (Sites, Activity and Lists as they were)`);
+    w.props.getScriptProperties = real;
+    assert.equal(call(w, 'fail000001').ok, true, kind);
+    const orders = sitesOf(w).getRange(2, SITES.indexOf('orders') + 1).getValues()[0][0];
+    assert.equal(orders, kind === 'order' ? 1 : '', `${kind}: the retry is a plain first try`);
+    const sent = activityOf(w).getRange(2, ACTIVITY.indexOf('save_id') + 1, rowsIn(activityOf(w)), 1).getValues().filter((x) => x[0] === 'fail000001').length;
+    assert.ok(sent >= 1 && sent <= 2, `${kind}: its row(s) once`);
+  }
+});
+
+test('spec 017 fix round 1: writeRowPatch_ leaves an owner column, an unchanged phone and a text between changed cells alone', () => {
+  const headers = patchHeaders({ site_name: 'owner_number', buyer_type: 'owner_blank' });
+  const row = headers.map((h) => ({ site_id: 'S000001', rep: 'RIA', site_name: 'F-11', contact_phone: 300123, owner_number: 42 })[h] ?? '');
+  // 1. the owner's column (a number, then a blank that is an ARRAYFORMULA spill in real life) between two changed cells
+  const w = patchWorld(headers, row);
+  const sheet = w.diary.getSheetByName('Sites');
+  w.s.writeRowPatch_(w.tab, w.row, { site_name: "'New", area: "'DHA" });
+  assert.deepEqual(w.writes(), ['setValues on Sites', 'setValues on Sites'], 'owner columns split the runs');
+  assert.equal(sheet.getRange(2, headers.indexOf('owner_number') + 1).getValues()[0][0], 42);
+  assert.equal(sheet.getRange(2, headers.indexOf('owner_blank') + 1).getValues()[0][0], '');
+  // 2. a hand-pasted phone (a number, no leading zero kept) between contact_name and products: never written back
+  const h2 = SITES;
+  const r2 = h2.map((hh) => ({ site_id: 'S000001', rep: 'RIA', contact_phone: 3001234567, products: '', contact_name: '' })[hh] ?? '');
+  const w2 = patchWorld(h2, r2);
+  w2.s.writeRowPatch_(w2.tab, w2.row, { contact_name: "'Bilal", products: "'Tile Adhesives" });
+  assert.deepEqual(w2.writes(), ['setValues on Sites', 'setValues on Sites']);
+  assert.equal(w2.values()[h2.indexOf('contact_phone')], 3001234567, 'the phone cell is exactly as it was');
+  // 3. the same with a text phone: also never rewritten (no doubled apostrophe)
+  const r3 = h2.map((hh) => ({ site_id: 'S000001', rep: 'RIA', contact_phone: '03001234567' })[hh] ?? '');
+  const w3 = patchWorld(h2, r3);
+  w3.s.writeRowPatch_(w3.tab, w3.row, { contact_name: "'Bilal", products: "'Tile Adhesives" });
+  assert.equal(w3.values()[h2.indexOf('contact_phone')], '03001234567');
+});
+
+test('spec 017 fix round 1: the Activity tail does not stop at one backdated row: it goes on until a block\'s newest time is old', () => {
+  // 150 rows of 1 hour ago (the save's row among them, 100 from the bottom), then one hand-added row dated 60 days ago at the bottom.
+  const recent = Array.from({ length: 150 }, (_, i) => activityRow(`A${String(i + 1).padStart(7, '0')}`, ago(HOUR - i * 1000), 'S000001', 'update', i === 49 ? 'tail000001' : ''));
+  const backdated = activityRow('A0000999', ago(60 * 24 * HOUR), 'S000001', 'update');
+  const w = world({ activity: [...recent, backdated] });
+  const tail = w.s.readActivityTail_(w.diary, Date.now() - 14 * 24 * HOUR);
+  assert.ok(tail.rows.some((r) => r.save_id === 'tail000001'), 'the save 100 rows up is in the tail');
+  const before = rowsIn(activityOf(w));
+  w.s.repLoad(RIA);
+  assert.equal(w.s.repUpdateSite(RIA, 'S000001', { stage: 'Visited / Lead', followUp: '3days', note: 'x', saveId: 'tail000001' }).ok, true);
+  assert.equal(rowsIn(activityOf(w)), before, 'found, not saved again');
+  // A tab of only old rows still stops at the first old block, and a tab of 3000 recent rows at TAIL_MAX_ROWS.
+  const old = world({ activity: oldRows(1000) });
+  const small = old.s.readActivityTail_(old.diary, Date.now() - 14 * 24 * HOUR);
+  assert.equal(small.rows.length, 60);
+  const busy = world({ activity: Array.from({ length: 3000 }, (_, i) => activityRow(`A${String(i + 1).padStart(7, '0')}`, ago(HOUR), 'S000001', 'update')) });
+  assert.ok(busy.s.readActivityTail_(busy.diary, Date.now() - 14 * 24 * HOUR).rows.length <= 1500 + 500);
 });
