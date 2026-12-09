@@ -99,7 +99,32 @@ function random(seed) {
         if (fate === 'half') world.half = 1;
         if (fate === 'offline') await page.evaluate(() => { window.__offline = true; });
         if (fate === 'lose') await page.evaluate(() => { window.__lose = 1; });
-        const done = await page.evaluate(([kind, n]) => {
+        let done = 0;
+        if (kind === 'newCustFollow') {
+          // a site for a NEW customer, and at once an order and an edit for that customer while it is still being saved
+          // (one step at a time, as a person taps: the phone's Back moves between steps)
+          const n = rnd.int(1000);
+          await page.evaluate((n) => {
+            openSiteForm();
+            F.st.np = { name: 'NC ' + n, buyerType: 'Dealer', contactName: 'Z', phone: '0301 76' + String(10000 + n).slice(-5) };
+            F.st.name = 'NS ' + n; F.st.follow = 'tomorrow';
+            saveSiteForm();
+            if (F && F.noNum) saveSiteForm();
+          }, n);
+          await page.waitForTimeout(120);
+          const tmp = await page.evaluate(() => data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id)[0]);
+          if (tmp) {
+            await page.evaluate((tmp) => { openOrder(tmp); F.st.siteId = 'direct'; F.st.value = '25000'; F.st.terms = 'Cash'; saveOrderForm(); }, tmp);
+            await page.waitForTimeout(120);
+            await page.evaluate(([tmp, n]) => {
+              if (!data.parties.some((x) => x.id === tmp)) return;
+              openEditParty(tmp);
+              F.st.contactName = 'Zed ' + n; F.st.newPerson = false;
+              saveEditParty();
+            }, [tmp, n]);
+          }
+          done = 1;
+        } else done = await page.evaluate(([kind, n]) => {
           const open = data.sites.filter((s) => isOpenSite(s) && !/^new-/.test(s.id));
           const pick = (l) => l[n % l.length];
           const own = data.orders.filter((o) => o.mine && !/^new-/.test(o.id));
@@ -141,22 +166,6 @@ function random(seed) {
             openEditParty(q.id);
             F.st.name = q.name + ' ' + n; F.st.newPerson = false;
             saveEditParty();
-          } else if (kind === 'newCustFollow') {
-            // a site for a NEW customer, and at once an order and an edit for that customer while it is still being saved
-            openSiteForm();
-            F.st.np = { name: 'NC ' + n, buyerType: 'Dealer', contactName: 'Z', phone: '0301 76' + String(10000 + n).slice(-5) };
-            F.st.name = 'NS ' + n; F.st.follow = 'tomorrow';
-            saveSiteForm();
-            if (F && F.noNum) saveSiteForm();
-            var tmp = data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id)[0];
-            if (tmp) {
-              openOrder(tmp);
-              F.st.siteId = 'direct'; F.st.value = '25000'; F.st.terms = 'Cash';
-              saveOrderForm();
-              openEditParty(tmp);
-              F.st.contactName = 'Zed ' + n; F.st.newPerson = false;
-              saveEditParty();
-            }
           } else if (kind === 'site') {
             var r = pick(data.parties);
             openSiteForm(r.id);
@@ -184,6 +193,8 @@ function random(seed) {
       if (left.some((q) => q[1] !== 'failed') && process.env.V) console.log(JSON.stringify(await page.evaluate(() => ({ sending, fresh, q: queue.map((q) => [q.fn, q.id, q.status, q.message, q.wait, q.h, q.at, tempPartyOf(q)]), now: Date.now() + clockGap }))));
       assert.deepEqual(left.filter((q) => !q[3] && (q[1] !== 'failed' || /no signal|Not sent/.test(q[2] || ''))), [], 'nothing waiting');
       // (a customer that was still being saved when it was used is the real one now: no temporary ID is left anywhere)
+      // (a customer whose save was found already landed is replaced by the real one when his list is loaded again)
+      await page.waitForFunction(() => !data.parties.some((x) => /^p-/.test(x.id) && !queue.some((q) => q.status === 'failed'))  , null, { timeout: 8000 }).catch(() => {});
       // (a save the sheet may have half-written waits as "Not sure" for his tap: its temporary customer stays with it, nothing else does)
       const temp = await page.evaluate(() => data.parties.filter((x) => /^p-/.test(x.id) && !queue.some((q) => q.status === 'failed' && tempPartyOf(q) === x.id)).length + queue.filter((q) => tempPartyOf(q) && q.status !== 'failed' && !queue.some((c) => c.status === 'failed' && c.id === tempPartyOf(q).slice(2))).length);
       if (temp) console.log(JSON.stringify(await page.evaluate(() => ({ p: data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id), q: queue.map((q) => [q.fn, q.status, q.message, q.refused, q.dead && 1, q.id, tempPartyOf(q)]) }))));
