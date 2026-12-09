@@ -394,7 +394,7 @@ let browser;
   await tab('team');
   await page.locator('.card.team[data-rep="RIA"] .chip:has-text("Visited / Lead")').click();
   await card('Fresh Lead').click();
-  assert.equal(await page.textContent('#u-follow .pill[aria-pressed=true]'), `Keep ${short(dayKey(3))}`);
+  assert.equal(await page.textContent('#u-follow .pill[aria-pressed=true]'), `Keep ${short(workDay(dayKey(3)))}`);
   assert.equal(world.s.repUpdateSite(RIA, 'S000002', { stage: 'Visited / Lead', followUp: '1week', note: 'y' }).ok, true);
   const rias3 = sitesRow('S000002');
   await page.fill('#u-note', 'third');
