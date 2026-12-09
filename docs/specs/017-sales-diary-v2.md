@@ -571,6 +571,16 @@ of source), `client/rep2/` (about 70 KB of source), 13 KB of styles and the 5.7 
    Log outcome counts only when shown; one `Sites` read per new-site save. **Not changed (claim checked, wrong):** the duplicate-number
    check for Edit customer matches main numbers and earlier contacts, exactly the numbers `repCheckPhone` matches (`phoneOwners_`).
 
+**M3 fix round 4 (cold review of 6bdcf99).** (1) A creator re-saved under a new save ID and confirmed without its reply (found landed, an
+"unsure" reply with the site, sent by another tab, a reload between) left what waited naming `p-<origin>` and the order was refused. Now
+the creating saves send `origin` and Google notes, before the first write, what the origin made (Script Property `origin:<rep>:<origin>`,
+30 days; chosen over a column: no schema change, durable inside the lock like `pending:`); `realPartyId_` / `realSiteId_` try it, so every
+page path, tab and reload is covered at once, and only his own origins resolve (the rep is in the key). The page also ends a `waitFor`
+when a creator other than the dead one leaves the queue (`creatorGone`, `wfDone`). (2) Adopted v18 IDs are remembered 30 days. (3) Another tab's
+`waitFor` and renames are merged by `addStored`. (4) The form never offers its own temporary customer as "Use existing". Nits: the minute
+timer calls `sendNext`; `waitFor` is set after "Not sure" for order-made customers too; Edit details compares trimmed values and products
+as a set.
+
 ## 10. M4 as built (Admin's v2 screen, 2026-12-09)
 
 **Where this section and §5 / §6 disagree, this section wins.** Built as its own page, `client/admin2/` → `dist/AdminPage2.html`;
