@@ -243,10 +243,10 @@ function makeSpreadsheet(tabs = {}, options = {}) {
 
   sheets = Object.entries(tabs).map(([name, rows]) => makeSheet(name, rows));
   /** Test helper used by copyTo: a tab made from raw cells. */
-  function insertCopy(name, cells, formats, weights, frozen) {
-    if (sheets.some((s) => s.getName().toLowerCase() === name.toLowerCase())) {
-      throw new Error(`A sheet with the name "${name}" already exists.`);
-    }
+  function insertCopy(wanted, cells, formats, weights, frozen) {
+    // Google names a copy "Copy of X", then "Copy of X 1", "Copy of X 2" … when that name is taken.
+    let name = wanted;
+    for (let n = 1; sheets.some((s) => s.getName().toLowerCase() === name.toLowerCase()); n++) name = `${wanted} ${n}`;
     const sheet = makeSheet(name, cells);
     const snap = sheet._internals;
     for (const [k, v] of formats) snap.numberFormats.set(k, v);

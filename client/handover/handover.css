@@ -1,0 +1,16 @@
+body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+       font-size: 14px; color: #1e2124; margin: 0; padding: 0 4px; }
+#status { min-height: 20px; margin: 4px 0 8px; color: #767676; }
+#status.error { color: #b42318; }
+.pick { display: flex; gap: 16px; margin-bottom: 10px; }
+select { font: inherit; padding: 4px; max-width: 320px; }
+.choice { display: block; margin: 4px 0; }
+#customers { margin: 6px 0; max-height: 290px; overflow: auto; border-top: 1px solid #e0e0e0; }
+.customer { display: block; border-bottom: 1px solid #e0e0e0; padding: 6px 0; }
+.customer .meta { color: #767676; margin-left: 24px; }
+.buttons { display: flex; gap: 6px; margin: 10px 0; }
+button { font: inherit; padding: 6px 12px; border: 1px solid #aaa; border-radius: 4px; background: #fff;
+         color: #1e2124; cursor: pointer; }
+button.confirm { background: #fde8e8; border-color: #b42318; color: #b42318; }
+button:disabled { opacity: 0.5; cursor: default; }
+.note { color: #767676; font-size: 12px; margin-top: 12px; }

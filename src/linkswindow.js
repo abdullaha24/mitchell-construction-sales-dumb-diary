@@ -28,7 +28,7 @@
 /** Throws unless the signed-in owner is running this. */
 function requireOwner_() {
   if (!isSignedInSelf_()) {
-    throw new Error('Only the admin can manage links, from the Sales Diary menu.');
+    throw new Error('Only the admin can do this, from the Sales Diary menu.');
   }
 }
 

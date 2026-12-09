@@ -58,7 +58,7 @@ function wonPart(summary) {
 function extract(w) {
   const { s, diary } = w;
   const plain = (x) => clone(x);
-  const out = { summaries: {}, teams: {}, scoreboards: {}, daily: {} };
+  const out = { summaries: {}, teams: {}, scoreboards: {}, admin: {}, daily: {} };
   for (const view of views()) {
     for (const rep of REPS) {
       out.summaries[`${view.id}|${rep}`] = wonPart(plain(s.repSummaryFor_(diary, rep, view.period, view.now)));
@@ -76,6 +76,14 @@ function extract(w) {
     const region = TEAM.find(([r]) => r === rep)[1];
     out.scoreboards[rep] = plain(s.scoreboardFor_(diary, { rep, region, target: null }, NOW)).won;
   }
+  // The admin's screen (Team and This month cards): the closed sites with the Rs. and day each shows, the month's repeat
+  // orders, and each salesman's snooze count (spec 017 M2 fix round 1).
+  const admin = plain(s.adminDataFor_(diary, [], NOW));
+  out.admin = {
+    closed: admin.sites.filter((c) => c.closed).map((c) => `${c.id}|${c.rep}|${c.stage}|${c.value}|${c.terms}|${c.closed}`).sort(),
+    orders: admin.orders.map((o) => `${o.site}|${o.rep}|${o.value}|${o.day}`).sort(),
+    salesmen: admin.salesmen.map((x) => `${x.rep}|${x.snoozes}|${x.last}`),
+  };
   for (let day = FIRST_DAY; day <= LAST_DAY; day = addDays(day, 1)) {
     const now = day === LAST_DAY ? NOW : noon(addDays(day, 1));
     const reply = plain(s.dailyFor_(diary, day, now));

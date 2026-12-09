@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<!--@STYLE-->
+</head>
+<body>
+<div id="status">Loading…</div>
+<div class="pick">
+  <label>From <select id="from"></select></label>
+  <label>To <select id="to"></select></label>
+</div>
+<div id="what" hidden>
+  <label class="choice"><input type="radio" name="which" value="all" checked> All his customers</label>
+  <label class="choice"><input type="radio" name="which" value="some"> Only the customers I tick</label>
+  <div id="customers"></div>
+</div>
+<div class="buttons"><button id="go" disabled>Hand over</button></div>
+<p class="note">The customers move with all their sites. Orders already made stay with the salesman who won
+  them, so his past figures do not change.</p>
+<!--@SCRIPT-->
+</body>
+</html>

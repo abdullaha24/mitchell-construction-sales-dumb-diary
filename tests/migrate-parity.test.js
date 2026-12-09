@@ -50,8 +50,8 @@ test('migrating the fixture: the counts, the checks, and every figure the same a
 
   const before = w.diary._snapshot();
   const result = plain(w.s.runMigrationV2_(w.diary, NOW));
-  assert.deepEqual(result, { ok: true, already: false, parties: 287, linked: 306, orders: 94, pushCounts: plan.pushCounts.size,
-    backups: ['Backup_Sites_v1', 'Backup_Activity_v1'] });
+  assert.deepEqual(result, { ok: true, already: false, parties: 287, linked: 306, joined: 0, orders: 94, reconciled: 0, voided: 0,
+    pushCounts: plan.pushCounts.size, backups: ['Backup_Sites_v1', 'Backup_Activity_v1'] });
   assert.equal(prop(w, 'schema_version'), '2');
 
   // Sites and Activity: nothing but the new columns changed; the copies are the old ones.
@@ -97,26 +97,36 @@ test('a second run does nothing at all, and the dry run writes only its own tab'
   w.s.runMigrationV2_(w.diary, NOW);
   const after = JSON.stringify(w.diary._snapshot());
   const writes = w.diary._writes().length;
-  assert.deepEqual(plain(w.s.runMigrationV2_(w.diary, NOW)), { ok: true, already: true, parties: 0, linked: 0, orders: 0, pushCounts: 0, backups: [] });
+  assert.deepEqual(plain(w.s.runMigrationV2_(w.diary, NOW)), { ok: true, already: true, parties: 0, linked: 0, joined: 0, orders: 0, reconciled: 0, voided: 0, pushCounts: 0, backups: [] });
   assert.equal(w.diary._writes().length, writes);
   assert.equal(JSON.stringify(w.diary._snapshot()), after);
 });
 
-test('the menu: dry run first (its own tab), only a Yes migrates, and it says when it is done', () => {
+test('the menus: the preview writes only its own tab; Move to v2 asks once, only a Yes migrates, and it says when it is done', () => {
   const w = world();
-  w.ui._alertAnswers.push('NO');
-  w.s.menuMigrateV2();
+  const sheetsBefore = JSON.stringify(w.diary._snapshot().sheets);
+  w.s.menuPreviewV2();
   assert.equal(prop(w, 'schema_version'), null);
   assert.ok(w.diary.getSheetByName('Migration_Preview'));
-  assert.equal(w.diary.getSheetByName('Parties'), null, 'saying No wrote nothing but the preview');
+  assert.equal(w.diary.getSheetByName('Parties'), null, 'the preview wrote nothing but its own tab');
+  assert.equal(JSON.stringify(w.diary._snapshot().sheets.filter((s) => s.name !== 'Migration_Preview')), JSON.stringify(JSON.parse(sheetsBefore)));
   const shown = w.ui.alerts[0].args[1];
   assert.match(shown, /Customers to create: 287/);
   assert.match(shown, /exactly the same before and after/);
+  assert.match(shown, /Won sites with no win in Activity/);
+  assert.match(shown, /Weeks where won Rs. would change/);
+  w.ui._alertAnswers.push('NO');
+  w.s.menuMigrateV2();
+  assert.equal(prop(w, 'schema_version'), null);
+  assert.equal(w.diary.getSheetByName('Parties'), null, 'saying No wrote nothing');
+  assert.equal(w.ui.alerts.filter((a) => a.args[2] === 'YES_NO').length, 1, 'one Yes / No');
   w.ui._alertAnswers.push('YES', 'OK');
   w.s.menuMigrateV2();
   assert.equal(prop(w, 'schema_version'), '2');
   assert.match(w.ui.alerts.at(-1).args[1], /Orders made: 94/);
   w.s.menuMigrateV2();
+  assert.match(w.ui.alerts.at(-1).args[1], /already on the new model/);
+  w.s.menuPreviewV2();
   assert.match(w.ui.alerts.at(-1).args[1], /already on the new model/);
 });
 
@@ -153,7 +163,8 @@ test('a run cut off anywhere is finished by running it again: no duplicate, noth
     assert.deepEqual([...new Set(sites.map((s) => s.party_id))].sort(), parties.map((p) => p.party_id).sort(), `cut ${cut}`);
     assert.equal(w.diary.getSheetByName('Backup_Sites_v1').getLastRow(), 307, `cut ${cut}`);
     assert.equal(w.diary.getSheetByName('Backup_Activity_v1').getLastRow(), 593, `cut ${cut}`);
-    assert.equal(w.diary.getSheets().filter((s) => /^Copy of/.test(s.getName())).length, 0, `cut ${cut}: no stray copy`);
+    // A cut between copying a tab and naming it leaves a "Copy of …" behind: it is never taken for the backup.
+    assert.ok(w.diary.getSheets().filter((s) => /^Copy of/.test(s.getName())).length <= 2, `cut ${cut}`);
     assert.deepEqual(plain(w.s.planMigration_(w.diary, NOW).differences), [], `cut ${cut}`);
     if (cut === 1 || cut === total - 2) sameFigures(plain(extract(w)));
   }

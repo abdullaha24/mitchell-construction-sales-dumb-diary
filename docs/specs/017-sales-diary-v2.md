@@ -153,10 +153,15 @@ Add editable `outcome_tag` rows (seeded by `Check setup` / migration only when a
 Exact same 64-hex private link codes. **All 7 salesmen's and Admin's links keep working seamlessly.**
 
 ### 3.2 Safe, Idempotent In-Place Migration (`menuMigrateV2`)
-Exposed under `Sales Diary → Migrate to v2` (signed-in owner check required; **requires owner's OK
-before running on the live sheet**):
-1. **Dry-run preview dialog first:** Shows exact counts (`Parties` to create, duplicate-phone sites collapsed,
-   `Orders` to extract, pre-migration vs. post-migration Won Rs. check) before confirming execution.
+Exposed under `Sales Diary → Preview move to v2` (`menuPreviewV2`: writes only the `Migration_Preview` tab, holds no
+lock while he reads) and `Sales Diary → Move to v2` (`menuMigrateV2`: plans again, one last Yes / No with the headline
+numbers, then runs); both with the signed-in owner check; **requires owner's OK before running on the live sheet**
+(M2 fix round 1, S17-8 .. S17-12 and §8.2):
+1. **Dry-run preview first:** exact counts (`Parties` to create, sites joined, `Orders` to extract, pre-migration vs.
+   post-migration Won Rs. check per salesman per month: the gate), plus: the Won sites with no win in `Activity` (no
+   order), groups one number joins although the names differ, the name-and-near-number merges, same name on different
+   numbers, and won Rs. and count per salesman per week before / after with the weeks that change (information only).
+   Stand-in numbers (all-same digits, short) never merge.
 2. **Automatic backups:** Duplicates `Sites` → `Backup_Sites_v1` and `Activity` → `Backup_Activity_v1`
    (skips if backup tabs already exist; never overwrites existing backups).
 3. **Create tabs & append headers:** Creates `Parties` and `Orders` tabs; appends new right-edge columns
@@ -354,8 +359,9 @@ Tapping **`[Log outcome]`** opens a fast, offline-first **Outcome Sheet**:
 All existing security invariants remain enforced by `tests/menu.test.js` and `tests/`:
 - **Public functions (exact allow-list to update in `tests/menu.test.js`):**
   - **Sheet menu / Owner (signed-in check):** `onOpen`, `menuCheckSetup`, `menuRefreshSalesmen`, `menuLinks`,
-    `menuMigrateV2`, `menuHandOver`, `ownerListLinks`, `ownerNewLink`, `ownerCancelLink`. (After M2 the list in
-    `tests/menu.test.js` is 25: the 23 of spec 015 plus these two; M3 and M4 add the `rep…` and `adminPage…` ones below.)
+    `menuPreviewV2`, `menuMigrateV2`, `menuHandOver`, `ownerListLinks`, `ownerNewLink`, `ownerCancelLink`,
+    `ownerHandOverOptions`, `ownerHandOverList`, `ownerHandOver`. (After M2 the list in `tests/menu.test.js` is 29:
+    the 23 of spec 015 plus these six; M3 and M4 add the `rep…` and `adminPage…` ones below.)
   - **Salesman (`requireRep_` inside `forSalesman_`):** `repLoad` (includes scoreboard), `repCheckPhone`,
     `repAddParty`, `repEditParty`, `repAddSite`, `repUpdateSite`, `repEditSite`, `repSnoozeSite`,
     `repAddOrder`, `repSiteHistory`, `repPartyHistory`, `repSaveStatus`, `repSummary`.
@@ -397,7 +403,7 @@ milestone; run `npm run check` + `npm run check:browser` before every commit/dep
 | S17-8 | Product Mix: a multi-category order's **full Rs. and count go under each tagged category**, footnote *"Orders with several products show under each"*. | M5 |
 | S17-9 | Migration merge rule: within **one salesman**, rows join one Party when the **phone is identical** (after `tidyPhone_`), **or** when the **normalized names match** (lower-case; strip `sb`, `shb`, `sahab`, `sahib`, `mr`, `mr.`, dots, apostrophes, extra spaces) **and** the two phones have the same length and **differ in ≤ 2 digit positions**. Merging is transitive (union-find). The Party's main phone = the most-used number in the group (tie: most recent); every other number becomes an `earlier_contacts` line. The dry-run lists every name+near-number merge (site IDs only, phones masked to last 3 digits) before anything is written. | M2 |
 | S17-10 | **A salesman can fix (Rs., Cash/Credit, products, note, order day) or cancel his own orders any time**; the Admin can too. Every fix / cancel writes an `Activity` row (`order_edited` / `order_cancelled`, `rep` = who did it, `note` = old → new). A cancelled order counts nowhere. | M2 (server), M3 (salesman), M4 (Admin) |
-| S17-11 | **Sheet menu → `Hand over customers…`** (`menuHandOver`, signed-in owner check, in the public allow-list): pick From and To salesman, then *all his customers* or tick chosen parties; moves `Parties.rep/region` and **all** those parties' `Sites.rep/region` in one locked write; one `Activity` row per party (`action` `handover`, `rep` `admin`, `note` `AUR → AR`). Orders keep their `rep` (credit stays with who won). | M2 |
+| S17-11 | **Sheet menu → `Hand over customers…`** (`menuHandOver`, signed-in owner check, in the public allow-list): opens a window like Links (`client/handover/`; `ownerHandOverOptions` / `ownerHandOverList` / `ownerHandOver`, each owner-checked): From (any code that holds customers) and To (a salesman now), then *all his customers* or tick chosen parties (area, phone …last 3, open sites, orders), a confirm tap and a result line; moves `Parties.rep/region` and **all** those parties' `Sites.rep/region` in one locked write; one `Activity` row per party (`action` `handover`, `rep` `admin`, `note` `AUR → AR`). Orders keep their `rep` (credit stays with who won). | M2 |
 | S17-12 | **Order day:** `Today` (default) · `Yesterday` · pick a day **up to 7 days back**; never a future date (server re-checks in PKT). `Orders.order_date` = that day; `Orders.created_at` = when typed. Summaries, targets, Daily message and scoreboard count an order on its `order_date`. | M2, M3 |
 
 ### 8.2 Engineering corrections (agent's calls; no owner decision needed)
@@ -421,9 +427,11 @@ milestone; run `npm run check` + `npm run check:browser` before every commit/dep
 3. **No stored totals on `Parties`.** Drop `orders_count`, `orders_rs`, `last_order_at` from §3.1: they
    would go stale the first time anyone hand-edits `Orders`. Compute them from `Orders` when building
    the page (the tab is small: ~150 rows a month).
-4. **`Orders` gets `status`** (`ok` / `cancelled`), `updated_at`, `cancelled_at`. Only `ok` rows count.
-   Moving a Won site back to an open stage **cancels its pipeline order** (same rule, `Activity`
-   `order_cancelled`); winning it again makes a new order.
+4. **`Orders` gets `status`** (`ok` / `reopened` / `cancelled`), `updated_at`, `cancelled_at`. `ok` rows count; a
+   `reopened` row counts only in periods that ended on or before `cancelled_at`; `cancelled` never.
+   Moving a Won site back to an open stage marks its pipeline order **`reopened`** (ADR-0018; no `Activity` row of its
+   own: the move's `stage_change` row is the record; a user's cancel writes `order_cancelled`); winning it again makes
+   a new order.
 5. **`Orders` is the only source of won Rs.** after cutover: summaries (spec 009/010), the Team tab,
    scoreboard, Daily message (spec 012) and targets read `Orders`; `Sites.value_rs` on a Won site is a
    display copy of its pipeline order; v17's `Sites.orders` / `Sites.orders_rs` and `Activity` `order`

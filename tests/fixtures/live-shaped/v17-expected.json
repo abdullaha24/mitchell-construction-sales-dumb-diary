@@ -4831,6 +4831,49 @@
   "IB": 1045000,
   "DSS": 0
  },
+ "admin": {
+  "closed": [
+   "S000015|AR|Lost / Dead|665000|Cash|2026-12-03",
+   "S000074|AR|Lost / Dead|120000|Cash|2026-12-04",
+   "S000086|SJ|Won (Order)|260000|Cash|2026-12-01",
+   "S000144|AUR|Lost / Dead|760000|Cash|2026-12-07",
+   "S000150|AUR|Lost / Dead|null||2026-12-03",
+   "S000161|IB|Won (Order)|635000|Credit|2026-12-01",
+   "S000173|SJ|Won (Order)|675000|Credit|2026-12-09",
+   "S000180|AR|Won (Order)|575000|Cash|2026-12-02",
+   "S000238|SM|Won (Order)|875000|Cash|2026-12-09",
+   "S000243|WAK|Won (Order)|70000|Credit|2026-12-04",
+   "S000260|AUR|Won (Order)|147500|Credit|2026-12-02",
+   "S000265|AR|Won (Order)|410000|Cash|2026-12-03",
+   "S000267|WAK|Won (Order)|65000|Credit|2026-12-03",
+   "S000273|SH|Lost / Dead|null||2026-12-05",
+   "S000284|AUR|Won (Order)|160000|Cash|2026-12-06",
+   "S000306|SH|Won (Order)|100000|Cash|2026-12-09"
+  ],
+  "orders": [
+   "S000017|WAK|625000|2026-12-01",
+   "S000036|SM|890000|2026-12-05",
+   "S000043|SH|18000|2026-12-06",
+   "S000053|SJ|560000|2026-12-09",
+   "S000090|IB|165000|2026-12-05",
+   "S000090|IB|245000|2026-12-07",
+   "S000154|SH|595000|2026-12-03",
+   "S000180|AR|700000|2026-12-05",
+   "S000194|AR|535000|2026-12-07",
+   "S000207|SM|40000|2026-12-01",
+   "S000207|SM|55000|2026-12-09"
+  ],
+  "salesmen": [
+   "AR|1|2026-12-09",
+   "AUR|1|2026-12-09",
+   "WAK|2|2026-12-09",
+   "SH|0|2026-12-09",
+   "SJ|1|2026-12-09",
+   "SM|1|2026-12-09",
+   "IB|0|2026-12-09",
+   "DSS|0|"
+  ]
+ },
  "daily": {
   "2026-11-05": {
    "North": "*North · Thu 5 Nov*\n12 activities · New 12 · Sample given 2\n\n*AR* · 3 activities\nSample given: Apex Heights\nNew: Apex Heights, Ultra Traders, Sage Constructions\n\n*AUR* · 4 activities\nNew: Lumen Builders, Zinc Constructions sb, Brook Constructions, Jade Plaza\n\n*WAK* · 5 activities\nSample given: Sage Traders sb\nNew: Apex Estate, Onyx Heights, Vale Traders, Xylo Plaza, Sage Traders sb",

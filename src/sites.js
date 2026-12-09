@@ -888,14 +888,21 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     const main = mainPerson_(row);
     const newPerson = input.newPerson === true && !!(main.name || main.phone) && !samePerson_(next, nowMain);
     const changes = newPerson ? checked.other : checked.changes;
+    // Spec 017 M2: on the v2 sheet a site with no customer gets one (§8.2.6), and a changed number of a one-site customer
+    // moves the customer's main number with it.
+    const v2 = schemaV2_(diary) ? v2PlanParty_(diary, row, sites, activity, now, saveId || '',
+      fields.phone !== before.phone && !newPerson ? { was: before.phone, now: fields.phone } : null) : null;
     // IDs before any write, a new area included (see saveUpdate_).
-    const [[firstId, secondId]] = activityIds_(activity, (changes.length ? 1 : 0) + (newPerson ? 1 : 0));
+    const [ids] = activityIds_(activity, (changes.length ? 1 : 0) + (newPerson ? 1 : 0) + (v2 ? v2.extra : 0));
+    const [firstId, secondId] = ids;
     gate.begin();
+    if (v2) v2.writeFirst(text_(row.site_id));
     const area = saveArea_(lists, salesman, fields.area, fields.newArea);
     /** @type {Object<string, any>} */
     const cells = {
       site_name: fields.name, buyer_type: fields.buyerType, contact_name: fields.contactName,
       contact_phone: fields.phone, products: fields.products.join(PRODUCTS_SEPARATOR), area, updated_at: now,
+      ...(v2 ? v2.siteCells : {}),
     };
     if (newPerson) {
       cells.earlier_contacts = earlierAfter_(row.earlier_contacts, main, next, dayKey_(now));
@@ -907,12 +914,13 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
     const by = asText_(salesman.rep);
     const rows = changes.length ? [rowFor_(activity.columns, {
       activity_id: firstId, timestamp: now, rep: by, site_id: siteId, action: 'details', note: asText_(changes.join('; ')),
-      save_id: asText_(saveId || ''),
+      save_id: asText_(saveId || ''), ...(v2 ? v2.activity : {}),
     })] : [];
     if (newPerson) {
       rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId,
         contactNote_(next, main, false), saveId));
     }
+    if (v2 && v2.extra) rows.push(...v2.extraRows(ids.slice(ids.length - v2.extra), salesman.rep, siteId));
     appendRows_(activity.sheet, rows);
     return {
       ok: true, site: cardOf_({ ...row, ...cells }), warning,
@@ -949,14 +957,20 @@ function saveSnooze_(diary, salesman, siteId, input, now, saveId) {
       return { ok: true, site: cardOf_(row), notice: `Follow-up is already ${shortDay_(before.followUp)}.` };
     }
     const followUp = dayStart_(checked.followUp);
+    /** @type {Object<string, any>} */
     const cells = { next_followup: followUp, updated_at: now };
-    const activityId = activityIds_(activity, 1)[0][0]; // before any write (see saveUpdate_)
+    // Spec 017 M2: on the v2 sheet a snooze is one more push (S17-3) and a site with no customer gets one (§8.2.6).
+    const v2 = schemaV2_(diary) ? v2PlanParty_(diary, row, sites, activity, now, saveId || '') : null;
+    if (schemaV2_(diary)) Object.assign(cells, v2 ? v2.siteCells : {}, v2PushCell_(row, countOf_(row.push_count) + 1));
+    const [ids] = activityIds_(activity, 1 + (v2 ? v2.extra : 0)); // before any write (see saveUpdate_)
     gate.begin();
+    if (v2) v2.writeFirst(text_(row.site_id));
     writeRowPatch_(sites, row, cells);
     appendRows_(activity.sheet, [rowFor_(activity.columns, textify_({
-      activity_id: activityId,
+      activity_id: ids[0],
       timestamp: now, rep: salesman.rep, site_id: siteId, action: 'snooze', next_followup: followUp, save_id: saveId || '',
-    }))]);
+      ...(v2 ? v2.activity : {}),
+    }))].concat(v2 ? v2.extraRows(ids.slice(1), salesman.rep, siteId) : []));
     return { ok: true, site: cardOf_({ ...row, ...cells }) };
   });
 }

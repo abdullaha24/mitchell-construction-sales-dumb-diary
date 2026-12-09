@@ -114,11 +114,12 @@ test('built pages: no comment, no indentation, only `data` left as a scriptlet; 
   for (const name of ['RepPage', 'AdminPage']) assert.deepEqual(read(name).match(/<\?[^?]*\?>/g), ['<?= data ?>'], name);
   assert.deepEqual(read('Page').match(/<\?[^?]*\?>/g), ['<?= heading ?>', '<?= note ?>']);
   assert.equal(read('Links').match(/<\?/), null, 'the Links window has no scriptlet');
+  assert.equal(read('HandOver').match(/<\?/), null, 'the Hand over window has no scriptlet');
 });
 
-test('dist/ holds the server code byte for byte, the four built pages, and nothing else', () => {
+test('dist/ holds the server code byte for byte, the five built pages, and nothing else', () => {
   const srcFiles = fs.readdirSync(SRC_DIR).filter((n) => n.endsWith('.js') || n === 'appsscript.json');
-  assert.deepEqual(fs.readdirSync(DIST_DIR).sort(), [...srcFiles, 'AdminPage.html', 'Links.html', 'Page.html', 'RepPage.html'].sort());
+  assert.deepEqual(fs.readdirSync(DIST_DIR).sort(), [...srcFiles, 'AdminPage.html', 'HandOver.html', 'Links.html', 'Page.html', 'RepPage.html'].sort());
   for (const name of srcFiles) {
     assert.ok(fs.readFileSync(path.join(DIST_DIR, name)).equals(fs.readFileSync(path.join(SRC_DIR, name))), `${name} is copied as it is`);
   }

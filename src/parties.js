@@ -36,6 +36,16 @@ function nearPhones_(a, b) {
 }
 
 /**
+ * A number that is a stand-in, not a person's (spec 017 §3.2, S17-9): fewer than 10 digits, or a mobile number
+ * whose last 9 digits are all the same (923000000000, 923333333333). It never joins two sites into one party.
+ * @param {string} phone tidy
+ */
+function isPlaceholderPhone_(phone) {
+  const digits = phone.replace(/\D/g, '').replace(/^92/, '');
+  return digits.length < 10 || /^(\d)\1+$/.test(digits.slice(1));
+}
+
+/**
  * A number for a list on screen or in the preview: only its last 3 digits.
  * @param {string} phone
  */
@@ -52,6 +62,14 @@ function maskPhone_(phone) {
  */
 
 /**
+ * A number as the merge sees it: a stand-in (isPlaceholderPhone_) is no number at all.
+ * @param {string} phone
+ */
+function partyPhone_(phone) {
+  return phone && !isPlaceholderPhone_(phone) ? phone : '';
+}
+
+/**
  * @param {Object<string, any>} r a `Sites` row (readTab_)
  * @returns {PartySite}
  */
@@ -59,7 +77,7 @@ function partySiteOf_(r) {
   const ms = (/** @type {any} */ d) => (isDate_(d) && !isNaN(d.getTime()) ? d.getTime() : 0);
   return {
     id: text_(r.site_id), rep: tidyCode_(r.rep), region: text_(r.region), name: tidyText_(r.site_name, Infinity) || '',
-    key: nameKey_(r.site_name), phone: phoneText_(r.contact_phone), contact: tidyText_(r.contact_name, Infinity) || '',
+    key: nameKey_(r.site_name), phone: partyPhone_(phoneText_(r.contact_phone)), contact: tidyText_(r.contact_name, Infinity) || '',
     buyerType: text_(r.buyer_type), area: text_(r.area), earlier: isBlank_(r.earlier_contacts) ? '' : String(r.earlier_contacts),
     created: ms(r.created_at), updated: ms(r.updated_at) || ms(r.created_at), row: /** @type {number} */ (r._row), order: 0,
   };
@@ -289,7 +307,7 @@ function partyFactOf_(r) {
  * @returns {PartyFact | null}
  */
 function partyWithPhone_(parties, rep, phone) {
-  if (!phone) return null;
+  if (!phone || isPlaceholderPhone_(phone)) return null;
   const mine = parties.rows.map(partyFactOf_).filter((p) => p.id && p.rep === rep);
   return mine.find((p) => p.phone === phone) || mine.find((p) => earlierContacts_(p.earlier).some((e) => e.phone === phone)) || null;
 }
@@ -304,6 +322,6 @@ function partyWithPhone_(parties, rep, phone) {
 function draftOfNewSite_(who, fields, now) {
   return {
     rep: who.rep, region: who.region, name: fields.name, buyerType: fields.buyerType, contactName: fields.contactName,
-    phone: fields.phone, area: fields.area, earlier: '', created: now.getTime(), updated: now.getTime(), sites: [], near: false,
+    phone: partyPhone_(fields.phone), area: fields.area, earlier: '', created: now.getTime(), updated: now.getTime(), sites: [], near: false,
   };
 }

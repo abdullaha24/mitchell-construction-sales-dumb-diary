@@ -38,7 +38,14 @@ function schemaV2_(diary) {
 function orderDayOf_(cell) {
   if (isDate_(cell)) return dayText_(cell);
   const text = text_(cell);
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) && addDays_(text, 0) === text ? text : '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return addDays_(text, 0) === text ? text : '';
+  // A day typed by hand: day first (Pakistan), 1 to 4 digit parts: 7/12/2026, 07-12-2026, 7.12.2026; or 2026/12/7.
+  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text);
+  const ymd = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(text);
+  const [y, m, d] = dmy ? [dmy[3], dmy[2], dmy[1]] : ymd ? [ymd[1], ymd[2], ymd[3]] : ['', '', ''];
+  if (!y) return '';
+  const key = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  return addDays_(key, 0) === key ? key : '';
 }
 
 /**
@@ -330,35 +337,64 @@ function latestWinOf_(orders, siteId) {
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {Object<string, any>} row the site's row
  * @param {Date} now
+ * @param {string} [phone] the number to look the party up by (the site's own if not given)
  * @returns {{ parties: Tab, id: string, values: Object<string, any> | null }}
  */
-function partyForSiteRow_(diary, row, now) {
+function partyForSiteRow_(diary, row, now, phone) {
   const parties = readTab_(diary, DIARY_TABS.parties);
   const current = currentSiteOf_(row);
   const party = partyFor_(parties, { rep: tidyCode_(row.rep), region: text_(row.region) }, {
-    name: current.name, buyerType: current.buyerType, contactName: current.contactName, phone: current.phone, area: current.area,
+    name: current.name, buyerType: current.buyerType, contactName: current.contactName, phone: phone === undefined ? current.phone : phone,
+    area: current.area,
   }, now);
   return { parties, id: party.id, values: party.values };
 }
 
 /**
+ * The next `Sites.push_count` cell for a save that changes it (empty to-and-fro pushes since the last real work,
+ * S17-3): `{}` when it already holds that number.
+ * @param {Object<string, any>} row
+ * @param {number} next
+ * @returns {Object<string, any>}
+ */
+function v2PushCell_(row, next) {
+  return countOf_(row.push_count) === next ? {} : { push_count: next };
+}
+
+/**
  * The plan of a save that only needs the site to have a party (Snooze, Edit details): the v2 hook of those saves
- * (§8.2.6). `null` when the site has one already.
+ * (§8.2.6). `null` when the site has one already and nothing else is needed. Edit details that changes the number
+ * of the only site of a customer whose main number was the site's old one moves the customer's main number with
+ * it (ADR-0018: a one-site customer is that site's number), written first, with the customer's `updated_at`.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {Object<string, any>} row
+ * @param {Tab} sites the sites as read (for how many sites the customer has)
  * @param {Tab} activity
  * @param {Date} now
  * @param {string} saveId
+ * @param {{ was: string, now: string } | null} [phone] the site's number before and after, when it changes
  * @returns {V2Plan | null}
  */
-function v2PlanParty_(diary, row, activity, now, saveId) {
-  if (text_(row.party_id)) return null;
-  const mine = partyForSiteRow_(diary, row, now);
-  const values = mine.values;
+function v2PlanParty_(diary, row, sites, activity, now, saveId, phone = null) {
+  const partyId = text_(row.party_id);
+  /** @type {{ tab: Tab, row: Object<string, any> } | null} */
+  let sync = null;
+  if (partyId && phone && phone.was !== phone.now) {
+    const parties = readTab_(diary, DIARY_TABS.parties);
+    const party = parties.rows.find((r) => text_(r.party_id) === partyId);
+    const alone = sites.rows.filter((r) => text_(r.party_id) === partyId).length === 1;
+    if (party && alone && phoneText_(party.contact_phone) === phone.was) sync = { tab: parties, row: party };
+  }
+  if (partyId && !sync) return null;
+  const mine = partyId ? null : partyForSiteRow_(diary, row, now, phone ? phone.now : undefined);
+  const values = mine ? mine.values : null;
   return {
-    ok: true, siteCells: { party_id: mine.id }, activity: {}, extra: values ? 1 : 0,
+    ok: true, siteCells: mine ? { party_id: mine.id } : {}, activity: mine ? { party_id: mine.id } : {}, extra: values ? 1 : 0,
     extraRows: (ids, by, siteId) => (values ? [partyCreatedRow_(activity, ids[0], now, by, siteId, values, saveId)] : []),
-    writeFirst() { if (values) appendParty_(mine.parties, values); },
+    writeFirst() {
+      if (mine && values) appendParty_(mine.parties, values);
+      if (sync && phone) writeRowPatch_(sync.tab, sync.row, textify_({ contact_phone: phone.now, updated_at: now }), ['contact_phone']);
+    },
     writeLast() {},
   };
 }
@@ -434,9 +470,14 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
   const partiesTab = parties;
   const editedNote = edited;
   const extra = (newParty ? 1 : 0) + (editedNote ? 1 : 0);
+  // push_count (S17-3): a stage change, a closed site or any real work resets it; an empty same-stage update is one more push.
+  const moneyChanged = VALUE_STAGES.includes(update.stage) && (update.value !== before.value || update.terms !== before.terms);
+  const real = update.stage !== before.stage || CLOSED_STAGES.includes(update.stage) || !!update.note || !!update.phone ||
+    !!update.contact || moneyChanged || !!(input && typeof input === 'object' && input.noAnswer === true);
+  const pushCell = actor === ADMIN_ACTOR || update.contactOnly ? {} : v2PushCell_(row, real ? 0 : countOf_(row.push_count) + 1);
   return {
     ok: true,
-    siteCells: text_(row.party_id) ? {} : { party_id: partyId },
+    siteCells: { ...(text_(row.party_id) ? {} : { party_id: partyId }), ...pushCell },
     activity: { party_id: partyId, ...(orderId ? { order_id: orderId } : {}) },
     extra,
     extraRows: (ids, by, siteId) => {
@@ -698,6 +739,7 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
         cells.payment_terms = checked.terms;
         if (before && before.lostReason) cells.lost_reason = '';
         if (before && before.followUp) cells.next_followup = '';
+        Object.assign(cells, v2PushCell_(siteRow, 0));
       }
       if (checked.note) {
         cells.last_note = admin ? ADMIN_NOTE_PREFIX + checked.note : checked.note;

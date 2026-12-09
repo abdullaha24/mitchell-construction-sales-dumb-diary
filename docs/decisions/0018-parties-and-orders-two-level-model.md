@@ -30,7 +30,10 @@ migrated **in place**, and every figure the salesmen and the Admin saw must stay
 3. **Status.** `ok` counts. `cancelled` (a user's cancel, S17-10) counts nowhere. `reopened` (the Won
    site was moved back to an open stage) counts **only in periods that ended on or before `cancelled_at`**,
    so a finished week or month never changes after it was shared (S9-14) and the running one drops it at
-   once, exactly what v17 showed. Winning the site again makes a new order (one order per move to Won).
+   once, exactly what v17 showed. Winning the site again makes a new order (one order per move to Won). Marking an
+   order `reopened` writes **no** `Activity` row (the `stage_change` row of the move back is the record); a cancel does
+   (`order_cancelled`). A move to Won while a win is still open (the stage was changed by hand in the sheet between)
+   ends the open win as `reopened` at that move and starts the next one.
 4. **Source.** `pipeline` (an open site moved to Won), `direct` (a site or party straight at Won),
    `repeat` (a later order). A repeat order is also counted as won Rs. on its day, as in ADR-0016.
 5. **Order day (S17-12).** Today by default, Yesterday, or a day up to 7 days back; never the future;
@@ -39,28 +42,70 @@ migrated **in place**, and every figure the salesmen and the Admin saw must stay
    name (lower case; `sb`, `shb`, `sahab`, `sahib`, `mr`, dots and apostrophes left out) on two numbers
    of the same length at most 2 digits apart; joining is transitive. The most used number is the main
    one (a tie: the most recent); the others become earlier contacts. The dry run lists each name-and-near-number merge
-   (site IDs, phones by their last 3 digits) and each same-name-different-numbers case left apart.
+   (site IDs, phones by their last 3 digits) and each same-name-different-numbers case left apart. A stand-in
+   number (fewer than 10 digits, or a mobile number whose last 9 digits are all the same, like 923000000000) is no
+   number at all: it never joins two sites, nor is it a party's main number. The dry run also lists groups that one
+   number joins although the sites' names differ.
 7. **The migration (`menuMigrateV2`)**, in the script lock, in this order, each step safe to run again:
-   copies (`Backup_Sites_v1`, `Backup_Activity_v1`, never overwritten) → tabs, columns, outcome tags →
-   `Sites.party_id` for every site in one write, then a `Parties` row for each party that has none →
+   copies (`Backup_Sites_v1`, `Backup_Activity_v1`, never overwritten; the copy is renamed the moment `copyTo`
+   returns it, and a tab already called "Copy of …" is never taken for a backup) → tabs, columns, outcome tags →
+   `Sites.party_id` for every site in one write (a site whose number a customer already has, from an earlier try,
+   joins that customer; the others make new ones), then a `Parties` row for each party that has none →
    an `Orders` row for each win and each repeat order not yet made (found by `save_id`
-   `migrate-v2:<activity_id>`) → `push_count` where empty → the **check** (won Rs. and wins per
+   `migrate-v2:<activity_id>`); one an earlier try made is **put in line with the plan as it is now** (Rs., Cash /
+   Credit, status, `cancelled_at`, salesman, day: a v17 save may have changed them meanwhile), and one the plan has
+   dropped is voided (`cancelled`, with a note) → `push_count` where empty → the **check** (won Rs. and wins per
    salesman per month, by the v17 rules from `Sites` + `Activity` and by the new rules from `Orders`,
    with the code the pages run; any difference stops the migration) → the Script Property
    `schema_version = 2`, **last**. Until that property is set every summary counts the v17 way, so code
-   pushed before the migration, or a migration cut off half way, changes nothing anybody sees.
+   pushed before the migration, or a migration cut off half way, changes nothing anybody sees. The gate's "before"
+   figures read `Activity` in sheet order, as v17's own read does.
+   The menu is two items: **Preview move to v2** (plans and writes only `Migration_Preview`, no lock held while the
+   Admin reads; sections: counts, Won sites with no win in `Activity` (they get no order), one number joining
+   different names, name-and-near-number merges, same-name-different-numbers, won Rs. per salesman per month and per
+   week, before and after, the weeks that change marked) and **Move to v2** (plans again, one last Yes / No with the
+   headline numbers, then runs, which plans and checks once more inside the lock). Only months decide; weeks are for
+   information.
+   **Rollback:** before the flag is set nothing changes for anyone, so stopping is free. After it: delete the Script
+   Property `schema_version` (the code counts the v17 way again at once; the new tabs and columns stay, unused), and
+   if `Sites` / `Activity` themselves must go back, copy the `Backup_Sites_v1` / `Backup_Activity_v1` tabs over them
+   (they are the tabs as they were before the migration; saves made since are not in them). Run Move to v2 again later
+   and it puts everything in line (finding 1).
 8. **Saves keep their old shapes.** After the migration `repAddSite`, `repUpdateSite` (a stage,
    `+ New order`) and `adminPageUpdateSite` still work, and make parties and orders underneath: a new
    site finds a party of the salesman by number or makes one (`party_created` in `Activity`); a move
    to Won makes a `pipeline` order; a move back marks it `reopened`; a Rs. revised on a Won site
    corrects its order; `+ New order` makes a `repeat` order. A site with no `party_id` (typed by hand)
-   gets one on its next save. Phones with an old page open and saves waiting on them keep working.
+   gets one on its next save of any kind (Update, Snooze, Edit details, + New order). Phones with an old page open
+   and saves waiting on them keep working. **Write order of such a save:** every read and every ID (`P`, `O`, `A`)
+   first; then the new party's row (harmless alone); the site; the `Activity` rows (the marker the save is found
+   by); the `Orders` row or patch **last**. A save cut off between writes therefore never leaves an order v17 would
+   not count; a resend finds the `Activity` row and finishes the order (a missing order, a missing `reopened`, a
+   revised Rs. not yet on its order). `Orders.save_id` is also read (one narrow column) by the order core.
+   **`order_edited`:** whenever an order's Rs. or Cash / Credit changes, by any path (a revised Rs. on a Won site in an
+   Update, the Admin's Update, the order core) an `order_edited` row (old → new) is written in the same save.
+   **`Sites.push_count`** (S17-3) after the migration: Snooze +1; an Update with no stage change, no note, no Rs. /
+   Cash-Credit change, no number and no contact is +1; a stage change, a closed site or any real work sets it to 0;
+   the Admin's saves leave it alone. The migration's backfill counts the trailing `snooze` / empty-note `update`
+   rows, passing over `contact` and `details` rows and the Admin's. **A customer's main number** follows Edit details
+   when the customer has only that site and its main number was the site's old one; with two or more sites it is
+   never changed by one site's edit.
 9. **The order core** (`saveAddOrder_`, `saveFixOrder_`, `saveCancelOrder_`): a salesman fixes or
    cancels his own orders any time, the Admin any; each writes an `Activity` row (`order_edited`,
-   `order_cancelled`; `rep` = who did it, `note` = old → new). The pages that call them are M3 / M4.
-10. **Hand over (`menuHandOver`, S17-11).** From the sheet's menu: moves chosen parties (or all of one
-    salesman's) and all their sites to another salesman in one locked write, one `handover` `Activity`
-    row per party (`rep` `admin`, `note` `AUR → AR`). Orders keep their `rep`.
+   `order_cancelled`; `rep` = who did it, `note` = old → new). The pages that call them are M3 / M4. A salesman is
+   never given or made to change a site that is not his now (ADR-0004): after a hand-over the old salesman can still
+   fix or cancel the order he won (credit stays), the order changes, and no site card comes back and no site row is
+   touched; the Admin gets and changes the site's copy.
+10. **Hand over (`menuHandOver`, S17-11).** From the sheet's menu a window like the Links window (source in
+    `client/handover/`, built to `dist/HandOver.html`; it calls `ownerHandOverOptions`, `ownerHandOverList`,
+    `ownerHandOver`, each starting with the signed-in-owner check): From (every salesman code that holds a
+    customer or a site, also one who has left) and To (a salesman in Rep_Mapping now), then all his customers or the
+    ones ticked (area, number's last 3 digits, open sites, orders), a confirm tap, a result line. It moves the chosen
+    parties and all their sites in one locked run, one `handover` `Activity` row per party (`rep` `admin`, `note`
+    `AUR → AR`, `save_id` = the window's run ID + `:` + the party). **Write order:** the `Activity` rows first (a run
+    again does not write one twice), then the sites, then the parties, `region` before `rep` each time, so a
+    customer a cut-off run did not finish still shows under the first salesman and the same run finishes it. Orders
+    keep their `rep`.
 11. **IDs.** `id_counters` (ADR-0017 / M1) gains `P` (`P000001`) and `O` (`O000001`), both 6 digits.
 
 ## Options considered

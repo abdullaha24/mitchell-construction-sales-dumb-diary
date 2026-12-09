@@ -10,7 +10,7 @@
 //     the script share survives together). The only template scriptlet left in either is
 //     `<?= data ?>` (src/webapp.js fills it in);
 //   - `Page.html` (the "This link doesn't work" / "Something went wrong" page: `<?= heading ?>`,
-//     `<?= note ?>`) and `Links.html` (the owner's Links window).
+//     `<?= note ?>`), `Links.html` (the owner's Links window) and `HandOver.html` (the Hand over customers window).
 //
 // A page's script is its variant's own modules first (client/rep/ or client/admin/), then the shared
 // ones (client/shared/): the order the two <script> elements ran in before the build existed.
@@ -143,6 +143,11 @@ function buildLinks(minify = true) {
 }
 
 /** @param {boolean} [minify] */
+function buildHandOver(minify = true) {
+  return assemble({ skeleton: read('handover/handover.html'), css: read('handover/handover.css'), js: trimEnd(read('handover/handover.js')), minify });
+}
+
+/** @param {boolean} [minify] */
 function buildError(minify = true) {
   return assemble({ skeleton: read('error/error.html'), css: read('error/error.css'), minify });
 }
@@ -172,6 +177,7 @@ function build(options = {}) {
     for (const variant of Object.keys(VARIANTS)) put(`${variant}.html`, buildPage(variant, minify));
     put('Page.html', buildError(minify));
     put('Links.html', buildLinks(minify));
+    put('HandOver.html', buildHandOver(minify));
     // Swap it in: the old folder is moved aside (not deleted first), then the new one renamed into place. Another
     // process building the same folder at the same moment may win a step: only "not there" / "not empty" races
     // (ENOENT, ENOTEMPTY, EEXIST) are tolerated, and only if a built folder is there afterwards; anything else
@@ -196,7 +202,7 @@ function build(options = {}) {
   return sizes;
 }
 
-module.exports = { globalNames, build, buildPage, buildLinks, buildError, clientScript, sharedScript, clientStyles, VARIANTS, SHARED_JS, CLIENT, DIST, ROOT };
+module.exports = { globalNames, build, buildPage, buildLinks, buildHandOver, buildError, clientScript, sharedScript, clientStyles, VARIANTS, SHARED_JS, CLIENT, DIST, ROOT };
 
 if (require.main === module) {
   const sizes = build();

@@ -90,6 +90,21 @@ test('menuMigrateV2 and menuHandOver refuse anyone but the signed-in admin, befo
     SpreadsheetApp: { getActiveSpreadsheet() { calls.push('active'); return null; }, getUi() { calls.push('ui'); return makeUi(); } },
   }).sandbox;
   assert.throws(() => refusing.menuMigrateV2(), /only be run by the admin/);
-  assert.throws(() => refusing.menuHandOver(), /only be run by the admin/);
+  assert.throws(() => refusing.menuPreviewV2(), /only be run by the admin/);
+  assert.throws(() => refusing.menuHandOver(), /Only the admin/);
+  assert.throws(() => refusing.ownerHandOverOptions(), /Only the admin/);
+  assert.throws(() => refusing.ownerHandOverList('RIA'), /Only the admin/);
+  assert.throws(() => refusing.ownerHandOver('RIA', 'AUR', null, 'handrun00001'), /Only the admin/);
   assert.deepEqual(calls, []);
+});
+
+test('a stand-in number never joins sites: 923000000000, 923333333333 and short numbers are no number at all', () => {
+  for (const phone of ['923000000000', '923333333333', '92300000', '03000000000', '9230']) {
+    assert.equal(s.isPlaceholderPhone_(s.phoneText_(phone) || phone), true, phone);
+  }
+  for (const phone of ['923001234567', '923331234567', '923009998887']) assert.equal(s.isPlaceholderPhone_(phone), false, phone);
+  const g = group(site('S1', 'RIA', 'Atcon', '923000000000'), site('S2', 'RIA', 'Atcon', '923000000000'), site('S3', 'RIA', 'Zed', '923333333333'),
+    site('S4', 'RIA', 'Yan', '923333333333'));
+  assert.deepEqual(g.parties, [['S1'], ['S2'], ['S3'], ['S4']]);
+  assert.equal(s.partyWithPhone_({ rows: [{ party_id: 'P1', rep: 'RIA', contact_phone: '923000000000', _row: 2 }] }, 'RIA', '923000000000'), null);
 });

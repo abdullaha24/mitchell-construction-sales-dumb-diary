@@ -2,17 +2,19 @@
 // The one-time move to the v2 model (spec 017 M2, ADR-0018): `menuMigrateV2` plans it (a dry run the Admin
 // reads first), then does it inside the script lock, in an order that a cut-off run can be started again from:
 //
-//   1. copies of `Sites` and `Activity` (never overwritten: an existing copy is kept);
+//   1. copies of `Sites` and `Activity` (never overwritten: an existing copy is kept; a tab called "Copy of …" is
+//      never taken for one);
 //   2. the `Parties` and `Orders` tabs, the new right-edge columns, the outcome tags in `Lists`;
 //   3. a `party_id` on every `Sites` row (one write), then a `Parties` row for every party that has none;
 //   4. an `Orders` row for every win (one per move to Won (Order)) and every repeat order, none twice
-//      (each carries `migrate-v2:<activity_id>` in `save_id`);
+//      (each carries `migrate-v2:<activity_id>` in `save_id`); one an earlier try made is put in line with the
+//      plan as it is now (Rs., Cash / Credit, status, day), or voided if the plan has dropped it;
 //   5. `Sites.push_count` for the sites that have none yet;
 //   6. the check: won Rs. and won counts per salesman per month, worked out by the v17 rules from `Sites` and
 //      `Activity` and by the v2 rules from `Orders`, must be identical, or the flag is not set;
 //   7. the `schema_version` property, **last**: until it is set, every summary keeps counting the v17 way.
 //
-// Nothing here writes to Meta-Data. Rows already done are skipped, so a second run does nothing.
+// Nothing here writes to Meta-Data. Rows already done are skipped, so a second run after a finished one does nothing.
 
 /** What `save_id` starts with on an order the migration made (then the `Activity` row it came from). */
 const MIGRATION_SAVE_PREFIX = 'migrate-v2:';
@@ -96,7 +98,10 @@ function migrationOrders_(rows, moves, now) {
     if ((m.action !== 'created' && m.action !== 'stage_change') || !m.to) continue;
     const win = open.get(m.site);
     if (m.to === st.won) {
-      if (!win) open.set(m.site, m);
+      // A move to Won while a win is still open (the stage was changed by hand in between): the open win ends here,
+      // as `reopened`, and this move starts the next one (v17 counted both: the earlier month, and this one).
+      if (win) finish(win, m.when);
+      open.set(m.site, m);
     } else if (win) {
       finish(win, m.when);
       open.delete(m.site);
@@ -111,40 +116,92 @@ function migrationOrders_(rows, moves, now) {
   return planned.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || a.row - b.row || a.createdAt - b.createdAt);
 }
 
+
 /**
- * Per salesman per month: won Rs. (repeat orders included) and wins, by the v17 rules (`orders` null) or from
- * the given orders, with the code the pages run. Months from the first row to now.
+ * Per salesman per period: won Rs. (repeat orders included) and wins, by the v17 rules (`orders` null) or from
+ * the given orders, with the code the pages run.
  * @param {Array<Object<string, any>>} rows
  * @param {MonthMove[]} moves
  * @param {OrderFact[] | null} orders
- * @param {Date} now
- * @returns {Map<string, { rs: number, n: number }>} `yyyy-MM|rep` → totals
+ * @param {Array<{ label: string, period: SummaryPeriod }>} periods
+ * @returns {Map<string, { rs: number, n: number }>} `label|rep` → totals
  */
-function monthlyWon_(rows, moves, orders, now) {
-  const thisMonth = currentMonthKey_(now);
-  const first = moves.reduce((low, m) => (!low || m.when.getTime() < low ? m.when.getTime() : low), 0);
-  /** @type {string[]} */
-  const months = [];
-  for (let month = first ? dayKey_(new Date(first)).slice(0, 7) : thisMonth; month <= thisMonth; month = nextMonthKey_(month)) months.push(month);
+function wonByPeriod_(rows, moves, orders, periods) {
   const reps = [...new Set(rows.map((r) => tidyCode_(r.rep)).filter(Boolean).concat((orders || []).map((o) => o.rep)))].sort();
   /** @type {Map<string, { rs: number, n: number }>} */
   const totals = new Map();
-  for (const month of months) {
-    const start = dayStart_(`${month}-01`).getTime();
-    const end = dayStart_(`${nextMonthKey_(month)}-01`).getTime();
-    const period = /** @type {SummaryPeriod} */ ({ key: month === thisMonth ? 'this-month' : 'last-month', running: month === thisMonth, start, end,
-      month, title: month, name: month, days: '', today: dayKey_(now) });
+  for (const { label, period } of periods) {
     const facts = summaryFacts_(rows, moves, period, orders);
     for (const rep of reps) {
       const n = summaryNumbers_(facts, new Set([rep]));
-      if (n.wonRs || n.won) totals.set(`${month}|${rep}`, { rs: n.wonRs, n: n.won });
+      if (n.wonRs || n.won) totals.set(`${label}|${rep}`, { rs: n.wonRs, n: n.won });
     }
   }
   return totals;
 }
 
 /**
- * The `Activity` rows of the whole tab as moves, oldest first (the migration reads everything once).
+ * @param {MonthMove[]} moves
+ * @returns {number} the time of the earliest move, 0 if none
+ */
+function firstMoveAt_(moves) {
+  return moves.reduce((low, m) => (!low || m.when.getTime() < low ? m.when.getTime() : low), 0);
+}
+
+/**
+ * Every month from the first move to now, as the summaries' periods (the current month running).
+ * @param {MonthMove[]} moves
+ * @param {Date} now
+ * @returns {Array<{ label: string, period: SummaryPeriod }>}
+ */
+function monthPeriods_(moves, now) {
+  const thisMonth = currentMonthKey_(now);
+  const first = firstMoveAt_(moves);
+  /** @type {Array<{ label: string, period: SummaryPeriod }>} */
+  const out = [];
+  for (let month = first ? dayKey_(new Date(first)).slice(0, 7) : thisMonth; month <= thisMonth; month = nextMonthKey_(month)) {
+    out.push({ label: month, period: /** @type {SummaryPeriod} */ ({ key: month === thisMonth ? 'this-month' : 'last-month',
+      running: month === thisMonth, start: dayStart_(`${month}-01`).getTime(), end: dayStart_(`${nextMonthKey_(month)}-01`).getTime(),
+      month, title: month, name: month, days: '', today: dayKey_(now) }) });
+  }
+  return out;
+}
+
+/**
+ * Every week (Saturday to Friday, owner S9-4) from the first move to now.
+ * @param {MonthMove[]} moves
+ * @param {Date} now
+ * @returns {Array<{ label: string, period: SummaryPeriod }>}
+ */
+function weekPeriods_(moves, now) {
+  const today = dayKey_(now);
+  const thisSaturday = addDays_(today, -((weekdayOf_(today) + 1) % 7));
+  const first = firstMoveAt_(moves);
+  const firstDay = first ? dayKey_(new Date(first)) : today;
+  /** @type {Array<{ label: string, period: SummaryPeriod }>} */
+  const out = [];
+  for (let from = addDays_(firstDay, -((weekdayOf_(firstDay) + 1) % 7)); from <= thisSaturday; from = addDays_(from, 7)) {
+    const running = from === thisSaturday;
+    out.push({ label: from, period: /** @type {SummaryPeriod} */ ({ key: running ? 'this-week' : 'last-week', running,
+      start: dayStart_(from).getTime(), end: dayStart_(addDays_(from, 7)).getTime(), month: '', title: from, name: from, days: '', today }) });
+  }
+  return out;
+}
+
+/**
+ * Per salesman per month: won Rs. and wins (the gate's figures).
+ * @param {Array<Object<string, any>>} rows
+ * @param {MonthMove[]} moves
+ * @param {OrderFact[] | null} orders
+ * @param {Date} now
+ */
+function monthlyWon_(rows, moves, orders, now) {
+  return wonByPeriod_(rows, moves, orders, monthPeriods_(moves, now));
+}
+
+/**
+ * The `Activity` rows of the whole tab as moves, **in sheet order**, as v17's own read gives them to the summaries
+ * (the figures the gate compares are the ones the pages showed; no sort by time).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @returns {MonthMove[]}
  */
@@ -157,12 +214,13 @@ function allMoves_(diary) {
     if (!isDate_(when) || isNaN(when.getTime())) continue;
     moves.push(moveOf_((name) => r[name], when));
   }
-  return moves.map((m, i) => ({ m, i })).sort((a, b) => a.m.when.getTime() - b.m.when.getTime() || a.i - b.i).map((x) => x.m);
+  return moves;
 }
 
 /**
  * Sites' push counts by the v17 rows (spec 017 §3.2): how many `snooze` rows, or `update` rows with no note, in a
- * row at the bottom of an open site's own rows. A closed site has none.
+ * row at the bottom of an open site's own rows. A `contact` or `details` row (not a push, not progress) and the
+ * admin's rows are passed over; anything else ends the count. A closed site has none.
  * @param {Array<Object<string, any>>} rows
  * @param {MonthMove[]} moves
  * @returns {Map<string, number>} site → count (only above 0)
@@ -182,6 +240,7 @@ function migrationPushCounts_(rows, moves) {
     let n = 0;
     for (let i = own.length - 1; i >= 0; i--) {
       const m = own[i];
+      if (m.by === ADMIN_ACTOR || m.action === 'contact' || m.action === 'details') continue;
       if (m.action === 'snooze' || (m.action === 'update' && !m.note)) n++;
       else break;
     }
@@ -192,10 +251,17 @@ function migrationPushCounts_(rows, moves) {
 
 /**
  * What the migration would do now, worked out from the sheet and written nowhere.
+ * `fresh`: customers to make; `joins`: groups of sites that join a customer already in `Parties` (a re-run with
+ * sites added since, S17-9); `noWin`: Won sites with no move to Won in `Activity` (they get no order, v17 counted
+ * no Rs. for them either); `differentNames`: groups joined by one number whose sites carry different names.
  * @typedef {{
  *   rows: Array<Object<string, any>>, moves: MonthMove[], grouped: ReturnType<typeof groupIntoParties_>, blank: number,
+ *   fresh: PartyDraft[], joins: Array<{ draft: PartyDraft, partyId: string }>, noWin: string[],
+ *   differentNames: Array<{ rep: string, ids: string[], phones: string[] }>,
  *   orders: PlannedOrder[], pushCounts: Map<string, number>,
  *   before: Map<string, { rs: number, n: number }>, after: Map<string, { rs: number, n: number }>, differences: string[],
+ *   weekBefore: Map<string, { rs: number, n: number }>, weekAfter: Map<string, { rs: number, n: number }>, weekDifferences: string[],
+ *   strays: string[],
  * }} MigrationPlan
  */
 
@@ -207,28 +273,50 @@ function migrationPushCounts_(rows, moves) {
 function planMigration_(diary, now) {
   const sites = readTab_(diary, DIARY_TABS.sites);
   const moves = allMoves_(diary);
+  const partiesSheet = diary.getSheetByName(DIARY_TABS.parties);
+  const parties = partiesSheet && partiesSheet.getLastRow() >= 1 ? readTab_(diary, DIARY_TABS.parties) : null;
   const blank = sites.rows.filter((r) => !text_(r.party_id));
   const grouped = groupIntoParties_(blank.map(partySiteOf_));
+  /** @type {PartyDraft[]} */
+  const fresh = [];
+  /** @type {Array<{ draft: PartyDraft, partyId: string }>} */
+  const joins = [];
+  for (const d of grouped.drafts) {
+    const hit = parties ? d.sites.map((s) => partyWithPhone_(/** @type {Tab} */ (parties), d.rep, s.phone)).find(Boolean) : null;
+    if (hit) joins.push({ draft: d, partyId: hit.id });
+    else fresh.push(d);
+  }
   const orders = migrationOrders_(sites.rows, moves, now);
+  const st = summaryStages_();
+  const wonMoved = new Set(moves.filter((m) => (m.action === 'created' || m.action === 'stage_change') && m.to === st.won).map((m) => m.site));
+  const noWin = sites.rows.filter((r) => text_(r.stage) === st.won && !wonMoved.has(text_(r.site_id))).map((r) => text_(r.site_id));
+  const differentNames = grouped.drafts.filter((d) => new Set(d.sites.map((s) => s.key).filter(Boolean)).size > 1)
+    .map((d) => ({ rep: d.rep, ids: d.sites.map((s) => s.id), phones: d.sites.map((s) => maskPhone_(s.phone)) }));
   const before = monthlyWon_(sites.rows, moves, null, now);
   const after = monthlyWon_(sites.rows, moves, orders, now);
-  return { rows: sites.rows, moves, grouped, blank: blank.length, orders, pushCounts: migrationPushCounts_(sites.rows, moves), before, after,
-    differences: wonDifferences_(before, after) };
+  const weeks = weekPeriods_(moves, now);
+  const weekBefore = wonByPeriod_(sites.rows, moves, null, weeks);
+  const weekAfter = wonByPeriod_(sites.rows, moves, orders, weeks);
+  const strays = diary.getSheets().map((s) => s.getName()).filter((n) => /^Copy of /.test(n));
+  return { rows: sites.rows, moves, grouped, blank: blank.length, fresh, joins, noWin, differentNames, orders,
+    pushCounts: migrationPushCounts_(sites.rows, moves), before, after, differences: wonDifferences_(before, after, 'month'),
+    weekBefore, weekAfter, weekDifferences: wonDifferences_(weekBefore, weekAfter, 'week from'), strays };
 }
 
 /**
- * Each month and salesman where the two ways of counting give a different won Rs. or number of wins.
+ * Each period and salesman where the two ways of counting give a different won Rs. or number of wins.
  * @param {Map<string, { rs: number, n: number }>} before
  * @param {Map<string, { rs: number, n: number }>} after
+ * @param {string} [unit] "month" or "week from": words before the period in a line
  * @returns {string[]}
  */
-function wonDifferences_(before, after) {
+function wonDifferences_(before, after, unit = '') {
   /** @type {string[]} */
   const lines = [];
   for (const key of [...new Set([...before.keys(), ...after.keys()])].sort()) {
     const a = before.get(key) || { rs: 0, n: 0 };
     const b = after.get(key) || { rs: 0, n: 0 };
-    if (a.rs !== b.rs || a.n !== b.n) lines.push(`${key.replace('|', ' ')}: Rs. ${a.rs} (${a.n}) before, Rs. ${b.rs} (${b.n}) after`);
+    if (a.rs !== b.rs || a.n !== b.n) lines.push(`${unit ? `${unit} ` : ''}${key.replace('|', ' ')}: Rs. ${a.rs} (${a.n}) before, Rs. ${b.rs} (${b.n}) after`);
   }
   return lines;
 }
@@ -244,7 +332,9 @@ function migrationPreviewRows_(plan) {
   /** @type {string[][]} */
   const out = [['Migration to the two-level model: nothing has been changed yet', '', '', '']];
   const add = (/** @type {string} */ a, /** @type {any} */ b = '', /** @type {any} */ c = '', /** @type {any} */ d = '') => out.push([a, String(b), String(c), String(d)]);
-  add('Customers (parties) to create', drafts.length);
+  const gap = () => out.push(['', '', '', '']);
+  add('Customers (parties) to create', plan.fresh.length);
+  add('Customers already there that new sites join', plan.joins.length);
   add('Sites that join another site of the same customer', plan.blank - drafts.length);
   add('Sites with no customer yet', plan.blank);
   /** @type {Object<string, number>} */
@@ -261,23 +351,40 @@ function migrationPreviewRows_(plan) {
   add('Sites that get a push count', plan.pushCounts.size);
   add('Months where won Rs. would change', plan.differences.length, plan.differences.length ? 'NOT READY: the migration will not run' : 'none: the figures stay exactly the same');
   for (const line of plan.differences) add('  different', line);
-  out.push(['', '', '', '']);
+  add('Weeks where won Rs. would change (for information; only months decide)', plan.weekDifferences.length);
+  for (const line of plan.weekDifferences) add('  different', line);
+  if (plan.strays.length) add('Tabs called "Copy of …" are left alone (they are not the backups)', plan.strays.join(', '));
+  gap();
+  add('Won sites with NO win in Activity: they get NO order (check each)', plan.noWin.length,
+    plan.noWin.length ? 'v17 counted no Rs. for these either, so the figures do not change' : '');
+  for (const id of plan.noWin) add('  site', id);
+  gap();
+  add('One number joins sites with DIFFERENT names (check each)', plan.differentNames.length);
+  for (const d of plan.differentNames) add('  party of', d.rep, d.ids.join(' '), d.phones.join(' '));
+  gap();
   add('Joined by name and a near number (check each)');
   for (const d of drafts.filter((x) => x.near)) {
     add('  party of', d.rep, d.sites.map((s) => s.id).join(' '), d.sites.map((s) => maskPhone_(s.phone)).join(' '));
   }
-  out.push(['', '', '', '']);
+  gap();
   add('Same name, different numbers: NOT merged (check each)');
   for (const n of notMerged) {
     add('  name stays on several parties of', n.rep, n.parties.map((p) => p.map((s) => s.id).join('+')).join(' | '),
       n.parties.map((p) => maskPhone_(p[0].phone)).join(' '));
   }
-  out.push(['', '', '', '']);
+  gap();
   add('Won Rs. per salesman per month', 'month and salesman', 'before (Rs., wins)', 'after (Rs., wins)');
   for (const key of [...new Set([...plan.before.keys(), ...plan.after.keys()])].sort()) {
     const a = plan.before.get(key) || { rs: 0, n: 0 };
     const b = plan.after.get(key) || { rs: 0, n: 0 };
     add('  ', key.replace('|', ' '), `${a.rs} (${a.n})`, `${b.rs} (${b.n})`);
+  }
+  gap();
+  add('Won Rs. per salesman per week (Saturday to Friday)', 'week from and salesman', 'before (Rs., wins)', 'after (Rs., wins)');
+  for (const key of [...new Set([...plan.weekBefore.keys(), ...plan.weekAfter.keys()])].sort()) {
+    const a = plan.weekBefore.get(key) || { rs: 0, n: 0 };
+    const b = plan.weekAfter.get(key) || { rs: 0, n: 0 };
+    add(a.rs === b.rs && a.n === b.n ? '  ' : '  CHANGES', key.replace('|', ' '), `${a.rs} (${a.n})`, `${b.rs} (${b.n})`);
   }
   return out;
 }
@@ -304,13 +411,16 @@ function writeMigrationPreview_(diary, rows) {
 function migrationSummary_(plan) {
   const { drafts, notMerged } = plan.grouped;
   const lines = [
-    `Customers to create: ${drafts.length} (from ${plan.blank} sites)`,
+    `Customers to create: ${plan.fresh.length} (from ${plan.blank} sites)${plan.joins.length ? `, ${plan.joins.length} join a customer already there` : ''}`,
     `  joined by name and a near number: ${drafts.filter((d) => d.near).length}`,
     `  same name, different numbers, left apart: ${notMerged.length}`,
+    `  one number, different names: ${plan.differentNames.length}`,
     `Orders to make: ${plan.orders.length}`,
+    `Won sites with no win in Activity (no order): ${plan.noWin.length}`,
     plan.differences.length
       ? `Won Rs. would CHANGE in ${plan.differences.length} month(s): the migration will not run.`
       : 'Won Rs. and wins per salesman per month: exactly the same before and after.',
+    `Weeks where won Rs. would change (for information): ${plan.weekDifferences.length}`,
     '',
     `Every list is in the ${MIGRATION_PREVIEW_TAB} tab.`,
   ];
@@ -318,8 +428,9 @@ function migrationSummary_(plan) {
 }
 
 /**
- * Makes a copy of a tab under a fixed name, unless the copy is already there (never overwritten). A copy a
- * cut-off run left as "Copy of …" is renamed instead of making another.
+ * Makes a copy of a tab under a fixed name, unless the copy is already there (never overwritten). The copy is
+ * named the moment it exists, from the sheet `copyTo` returns; a tab called "Copy of …" that is already in the
+ * sheet is never taken for the backup (it may be an old copy of something else).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {string} source
  * @param {string} backup
@@ -329,8 +440,7 @@ function backUpTab_(diary, source, backup) {
   if (diary.getSheetByName(backup)) return false;
   const sheet = diary.getSheetByName(source);
   if (!sheet) throw new Error(`The Sales Diary sheet has no '${source}' tab. Run Check setup.`);
-  const stray = diary.getSheetByName(`Copy of ${source}`);
-  (stray || sheet.copyTo(diary)).setName(backup);
+  sheet.copyTo(diary).setName(backup);
   return true;
 }
 
@@ -352,38 +462,108 @@ function ensureV2Tabs_(diary) {
 }
 
 /**
- * Writes one column's cells for the given rows in one call: the span from the first to the last row, each cell
- * as read except the ones given. For system columns only (an ID, a count, a salesman code).
+ * Writes one column's cells for the given rows: each run of rows (rows next to each other, or with only plain
+ * cells between them) in one call, the cells between as read. A cell that holds a formula is never written back
+ * (it would turn into its value), so a run stops before it. For system columns only (an ID, a count, a code).
  * @param {Tab} tab
  * @param {string} header
  * @param {Map<number, any>} values row number → the new value
  */
 function writeColumnCells_(tab, header, values) {
   if (!values.size) return;
-  const rows = [...values.keys()];
-  const first = Math.min(...rows);
-  const last = Math.max(...rows);
+  const rows = [...values.keys()].sort((a, b) => a - b);
+  const first = rows[0];
+  const last = rows[rows.length - 1];
   /** @type {Map<number, any>} */
   const was = new Map(tab.rows.map((r) => [/** @type {number} */ (r._row), r[header]]));
-  const column = [];
-  for (let at = first; at <= last; at++) {
-    const value = values.has(at) ? values.get(at) : was.has(at) ? was.get(at) : '';
-    column.push([value === undefined || value === null ? '' : value]);
+  const column = tab.columns[header] + 1;
+  // Only when a gap could be bridged is the column's formulas read (once, for the whole span).
+  const gapped = rows.some((r, i) => i > 0 && r - rows[i - 1] > 1);
+  const formulas = gapped ? tab.sheet.getRange(first, column, last - first + 1, 1).getFormulas().map((l) => l[0]) : [];
+  /** @type {Array<{ from: number, to: number }>} */
+  const runs = [];
+  for (const at of rows) {
+    const run = runs[runs.length - 1];
+    let join = !!run && at === run.to + 1;
+    if (run && !join) {
+      join = true;
+      for (let g = run.to + 1; g < at && join; g++) join = formulas[g - first] === '';
+    }
+    if (run && join) run.to = at;
+    else runs.push({ from: at, to: at });
   }
-  tab.sheet.getRange(first, tab.columns[header] + 1, last - first + 1, 1).setValues(column);
+  for (const run of runs) {
+    const cells = [];
+    for (let at = run.from; at <= run.to; at++) {
+      const value = values.has(at) ? values.get(at) : was.get(at);
+      cells.push([value === undefined || value === null ? '' : value]);
+    }
+    tab.sheet.getRange(run.from, column, cells.length, 1).setValues(cells);
+  }
 }
 
 /**
- * Does the migration, the whole of it, inside the script lock. Safe to run again after a cut-off (see the top
- * of this file) and a clean no-op once it has finished.
+ * Brings the `Orders` rows an earlier (cut-off) run made in line with the plan as it is now: a Rs., Cash / Credit,
+ * status, salesman, region or day that a v17 save changed meanwhile is put right, and a row the plan no longer
+ * has (its site is gone, its win undone) is voided (status `cancelled`, with a note), so it counts nowhere.
+ * @param {Tab} orders
+ * @param {PlannedOrder[]} planned
+ * @param {Date} now
+ * @returns {{ reconciled: number, voided: number }}
+ */
+function reconcileOrders_(orders, planned, now) {
+  const byKey = new Map(planned.map((o) => [o.key, o]));
+  let reconciled = 0;
+  let voided = 0;
+  for (const row of orders.rows) {
+    const key = text_(row.save_id);
+    if (!key.startsWith(MIGRATION_SAVE_PREFIX)) continue;
+    const have = orderFactOf_(row);
+    const want = byKey.get(key);
+    /** @type {Object<string, any>} */
+    const cells = {};
+    if (!want) {
+      if (have.status === 'cancelled') continue;
+      Object.assign(cells, { status: 'cancelled', cancelled_at: now, note: 'Not in the migration plan any more' });
+      voided++;
+    } else {
+      if (have.value !== want.value) cells.value_rs = want.value;
+      if (have.terms !== want.terms) cells.payment_terms = want.terms;
+      if (have.status !== want.status) cells.status = want.status;
+      if (have.cancelledAt !== want.cancelledAt) cells.cancelled_at = want.cancelledAt === null ? '' : new Date(want.cancelledAt);
+      if (have.rep !== want.rep) cells.rep = want.rep;
+      if (have.region !== want.region) cells.region = want.region;
+      if (have.day !== want.day) cells.order_date = dayStart_(want.day);
+      if (!Object.keys(cells).length) continue;
+      reconciled++;
+    }
+    cells.updated_at = now;
+    writeRowPatch_(orders, row, textify_(cells));
+  }
+  return { reconciled, voided };
+}
+
+/**
+ * @typedef {{
+ *   ok: true, already: boolean, parties: number, linked: number, joined: number, orders: number, reconciled: number,
+ *   voided: number, pushCounts: number, backups: string[],
+ * }} MigrationDone
+ */
+
+/**
+ * Does the migration, the whole of it, inside the script lock. It plans again from the sheet as it is now and
+ * checks the figures again before writing anything. Safe to run again after a cut-off (see the top of this file)
+ * and a clean no-op once it has finished.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
  * @param {Date} now
- * @returns {{ ok: true, already: boolean, parties: number, linked: number, orders: number, pushCounts: number, backups: string[] } | Failure}
+ * @returns {MigrationDone | Failure}
  */
 function runMigrationV2_(diary, now) {
   return withScriptLock_(() => {
     const props = PropertiesService.getScriptProperties();
-    if (props.getProperty(SCHEMA_KEY) === SCHEMA_V2) return { ok: true, already: true, parties: 0, linked: 0, orders: 0, pushCounts: 0, backups: [] };
+    if (props.getProperty(SCHEMA_KEY) === SCHEMA_V2) {
+      return { ok: true, already: true, parties: 0, linked: 0, joined: 0, orders: 0, reconciled: 0, voided: 0, pushCounts: 0, backups: [] };
+    }
     // The plan first, from the sheet as it is: a difference stops everything before anything is written.
     const plan = planMigration_(diary, now);
     if (plan.differences.length) {
@@ -395,18 +575,16 @@ function runMigrationV2_(diary, now) {
     const problems = ensureV2Tabs_(diary);
     if (problems.length) return fail_(problems[0]);
 
-    // Customers: a party_id on every site that has none (one write), then a row for each party that has no row.
+    // Customers: a party_id on every site that has none (one write): a new party, or a party already there that
+    // the site's number belongs to (a re-run, S17-9); then a row for each new party.
     let sites = readTab_(diary, DIARY_TABS.sites);
     let parties = readTab_(diary, DIARY_TABS.parties);
-    const blank = sites.rows.filter((r) => !text_(r.party_id));
-    const grouped = groupIntoParties_(blank.map(partySiteOf_));
-    const ids = grouped.drafts.length
-      ? nextIds_('P', parties, 'party_id', grouped.drafts.length)
-      : [];
-    if (grouped.drafts.length) {
+    const ids = plan.fresh.length ? nextIds_('P', parties, 'party_id', plan.fresh.length) : [];
+    if (plan.fresh.length || plan.joins.length) {
       /** @type {Map<number, any>} */
       const cells = new Map();
-      grouped.drafts.forEach((d, i) => d.sites.forEach((s) => cells.set(s.row, ids[i])));
+      plan.fresh.forEach((d, i) => d.sites.forEach((s) => cells.set(s.row, ids[i])));
+      for (const j of plan.joins) j.draft.sites.forEach((s) => cells.set(s.row, j.partyId));
       writeColumnCells_(sites, 'party_id', cells);
       sites = readTab_(diary, DIARY_TABS.sites);
     }
@@ -424,10 +602,12 @@ function runMigrationV2_(diary, now) {
       parties = readTab_(diary, DIARY_TABS.parties);
     }
 
-    // Orders: the ones not made yet, found by the Activity row each one came from.
+    // Orders: the ones not made yet, found by the Activity row each one came from; the ones a cut-off run made
+    // are brought in line with the plan as it is now (or voided if it has dropped them).
     const orders = readTab_(diary, DIARY_TABS.orders);
     const done = new Set(orders.rows.map((r) => text_(r.save_id)));
     const partyOf = new Map(sites.rows.map((r) => [text_(r.site_id), text_(r.party_id)]));
+    const { reconciled, voided } = reconcileOrders_(orders, plan.orders, now);
     const fresh = plan.orders.filter((o) => !done.has(o.key));
     if (fresh.length) {
       const orderIds = nextIds_('O', orders, 'order_id', fresh.length);
@@ -453,140 +633,65 @@ function runMigrationV2_(diary, now) {
     const differences = wonDifferences_(plan.before, monthlyWon_(plan.rows, plan.moves, written, now));
     if (differences.length) return fail_(`Won Rs. differs in ${differences.length} month(s) after the migration, so it was not switched on. Nothing was lost: the old figures still count.`);
     props.setProperty(SCHEMA_KEY, SCHEMA_V2);
-    return { ok: true, already: false, parties: made.length, linked: blank.length, orders: fresh.length, pushCounts: pushed.size, backups };
+    return { ok: true, already: false, parties: made.length, linked: plan.blank, joined: plan.joins.length, orders: fresh.length, reconciled, voided,
+      pushCounts: pushed.size, backups };
   });
 }
 
 /**
- * Sales Diary → Migrate to v2 (spec 017 §3.2). Shows the dry run first (and writes it to the preview tab);
- * only if the Admin says yes does it migrate.
+ * Sales Diary → Preview move to v2 (spec 017 §3.2): works the migration out and writes it to the
+ * `Migration_Preview` tab (that tab only: nothing else is changed, no lock is held while the Admin reads), and
+ * shows the headline numbers.
  */
-function menuMigrateV2() {
+function menuPreviewV2() {
   if (!isSignedInSelf_()) {
-    throw new Error('Migrate to v2 can only be run by the admin, from the Sales Diary menu.');
+    throw new Error('Preview move to v2 can only be run by the admin, from the Sales Diary menu.');
   }
   const diary = SpreadsheetApp.getActiveSpreadsheet();
   if (!diary) throw new Error('Open the Sales Diary sheet and use its Sales Diary menu.');
   const ui = SpreadsheetApp.getUi();
   if (PropertiesService.getScriptProperties().getProperty(SCHEMA_KEY) === SCHEMA_V2) {
-    ui.alert('Migrate to v2', 'This sheet is already on the new model. Nothing to do.', ui.ButtonSet.OK);
+    ui.alert('Preview move to v2', 'This sheet is already on the new model. Nothing to do.', ui.ButtonSet.OK);
     return;
   }
-  const now = new Date();
-  const plan = planMigration_(diary, now);
+  const plan = planMigration_(diary, new Date());
   writeMigrationPreview_(diary, migrationPreviewRows_(plan));
-  if (plan.differences.length) {
-    ui.alert('Migrate to v2: not ready', migrationSummary_(plan), ui.ButtonSet.OK);
-    return;
-  }
-  const answer = ui.alert('Migrate to v2: preview', `${migrationSummary_(plan)}\n\nMigrate now? Copies of Sites and Activity are kept first.`, ui.ButtonSet.YES_NO);
-  if (answer !== ui.Button.YES) return;
-  const done = runMigrationV2_(diary, now);
-  if (!done.ok) {
-    ui.alert('Migrate to v2', done.message, ui.ButtonSet.OK);
-    return;
-  }
-  ui.alert('Migrate to v2', done.already ? 'Already done. Nothing changed.' : [
-    'Done.',
-    `Customers made: ${done.parties}`,
-    `Sites linked to a customer: ${done.linked}`,
-    `Orders made: ${done.orders}`,
-    done.backups.length ? `Copies kept: ${done.backups.join(', ')}` : 'Copies of Sites and Activity were already there and were kept.',
-  ].join('\n'), ui.ButtonSet.OK);
+  ui.alert(plan.differences.length ? 'Preview move to v2: not ready' : 'Preview move to v2', migrationSummary_(plan), ui.ButtonSet.OK);
 }
 
 /**
- * Moves customers from one salesman to another (owner S17-11): the parties and all their sites change
- * `rep` and `region` in one locked write; one `handover` row per party in `Activity` (`rep` admin, `note`
- * "FROM → TO"). Orders keep their `rep`: the credit stays with whoever won them. A cut-off run is finished by
- * running the same hand-over again.
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
- * @param {{ rep: string, region: string }} from
- * @param {{ rep: string, region: string }} to
- * @param {string[] | null} partyIds the customers to move; null: all of his
- * @param {Date} now
- * @param {string} [saveId]
- * @returns {{ ok: true, parties: number, sites: number } | Failure}
+ * Sales Diary → Move to v2 (spec 017 §3.2): works the plan out again, checks the figures, asks one last Yes / No
+ * with the headline numbers, then runs (which plans and checks once more inside the lock).
  */
-function handOverParties_(diary, from, to, partyIds, now, saveId = '') {
-  return withScriptLock_(() => {
-    if (!schemaV2_(diary)) return fail_('Hand over customers works after Migrate to v2.');
-    if (from.rep === to.rep) return fail_('Pick two different salesmen.');
-    const parties = readTab_(diary, DIARY_TABS.parties);
-    const sites = readTab_(diary, DIARY_TABS.sites);
-    const his = parties.rows.filter((r) => tidyCode_(r.rep) === from.rep && text_(r.party_id));
-    const chosen = partyIds ? his.filter((r) => partyIds.includes(text_(r.party_id))) : his;
-    if (partyIds && chosen.length !== new Set(partyIds).size) return fail_("Some of those customers aren't his.");
-    if (!chosen.length) return fail_('He has no customers to hand over.');
-    const moving = new Set(chosen.map((r) => text_(r.party_id)));
-    const mine = sites.rows.filter((r) => moving.has(text_(r.party_id)));
-    // Sites first, then the parties, then the Activity rows: a cut-off run still finds the parties with the
-    // first salesman and finishes them when it is run again.
-    writeColumnCells_(sites, 'rep', new Map(mine.map((r) => [/** @type {number} */ (r._row), asText_(to.rep)])));
-    writeColumnCells_(sites, 'region', new Map(mine.map((r) => [/** @type {number} */ (r._row), asText_(to.region)])));
-    writeColumnCells_(parties, 'rep', new Map(chosen.map((r) => [/** @type {number} */ (r._row), asText_(to.rep)])));
-    writeColumnCells_(parties, 'region', new Map(chosen.map((r) => [/** @type {number} */ (r._row), asText_(to.region)])));
-    const activity = readActivityTail_(diary, now.getTime() - 6 * 3600000);
-    const [activityIds] = activityIds_(activity, chosen.length);
-    appendRows_(activity.sheet, chosen.map((r, i) => rowFor_(activity.columns, textify_({
-      activity_id: activityIds[i], timestamp: now, rep: ADMIN_ACTOR, site_id: '', action: 'handover', party_id: text_(r.party_id),
-      note: `${from.rep} → ${to.rep}`, save_id: saveId,
-    }))));
-    return { ok: true, parties: chosen.length, sites: mine.length };
-  });
-}
-
-/**
- * Sales Diary → Hand over customers (owner S17-11): pick who from and who to, then all his customers or the
- * ones named from a numbered list.
- */
-function menuHandOver() {
+function menuMigrateV2() {
   if (!isSignedInSelf_()) {
-    throw new Error('Hand over customers can only be run by the admin, from the Sales Diary menu.');
+    throw new Error('Move to v2 can only be run by the admin, from the Sales Diary menu.');
   }
   const diary = SpreadsheetApp.getActiveSpreadsheet();
   if (!diary) throw new Error('Open the Sales Diary sheet and use its Sales Diary menu.');
   const ui = SpreadsheetApp.getUi();
+  if (PropertiesService.getScriptProperties().getProperty(SCHEMA_KEY) === SCHEMA_V2) {
+    ui.alert('Move to v2', 'This sheet is already on the new model. Nothing to do.', ui.ButtonSet.OK);
+    return;
+  }
   const now = new Date();
-  if (!schemaV2_(diary)) {
-    ui.alert('Hand over customers', 'Run Migrate to v2 first.', ui.ButtonSet.OK);
+  const plan = planMigration_(diary, now);
+  if (plan.differences.length) {
+    ui.alert('Move to v2: not ready', migrationSummary_(plan), ui.ButtonSet.OK);
     return;
   }
-  const known = knownSalesmen_(now);
-  if (!known.ok) throw new Error(known.message);
-  const names = known.salesmen.map((s) => `${s.rep} (${s.region})`).join(', ');
-  const ask = (/** @type {string} */ question) => {
-    const reply = ui.prompt('Hand over customers', question, ui.ButtonSet.OK_CANCEL);
-    return reply.getSelectedButton() === ui.Button.OK ? reply.getResponseText().trim() : null;
-  };
-  const fromCode = ask(`Hand over FROM which salesman?\n${names}`);
-  if (fromCode === null) return;
-  const toCode = ask(`Hand over TO which salesman?\n${names}`);
-  if (toCode === null) return;
-  const find = (/** @type {string} */ code) => known.salesmen.find((s) => tidyCode_(s.rep) === tidyCode_(code));
-  const from = find(fromCode);
-  const to = find(toCode);
-  if (!from || !to) {
-    ui.alert('Hand over customers', "That isn't a salesman in the list. Nothing was changed.", ui.ButtonSet.OK);
+  const answer = ui.alert('Move to v2', `${migrationSummary_(plan)}\n\nMove to the new model now? Copies of Sites and Activity are kept first. Have you read the preview?`, ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+  const done = runMigrationV2_(diary, now);
+  if (!done.ok) {
+    ui.alert('Move to v2', done.message, ui.ButtonSet.OK);
     return;
   }
-  const parties = readTab_(diary, DIARY_TABS.parties).rows.filter((r) => tidyCode_(r.rep) === tidyCode_(from.rep) && text_(r.party_id));
-  const list = parties.map((r, i) => `${i + 1}. ${text_(r.party_name)}`).join('\n');
-  const which = ask(`${from.rep} has ${parties.length} customers:\n${list}\n\nType all, or the numbers to hand over (like 1, 4, 7).`);
-  if (which === null) return;
-  /** @type {string[] | null} */
-  let ids = null;
-  if (looseText_(which) !== 'all') {
-    const numbers = which.split(/[\s,]+/).filter(Boolean).map(Number);
-    if (!numbers.length || numbers.some((n) => !Number.isInteger(n) || n < 1 || n > parties.length)) {
-      ui.alert('Hand over customers', "Those numbers aren't in the list. Nothing was changed.", ui.ButtonSet.OK);
-      return;
-    }
-    ids = numbers.map((n) => text_(parties[n - 1].party_id));
-  }
-  const count = ids ? new Set(ids).size : parties.length;
-  const sure = ui.alert('Hand over customers', `Hand ${count} customer(s) from ${from.rep} to ${to.rep}, with all their sites? Their past orders stay with ${from.rep}.`, ui.ButtonSet.YES_NO);
-  if (sure !== ui.Button.YES) return;
-  const done = handOverParties_(diary, from, to, ids, now);
-  ui.alert('Hand over customers', done.ok ? `Done: ${done.parties} customer(s), ${done.sites} site(s) now with ${to.rep}.` : done.message, ui.ButtonSet.OK);
+  ui.alert('Move to v2', done.already ? 'Already done. Nothing changed.' : [
+    'Done.',
+    `Customers made: ${done.parties}`,
+    `Sites linked to a customer: ${done.linked}${done.joined ? ` (${done.joined} joined a customer already there)` : ''}`,
+    `Orders made: ${done.orders}${done.reconciled || done.voided ? ` (${done.reconciled} put right, ${done.voided} voided from an earlier try)` : ''}`,
+    done.backups.length ? `Copies kept: ${done.backups.join(', ')}` : 'Copies of Sites and Activity were already there and were kept.',
+  ].join('\n'), ui.ButtonSet.OK);
 }

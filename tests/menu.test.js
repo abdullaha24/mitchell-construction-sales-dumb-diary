@@ -60,15 +60,15 @@ function world(options = {}) {
 
 // ----------------------------------------------------------------------------------- Safety
 
-test('the only public functions are the 25 specs 002 to 017 list', () => {
+test('the only public functions are the 29 specs 002 to 017 list', () => {
   const { src } = world();
   const publicFunctions = Object.keys(src.sandbox)
     .filter((name) => !src.globalNamesBefore.has(name))
     .filter((name) => typeof src.sandbox[name] === 'function' && !name.endsWith('_'));
   assert.deepEqual(publicFunctions.sort(), [
     'adminPageDaily', 'adminPageLoad', 'adminPageSaveStatus', 'adminPageSummary', 'adminPageUpdateSite',
-    'doGet', 'menuCheckSetup', 'menuHandOver', 'menuLinks', 'menuMigrateV2', 'menuRefreshSalesmen', 'onOpen',
-    'ownerCancelLink', 'ownerListLinks', 'ownerNewLink',
+    'doGet', 'menuCheckSetup', 'menuHandOver', 'menuLinks', 'menuMigrateV2', 'menuPreviewV2', 'menuRefreshSalesmen', 'onOpen',
+    'ownerCancelLink', 'ownerHandOver', 'ownerHandOverList', 'ownerHandOverOptions', 'ownerListLinks', 'ownerNewLink',
     'repAddSite', 'repCheckPhone', 'repEditSite', 'repLoad', 'repSaveStatus', 'repScoreboard', 'repSiteHistory', 'repSnoozeSite',
     'repSummary', 'repUpdateSite',
   ]);
@@ -87,7 +87,7 @@ test('each kind of public function starts with its own check (spec 008)', () => 
       assert.match(first, /^return forAdminPage_\(\(\) => \{ (const \{ [\w, ]+ \} = )?requireAdminLink_\(k\);/, name);
     } else if (name.startsWith('rep')) {
       assert.match(first, /^return forSalesman_\(\(\) => \{ (const tidy = tidyPhone_\(phone\); )?const \{ [\w, ]+ \} = requireRep_\(k\);/, name);
-    } else if (name.startsWith('owner') || name === 'menuLinks') {
+    } else if (name.startsWith('owner') || name === 'menuLinks' || name === 'menuHandOver') {
       assert.match(first, /^requireOwner_\(\);/, name);
     } else if (name.startsWith('menu')) {
       assert.match(first, /^if \(!isSignedInSelf_\(\)\) \{/, name);
@@ -134,7 +134,7 @@ test('the signed-in check needs both emails, and the same one', () => {
 
 // -------------------------------------------------------------------------------- Check setup
 
-test('onOpen adds Sales Diary → Check setup, Links, Refresh salesmen & targets, Migrate to v2 and Hand over customers, and nothing else', () => {
+test('onOpen adds Sales Diary → Check setup, Links, Refresh salesmen & targets, Preview move to v2, Move to v2 and Hand over customers, and nothing else', () => {
   const { src, ui, diary, calls } = world({ activeEmail: '', effectiveEmail: OWNER });
   src.sandbox.onOpen(); // no signed-in check: Google may not give the email in onOpen
   assert.deepEqual(JSON.parse(JSON.stringify(ui.menus)), [
@@ -142,7 +142,8 @@ test('onOpen adds Sales Diary → Check setup, Links, Refresh salesmen & targets
       { caption: 'Check setup', functionName: 'menuCheckSetup' },
       { caption: 'Links', functionName: 'menuLinks' },
       { caption: 'Refresh salesmen & targets', functionName: 'menuRefreshSalesmen' },
-      { caption: 'Migrate to v2', functionName: 'menuMigrateV2' },
+      { caption: 'Preview move to v2', functionName: 'menuPreviewV2' },
+      { caption: 'Move to v2', functionName: 'menuMigrateV2' },
       { caption: 'Hand over customers…', functionName: 'menuHandOver' },
     ] },
   ]);

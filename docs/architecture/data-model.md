@@ -120,7 +120,7 @@ salesman's link works only while his `rep` is still in Meta-Data `Rep_Mapping`.
 | `no_answer_at` | | Server timestamp of the last **No answer** (spec 015, S15-20): the card shows *"Tried Fri 4 Dec · no answer"* under its last note. Cleared by his next work save on the site (an Update, ✓ Met, + New order); a snooze, Edit details, a contact-only Update or the admin's Update leave it. Blank = none. |
 | `party_id` | `P000042` | **v2** (spec 017, ADR-0018): the customer (`Parties`) this site belongs to. A right-edge column: added by Check setup or the migration, not in `DIARY_HEADERS`. Blank on a row typed by hand: the next save gives it a party (found by the salesman's number, or new). |
 | `last_outcome` | | **v2**: the last outcome tag picked on the site (M3). Blank until then. |
-| `push_count` | 2 | **v2**: how many times in a row the site's follow-up was pushed without work (trailing `snooze` rows and `update` rows with no note); the migration fills it where empty. Blank = 0. |
+| `push_count` | 2 | **v2**: how many times in a row the site's follow-up was pushed without work. The migration fills it where empty from the trailing `snooze` rows and `update` rows with no note (`contact` / `details` rows and the Admin's rows are passed over). After it: a Snooze +1; an Update with no stage change, note, Rs. / Cash-Credit change, number or contact +1; a stage change, a closed site or any real work resets it to 0; the Admin's saves leave it. Blank = 0. |
 
 ### Tab `Activity`: history, append-only
 One row per change. **Never edited or deleted by the app.**
@@ -144,7 +144,7 @@ One row per change. **Never edited or deleted by the app.**
 | `order_id` | `O000123` | **v2**: the order the row made or changed. Blank on older rows. |
 | `outcome_tag` | Rate shared | **v2**: the outcome tag picked with the save (M3). |
 
-**v2 actions** (spec 017): `party_created` (a new customer; `note` = its name), `party_edited` (M3), `order_edited` (`note` = what changed, old → new; `rep` = who did it), `order_cancelled` (`note` = Rs. · Cash / Credit · day), `handover` (`rep` = `admin`, `note` = `AUR → AR`, one row per party). An order a v17-shaped save makes is an `order` row (a repeat order) or a `stage_change` row (a site moved to Won) as before, now with `party_id` and `order_id`.
+**v2 actions** (spec 017): `party_created` (a new customer; `note` = its name), `party_edited` (M3), `order_edited` (`note` = what changed, old → new; `rep` = who did it), `order_cancelled` (`note` = Rs. · Cash / Credit · day), `handover` (`rep` = `admin`, `note` = `AUR → AR`, one row per party; `save_id` = the Hand over window's run ID, `:`, the party ID, so a run again writes none twice). `order_edited` is written whenever an order's Rs. or Cash / Credit changes, by any path. Marking an order `reopened` writes no row of its own. An order a v17-shaped save makes is an `order` row (a repeat order) or a `stage_change` row (a site moved to Won) as before, now with `party_id` and `order_id`.
 
 ### Tab `Parties`: one row per customer of one salesman (v2, spec 017, ADR-0018)
 Created by Check setup (or the migration). A customer of one salesman: the sites typed for him again and again are one party. **No stored totals** (orders, Rs., last order): they are worked out from `Orders`, so a hand edit can never leave them stale.

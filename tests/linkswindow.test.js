@@ -77,7 +77,7 @@ for (const [why, activeEmail, effectiveEmail] of REFUSALS) {
     test(`${name} refuses ${why}, and touches nothing`, () => {
       const w = world({ activeEmail, effectiveEmail });
       const before = JSON.stringify(w.diary._snapshot());
-      assert.throws(() => w.s[name](...args), /Only the admin can manage links/);
+      assert.throws(() => w.s[name](...args), /Only the admin can do this/);
       assert.equal(JSON.stringify(w.diary._snapshot()), before);
       assert.deepEqual(w.diary._writes(), []);
       assert.deepEqual(w.calls, { openById: 0 });

@@ -122,7 +122,7 @@ function stub(list) {
   assert.equal(await page.locator('.person:nth-child(1) button.confirm').textContent(), 'Tap again to cancel your link');
 
   // Server refuses: the message shows in red; buttons work again, and the next tap asks again.
-  await page.evaluate(() => { window.__fail = { message: 'Only the admin can manage links, from the Sales Diary menu.' }; });
+  await page.evaluate(() => { window.__fail = { message: 'Only the admin can do this, from the Sales Diary menu.' }; });
   await page.locator('.person:nth-child(1) button.confirm').click();
   await page.waitForSelector('#status.error:has-text("Only the admin")');
   assert.equal(await page.locator('button:disabled').count(), 0);
