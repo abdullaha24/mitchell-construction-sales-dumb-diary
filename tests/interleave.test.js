@@ -783,9 +783,9 @@ test('the lost-reply retry case (third review): an untouched value is never writ
 // ---- Fix round 1 (spec 017 M1): a re-save by hand keeps the time of the first send ----
 test('spec 017 fix round 1: re-saving a failed save with the same ID keeps its first-send time, so lateRetry is still sent', () => {
   const HOUR = 3600 * 1000;
-  const stubs = ['dead', 'sum', 'gone', 'saveQueue', 'showCard', 'sendNext', 'clockGap', 'queue', 'LONG_MS'];
+  const stubs = ['dead', 'sum', 'gone', 'saveQueue', 'showCard', 'sendNext', 'clockGap', 'queue', 'LONG_MS', 'hooks'];
   const make = () => new Function(...stubs, [pageFunction('firstOf'), pageFunction('removeEntry'), pageFunction('enqueue'), pageFunction('lateInput')].join('\n') +
-    '\nreturn { enqueue: enqueue, lateInput: lateInput, firstOf: firstOf };')(false, { c: {} }, {}, () => {}, () => {}, () => {}, 0, [], 5 * HOUR);
+    '\nreturn { enqueue: enqueue, lateInput: lateInput, firstOf: firstOf };')(false, { c: {} }, {}, () => {}, () => {}, () => {}, 0, [], 5 * HOUR, {});
   const page = make();
   // 10:00 the order is sent, the reply is lost; it shows orange. That evening, 10 hours later, he re-saves it by hand.
   const first = { id: 'order00001', fn: 'repUpdateSite', siteId: 'S000001', card: { id: 'S000001' }, input: { order: { value: '1000' }, saveId: 'order00001' } };
