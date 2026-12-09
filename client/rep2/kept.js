@@ -21,6 +21,7 @@ function repStart() {
 function repFresh(first) {
   // The sheet went back to v17 (the migration was rolled back): this page cannot show it. The bar says so; saves wait on the phone.
   if (!data.v2) return rolledBack();
+  sweepSoon();
   if (data.scoreboard) { SB = data.scoreboard; sbN++; } else getScore();
   reindex();
   repKeep();

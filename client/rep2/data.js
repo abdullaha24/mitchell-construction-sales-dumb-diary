@@ -214,3 +214,22 @@ function changedSite(entry, s) {
   st.seen = detailsSeen(s);
   st.newPerson = null;
 }
+
+// Ghosts: a temporary customer ("p-…"), site ("new-…") or order ("new-…") exists only while a save in the queue names it. When the
+// last such save has gone (found landed, answered as a repeat, sent by another tab, dropped) and a list loaded meanwhile put the
+// optimistic copy back, it would stay in his list for good: this sweep, a moment after every queue change (the real one has taken
+// its place by then, see realParty), takes what nothing names any more out.
+function sweepGhosts() {
+  if (!data.parties) return;
+  var refs = {};
+  queue.forEach((q) => {
+    var c = q.card || {};
+    [tempPartyOf(q), tempSiteOf(q), c.x ? (c.party || {}).id : c.party, c.id, (c.order || {}).id, 'p-' + originOf(q), 'new-' + originOf(q)].forEach((id) => { if (id) refs[id] = 1; });
+  });
+  var n = data.parties.length + data.sites.length + data.orders.length;
+  data.parties = data.parties.filter((p) => !/^p-/.test(p.id) || refs[p.id]);
+  data.sites = data.sites.filter((s) => !/^new-/.test(s.id) || refs[s.id]);
+  data.orders = data.orders.filter((o) => !/^new-/.test(o.id) || refs[o.id]);
+  if (n !== data.parties.length + data.sites.length + data.orders.length) { reindex(); repKeep(); redraw(); }
+}
+function sweepSoon() { clearTimeout(sweepSoon.t); sweepSoon.t = setTimeout(sweepGhosts, 60); }

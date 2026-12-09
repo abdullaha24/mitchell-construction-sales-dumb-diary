@@ -595,6 +595,25 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
+  // ---- 25. Ghosts: a temporary customer / site / order that no save names any more is swept out of his list; one a save names stays ----
+  {
+    const { page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Named Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654555' };
+      F.st.name = 'Named Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm(); if (F && F.noNum) saveSiteForm();
+      // what a list loaded meanwhile can put back after its save has gone
+      data.parties.push({ id: 'p-ghost00000000001', name: 'Ghost', buyerType: 'Dealer', contactName: '', phone: '', area: '', earlier: [] });
+      data.orders.unshift({ id: 'new-ghost00000000001', party: 'p-ghost00000000001', site: '', day: todayKey(), value: 1, terms: 'Cash', products: '', note: '', source: 'direct', status: 'ok', mine: 1 });
+      saveQueue();
+    });
+    await page.waitForFunction(() => !data.parties.some((p) => p.id === 'p-ghost00000000001') && !data.orders.some((o) => o.id === 'new-ghost00000000001'), null, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => data.parties.filter((p) => /^p-/.test(p.id)).length), 1, 'the customer a waiting save makes stays');
+    await context.close();
+  }
+
   assert.deepEqual(errors, [], 'no page error');
   await browser.close();
   console.log('v2-fix1.check.js: ok');
