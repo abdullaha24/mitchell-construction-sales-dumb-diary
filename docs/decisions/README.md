@@ -30,3 +30,4 @@ and don't re-argue it every session.
 | [0015](0015-site-history-for-its-salesman.md) | A salesman sees the full history of the sites that are his now | Accepted |
 | [0016](0016-repeat-orders.md) | Repeat orders are `order` rows in `Activity`, totalled on the site | Accepted |
 | [0017](0017-esbuild-build-step.md) | A local esbuild build step for the pages: `client/` → `dist/` (supersedes 0003's "no build step" for client code) | Proposed |
+| [0018](0018-parties-and-orders-two-level-model.md) | `Parties` above `Sites`, `Orders` as the one place a win is counted, in-place migration (supersedes 0016's repeat-order columns) | Proposed |

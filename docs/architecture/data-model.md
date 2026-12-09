@@ -1,6 +1,9 @@
 # Data model (Google Sheets)
 
-> Status: **v1.0** (2026-12-04). v1.0 (spec 015, ADR-0014, ADR-0016): `Sites.orders`, `Sites.orders_rs`,
+> Status: **v2.0** (2026-12-09, spec 017 M2, [ADR-0018](../decisions/0018-parties-and-orders-two-level-model.md)): the tabs `Parties` and
+> `Orders`, `Sites.party_id` / `last_outcome` / `push_count`, `Activity.party_id` / `order_id` / `outcome_tag`, the
+> `outcome_tag` list, five new `Activity` actions, the counters `P` and `O`, and the property `schema_version`.
+> Written by the code only once `menuMigrateV2` has run; before that every sheet reads as v1.0. v1.0 (spec 015, ADR-0014, ADR-0016): `Sites.orders`, `Sites.orders_rs`,
 > `Sites.no_answer_at`; `Activity.save_id` and the action `order`; notes up to 500 letters; his last list kept on
 > his phone. v0.9: `Sites.earlier_contacts` and the `Activity` action `contact`
 > (spec 011, ADR-0011: a new main contact person keeps the old one). v0.8: an `Activity` `update` row carries `value_rs` /
@@ -112,9 +115,12 @@ salesman's link works only while his `rep` is still in Meta-Data `Rep_Mapping`.
 | `worked_at` | | Server timestamp: when the site was added or last saved from the salesman's **Update** screen (spec 007, ADR-0009); since spec 015 also ✓ Met, No answer and + New order. **Drives "going cold"** (Sample / Trial or Rate Quoted, 7 days). Not written by Edit details, Snooze (owner P6-2) or the admin's Update (P7-5). Blank (a row typed by hand) → `created_at` is used. |
 | `note_at` | | Server timestamp: when `last_note` was written (adding a site or an Update with a note). The day on the card's last-spoken line. Blank → the note shows without a day. |
 | `earlier_contacts` | `923331112222 · Asif · 2026-11-11` | The site's **earlier contacts** (spec 011, ADR-0011): plain text, one person per line, **newest first**, `<phone or -> · <name> · <yyyy-MM-dd>` (the day they stopped being main; phone first and date last, so a name with " · " still parses). At most **20** people (the oldest drops off; the history keeps it; a line typed by hand is never dropped and keeps its place). Written by an Update with + New contact person or Make main, and by Edit details' "Yes, keep the old one"; written as text (`asText_`). A line that doesn't parse (typed by hand) is shown as typed and kept unchanged. A main number that isn't a real number moves, as typed, into the name with phone `-`. The main number is never also kept here: whenever `contact_phone` changes (a new contact, Make main, Edit details, the "add the number" box), a line with that number is removed. Blank = none. A salesman's page gets them only for his own sites (ADR-0004); the duplicate check reads them as yes/no. |
-| `orders` | 2 | **Repeat orders** of this Won (Order) site (spec 015, ADR-0016): how many + New order saves it has had. Blank (or anything typed by hand that isn't a whole number) = 0. The card shows *"3 orders · Rs. …"* (1 + this). `value_rs` stays the first order's. Corrected by the owner by hand (with the `order` rows) if needed. |
+| `orders` | 2 | **Repeat orders** of this Won (Order) site (spec 015, ADR-0016; from the migration on a display copy of its `repeat` orders in `Orders`, ADR-0018): how many + New order saves it has had. Blank (or anything typed by hand that isn't a whole number) = 0. The card shows *"3 orders · Rs. …"* (1 + this). `value_rs` stays the first order's. Corrected by the owner by hand (with the `order` rows) if needed. |
 | `orders_rs` | 50000 | The repeat orders' total whole Rs. (spec 015). Blank = 0. The card's Rs. is `value_rs` + this. |
 | `no_answer_at` | | Server timestamp of the last **No answer** (spec 015, S15-20): the card shows *"Tried Fri 4 Dec · no answer"* under its last note. Cleared by his next work save on the site (an Update, ✓ Met, + New order); a snooze, Edit details, a contact-only Update or the admin's Update leave it. Blank = none. |
+| `party_id` | `P000042` | **v2** (spec 017, ADR-0018): the customer (`Parties`) this site belongs to. A right-edge column: added by Check setup or the migration, not in `DIARY_HEADERS`. Blank on a row typed by hand: the next save gives it a party (found by the salesman's number, or new). |
+| `last_outcome` | | **v2**: the last outcome tag picked on the site (M3). Blank until then. |
+| `push_count` | 2 | **v2**: how many times in a row the site's follow-up was pushed without work (trailing `snooze` rows and `update` rows with no note); the migration fills it where empty. Blank = 0. |
 
 ### Tab `Activity`: history, append-only
 One row per change. **Never edited or deleted by the app.**
@@ -134,13 +140,58 @@ One row per change. **Never edited or deleted by the app.**
 | `note` | Quoted WP-100 @ Rs. 1,450 | Up to 500 letters (spec 015). |
 | `next_followup` | 2026-11-06 | If changed. Tomorrow / 3 days / 1 week, Snooze, ✓ Met and No answer never land on a Sunday: Monday instead (spec 015, S15-19); a picked date may. |
 | `save_id` | `Xb3kP9…` | The save's one-time ID (spec 015, ADR-0014), on **every** row a save writes (an Update and its `contact` row share it). A save found here (by its ID and `rep`) is never run again, however late it is sent again; `repSaveStatus` looks here after the 6-hour memory (up to 14 days back, from the bottom). Blank on rows from before spec 015 and rows typed by hand. |
+| `party_id` | `P000042` | **v2**: the customer the row is about (new sites, orders, hand-overs). Blank on older rows. |
+| `order_id` | `O000123` | **v2**: the order the row made or changed. Blank on older rows. |
+| `outcome_tag` | Rate shared | **v2**: the outcome tag picked with the save (M3). |
+
+**v2 actions** (spec 017): `party_created` (a new customer; `note` = its name), `party_edited` (M3), `order_edited` (`note` = what changed, old → new; `rep` = who did it), `order_cancelled` (`note` = Rs. · Cash / Credit · day), `handover` (`rep` = `admin`, `note` = `AUR → AR`, one row per party). An order a v17-shaped save makes is an `order` row (a repeat order) or a `stage_change` row (a site moved to Won) as before, now with `party_id` and `order_id`.
+
+### Tab `Parties`: one row per customer of one salesman (v2, spec 017, ADR-0018)
+Created by Check setup (or the migration). A customer of one salesman: the sites typed for him again and again are one party. **No stored totals** (orders, Rs., last order): they are worked out from `Orders`, so a hand edit can never leave them stale.
+
+| Column | Example | Notes |
+| --- | --- | --- |
+| `party_id` | `P000042` | `P` + 6 digits (counter `P`, never reused). |
+| `rep` | RIA | The salesman it is with (ADR-0004: only he, and the Admin, sees it). Changed by Hand over customers (S17-11), together with its sites. |
+| `region` | North | Copied from `Rep_Mapping`; follows `rep` on a hand-over. |
+| `party_name` | Atcon | The most used site name (nameKey), else the contact's; the most recent. |
+| `buyer_type` | Contractor / Applicator | Most recent non-blank. |
+| `contact_name` | Asif | Most recent non-blank. |
+| `contact_phone` | 923001234656 | The main number: one tidy form as `Sites.contact_phone`; plain text. The most used in the group (tie: most recent). |
+| `default_area` | DHA | The most frequent area of its sites. |
+| `earlier_contacts` | `923001234658 · Bilal · 2026-11-11` | As `Sites.earlier_contacts` (ADR-0011): every other number of the group (and the sites' own earlier contacts), newest first, at most 20 people. |
+| `created_at` / `updated_at` | | The earliest / latest of its sites (migration), else server time. |
+
+Sites join a party (S17-9) by the same number, or by the same name on two numbers of the same length at most 2 digits apart, per salesman, transitively. A new site (any v17-shaped save) is put on the salesman's party that has its number (main or earlier), else a new one.
+
+### Tab `Orders`: one row per order (v2, spec 017, ADR-0018)
+**The only source of won Rs. and won counts** from the migration on (summaries, Team tab, scoreboard, Daily message, admin data), counted on `order_date` for `rep`.
+
+| Column | Example | Notes |
+| --- | --- | --- |
+| `order_id` | `O000123` | `O` + 6 digits (counter `O`). |
+| `party_id` | `P000042` | |
+| `site_id` | `S000123` | The site it closed or was added on; blank for an order of a party with no site. |
+| `rep` | RIA | Who gets the credit: the salesman who won it. A hand-over does **not** change it. |
+| `region` | North | |
+| `order_date` | | The order's day (midnight Pakistan time): today, yesterday or up to 7 days back (S17-12); a fix may change it. Counted here. |
+| `value_rs` | 450000 | Whole Rs. |
+| `payment_terms` | Credit | `Cash` or `Credit`. |
+| `products` | Tile Adhesives \| Tile Grouts | Product categories, as `Sites.products`. |
+| `note` | | Up to 500 letters. |
+| `source` | pipeline | `pipeline` (an open site moved to Won), `direct` (straight to Won), `repeat` (a later order). |
+| `status` | ok | `ok` counts. `cancelled` (a user's cancel) counts nowhere. `reopened` (its Won site was moved back) counts only in periods that ended on or before `cancelled_at`. |
+| `created_at` / `updated_at` | | When it was typed (the migration: the day of the move) / last changed. |
+| `cancelled_at` | | When it was cancelled or reopened. |
+| `save_id` | `Xb3kP9…` | The save's one-time ID; the migration's orders carry `migrate-v2:<activity_id>`. A save found here is never run again (ADR-0014). |
+| `saved_by` | RIA | Who saved it (a code or `admin`). The Daily message credits the day's wins to him. |
 
 ### Tab `Lists`: pick-list values
 So the owner can change buttons without code changes.
 
 | Column | Example | Notes |
 | --- | --- | --- |
-| `list` | area | `area`, `product_category`, `lost_reason`, `buyer_type`. |
+| `list` | area | `area`, `product_category`, `lost_reason`, `buyer_type`, and (v2) `outcome_tag`. |
 | `value` | DHA | |
 | `region` | North | For `area`. Blank = all regions. |
 | `added_by` | owner / RIA | Areas added by salesmen show who added them, so the owner can tidy duplicates. |
@@ -152,6 +203,7 @@ Starting contents (filled in by phase 1 setup, only when a list has no rows yet)
   Job, Floor Hardeners, Bonding Agents & Sealants, Waterproofing Products, Tile Grouts, Structural
   Grouts, Restoration & Repair Products, Admixtures, Surface Protection, Mortars, Plasters & Putties.
 - `lost_reason` and `buyer_type`: the values in the [glossary](../product/glossary.md).
+- `outcome_tag` (v2): Met on site, Rate shared, Sample promised, Waiting consultant, Site not ready, Decision pending, Price discussion, Callback requested, No answer (one-tap context for an outcome; the Admin edits them like any list).
 - `area`: **empty.** Salesmen add areas as they go. Salesmen in the same region see each other's
   area **names** (needed so they can pick instead of retype, and for the "Did you mean …?"
   suggestion), but never who added them. That is only an area name, no site or contact data, so
@@ -162,6 +214,9 @@ Starting contents (filled in by phase 1 setup, only when a list has no rows yet)
 | Store | Key | Holds |
 | --- | --- | --- |
 | Script Properties | `salesmen` | The salesmen list from `Rep_Mapping` (codes and regions only), **each current salesman's `Rep-Targets` amount for last month, this month and next month** (as `RIA\|yyyy-MM`: whole Rs.; next month so the 1st of a month rolls over without a refresh, spec 006; last month for the Last month summary, spec 009), **the `Targets` amounts for North, Center, South and `UNASSIGNED`** for the same three months, in their own `regionTargets` part (spec 008, admin only), **`months`: the three months it holds** (spec 009), and when it was read. Used for 24 hours, then read again (a copy without targets or `regionTargets`, from before spec 006 / 008, or whose `months` are missing or don't hold last month and this month, from before spec 009, is read again at once); **Sales Diary → Refresh salesmen & targets**, Check setup and the Links window refresh it at once (specs 005, 006). Script Properties can only be seen by the script's owner. A salesman's page receives only his own target for this month (his summary: his own for the summary's month); region and house targets reach only the admin. |
+| Script Properties | `schema_version` | `2` once `menuMigrateV2` has finished (set **last**). Until then the code counts won Rs. the v17 way, so a push before the migration, or a migration cut off half way, changes nothing anybody sees. |
+| Script Properties | `id_counters` | The highest number given out per kind: `S`, `A` (spec 017 M1) and, from M2, `P` and `O`. Each new ID is the larger of the counter and the highest in the bottom of the tab, plus one. |
+| Sheet tabs made by the migration | `Backup_Sites_v1`, `Backup_Activity_v1`, `Migration_Preview` | The copies of `Sites` and `Activity` as they were (never overwritten; keep them until the Admin says); the dry run's full lists (made again each time; phones shown by their last 3 digits). |
 | Script cache | `save:<rep>:<saveId>` | What a save did, for 6 hours, so a repeat after a lost reply isn't saved twice (specs 003–005). The admin's saves use `save:admin:<saveId>` (spec 008). After 6 hours `Activity.save_id` does the same job (spec 015). |
 
 ## Kept on the phone (spec 015, ADR-0014)
@@ -183,5 +238,5 @@ are moved under `<kh>` the first time Google's data comes. Everything under `<kh
 
 ## Not modelled yet
 - Contact roles (site engineer / thekedar / procurement) for earlier contacts (spec 011: later, if wanted).
-- An `Orders` tab for payment collection (ugrahi): can be built from the `order` rows when that phase comes (ADR-0016).
+- Payments against an order (ugrahi): `Orders` is where they would hang (a later phase).
 - Payment recovery / ugrahi (later phase).

@@ -24,7 +24,7 @@ on 2026-11-05. `main` = GitHub = what is deployed (plus session 12's audit & app
   rows 3–10 salesmen (row 3 RIA cancelled, row 10 AR), row 11 test salesman `DSS`.
 - Specs 001–008 Done; 009–012, 015, 016 In progress (live, owner checks pending); 014 Approved (on hold);
   **017 Approved (ready to build — supersedes reserved spec 013)**. ADRs 0001–0016 Accepted.
-  Tests: 510 unit + 14 browser checks (full browser run ~5 min). Served pages in v17: salesman ~100,100 B,
+  Tests: 510 unit (M2 adds the migration, orders, parties and hand-over tests) + 14 browser checks (full browser run ~5 min). Served pages in v17: salesman ~100,100 B,
   admin ~117,600 B. **M1 of spec 017 is built locally (not pushed or deployed yet):** salesman 75,072 B
   (pin 78,000; spec aim 65,000 missed), admin 86,803 B (pin 90,000; aim 85,000 missed).
 
@@ -43,7 +43,10 @@ owner OK first**):
      on late retries (0 full-`Activity` scans on happy-path saves), batched single-row `writeRowPatch_`
      (replacing cell-by-cell `setCells_`), and fold `repScoreboard` into `repLoad` (1 open round-trip).
    - Run `npm run check` + `npm run check:browser` + cold review → push & deploy M1!
-2. **M2 — Data Model v2 (`Parties` → `Sites` & `Orders`) + Safe In-Place Migration:**
+2. **M2 — Data Model v2 (`Parties` → `Sites` & `Orders`) + Safe In-Place Migration (BUILT and committed locally 2026-12-09, awaiting cold review; NOT run on the live sheet; ADR-0018 is Proposed):**
+   - **Built:** `src/parties.js` (S17-9 grouping), `src/orders.js` (order facts, counting rule, order day, v2 hooks for the v17 save shapes, `saveAddOrder_` / `saveFixOrder_` / `saveCancelOrder_`), `src/migrate.js` (`menuMigrateV2`: dry run to the `Migration_Preview` tab, then the locked, re-runnable migration; `menuHandOver`), Orders as the won source in `summary.js` / `daily.js` / `admin.js`, setup creating the tabs and columns. Everything switches on the Script Property `schema_version` = `2`, which the migration sets **last**: until then the code counts the v17 way, so pushing M2 before the migration changes nothing anyone sees. Parity gate: `tests/migrate-parity.test.js` (fixture `tests/fixtures/live-shaped/`, v17 figures frozen in `v17-expected.json`).
+   - **Still to do in M3–M5:** pages and public functions for orders / parties (the order core is server-only until M3), `repAddParty` etc. The allow-list is 25 now (23 + `menuMigrateV2`, `menuHandOver`).
+   - **Spec's original M2 list, for reference:**
    - Write `ADR-0018`, update `docs/architecture/data-model.md`, implement `Parties` & `Orders` tabs +
      new right-edge columns on `Sites` (`party_id`, `last_outcome`, `push_count`) & `Activity`
      (`party_id`, `order_id`, `outcome_tag`) + `outcome_tag` in `Lists`.

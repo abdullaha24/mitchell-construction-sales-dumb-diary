@@ -354,7 +354,8 @@ Tapping **`[Log outcome]`** opens a fast, offline-first **Outcome Sheet**:
 All existing security invariants remain enforced by `tests/menu.test.js` and `tests/`:
 - **Public functions (exact allow-list to update in `tests/menu.test.js`):**
   - **Sheet menu / Owner (signed-in check):** `onOpen`, `menuCheckSetup`, `menuRefreshSalesmen`, `menuLinks`,
-    `menuMigrateV2`, `ownerListLinks`, `ownerNewLink`, `ownerCancelLink`.
+    `menuMigrateV2`, `menuHandOver`, `ownerListLinks`, `ownerNewLink`, `ownerCancelLink`. (After M2 the list in
+    `tests/menu.test.js` is 25: the 23 of spec 015 plus these two; M3 and M4 add the `rep…` and `adminPage…` ones below.)
   - **Salesman (`requireRep_` inside `forSalesman_`):** `repLoad` (includes scoreboard), `repCheckPhone`,
     `repAddParty`, `repEditParty`, `repAddSite`, `repUpdateSite`, `repEditSite`, `repSnoozeSite`,
     `repAddOrder`, `repSiteHistory`, `repPartyHistory`, `repSaveStatus`, `repSummary`.
