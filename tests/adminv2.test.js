@@ -447,3 +447,16 @@ for (const who of ['salesman', 'admin']) {
     assert.equal(w.rows('Orders').find((o) => o.order_id === order.order_id).status, 'reopened');
   });
 }
+
+// ---- M3 fix round 3 nits: seen is compared tidied; an untouched inactive buyer type is not refused ----
+editBoth('a seen value with stray spaces still counts as untouched; an inactive buyer type he did not touch is not refused', (make, who) => {
+  const w = malls();
+  const p = partyIn(w);
+  setParty(w, p.party_id, { buyer_type: 'Retired Type' });
+  const row = w.rows('Parties')[0];
+  const input = form(row, { seen: { ...seenOf(row), name: `${row.party_name.replace(' ', '  ')} `, buyerType: 'Retired Type' }, buyerType: 'Retired Type', saveId: `editboth06${who}`.padEnd(14, 'x') });
+  const r = make(w)(p.party_id, input);
+  assert.equal(r.ok, true, r.message);
+  assert.equal(w.rows('Parties')[0].contact_phone, '923006660000');
+  assert.equal(w.rows('Parties')[0].buyer_type, 'Retired Type');
+});

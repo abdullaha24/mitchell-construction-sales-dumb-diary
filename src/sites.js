@@ -567,7 +567,7 @@ function saveNewSite_(diary, salesman, input, now, saveId) {
 
     // Spec 017 M2: on the v2 sheet the site gets its party (and a site added at Won its order): every read, check and
     // ID (P, O too) is done here, before the gate and the first write.
-    const v2 = schemaV2_(diary) ? v2PlanNewSite_(diary, salesman, site, activity, now, saveId || '', input) : null;
+    const v2 = schemaV2_(diary) ? v2PlanNewSite_(diary, salesman, site, activity, now, saveId || '', input, sites) : null;
     if (v2 && !v2.ok) return v2;
     const [[siteId], [activityId, ...extraIds]] = allocateIds_([
       { prefix: 'S', digits: 6, count: 1, nearby: sites.rows.map((r) => r.site_id).concat(activity.rows.map((r) => r.site_id)),

@@ -17,12 +17,14 @@ function followDay(s) { return O.follow ? followKey(O.follow, O.date, s.followUp
 // ✓ Met on a site pushed 3 times asks at once; any other empty push asks when he taps Save (O.zshow)
 function zombie(s) { return (s.pushes || 0) >= (rules().zombiePushes || 3) && !O.alive && (O.outcome === 'met' || !!O.zshow); }
 // THE honest-work rule (client/shared/work-rule.js; the server's twin runs again when it saves): what saving this would be
+// the number he types only counts when its box is shown (a site at a stage that needs one and has none)
+function outPhone(s, st) { return has(rules().numberStages, st) && !s.phone ? tidyPhone(O.phone) : ''; }
 function outVerdict(s) {
   var r = rules(), o = O.outcome, st = outStage(o) || s.stage, money = o === 'quote' || o === 'won', digits = digitsOf(O.value);
   var day = has(r.closedStages, st) ? '' : followDay(s);
   return workVerdict(r, { stage: s.stage, value: Number(s.value) || null, terms: s.terms || '', followUp: s.followUp || '', pushes: s.pushes || 0 }, {
     outcome: o, stage: st, value: money && digits !== '' ? Number(digits) : null, terms: money ? O.terms : '', followUp: day, tag: O.tag, note: O.note.trim(),
-    phone: tidyPhone(O.phone), alive: !!O.alive });
+    phone: outPhone(s, st), alive: !!O.alive });
 }
 function openOutcome(id, outcome, entry) {
   var s = siteById(id);
@@ -195,7 +197,7 @@ function outCard(s, st, day) {
   if (O.note.trim()) { c.note = O.note.trim(); c.noteDay = today; }
   if (O.tag) c.tag = O.tag;
   if (O.outcome === 'noanswer') c.tried = today; else delete c.tried;
-  if (tidyPhone(O.phone)) c.phone = tidyPhone(O.phone);
+  if (outPhone(s, st)) c.phone = outPhone(s, st);
   if (O.outcome === 'won' && O.products.length) c.products = O.products.slice();
   c.worked = today;
   if (outVerdict(s).push) c.pushes = (s.pushes || 0) + 1; else delete c.pushes;
@@ -211,7 +213,7 @@ function saveOut() {
   if (verdict.zombie) { O.zshow = 1; return drawOut(); }
   if (verdict.nothing) return outWarn('Nothing to save. Add a note or tag, or pick a new date.');
   var o = O.outcome, r = rules(), st = outStage(o) || s.stage, day = has(r.closedStages, st) ? '' : followDay(s);
-  var input = { outcome: o, tag: O.tag, followUp: day, note: O.note, phone: O.phone, alive: O.alive, fromStage: s.stage, saveId: O.saveId };
+  var input = { outcome: o, tag: O.tag, followUp: day, note: O.note, phone: outPhone(s, st) ? O.phone : '', alive: O.alive, fromStage: s.stage, saveId: O.saveId };
   if (o === 'quote' || o === 'won') { input.value = O.value; input.terms = O.terms; }
   if (o === 'won') { input.products = O.products; input.orderDay = O.day === 'date' ? O.odate : O.day === 'yesterday' ? addDays(todayKey(), -1) : todayKey(); }
   if (o === 'lost') input.lostReason = O.lostReason;

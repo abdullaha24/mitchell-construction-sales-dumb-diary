@@ -261,12 +261,13 @@ function aEditParty(id) {
       { k: 'contactName', t: 'text', label: 'Contact name', max: 60 }, { k: 'phone', t: 'tel', label: 'Contact phone', max: 24 },
       { k: 'area', t: 'area', label: 'Area', max: 40, list: (c.areas || {})[p.region] || [] },
       { k: 'keep', t: 'pills', label: 'If the contact changes, keep the old one in Earlier contacts', list: ['Yes', 'No'] }]
-      .concat(A.idx && A.idx.sites.filter((x) => x.party === id).length > 1 ? [{ k: 'info', t: 'info', label: 'Each site keeps its own contact number.' }]
-        : [{ k: 'info', t: 'info', label: "This customer's one site gets the new number too." }]),
+      .concat(A.idx && A.idx.sites.filter((x) => x.party === id).length > 1 ? [{ k: 'info', t: 'info', label: 'A new number goes to every site that has the old one; a new buyer type to all its sites.' }]
+        : [{ k: 'info', t: 'info', label: "This customer's one site gets the new number and buyer type too." }]),
     check: (v) => (!v.name.trim() ? 'Type the name.' : !v.buyerType ? 'Tap a buyer type.' : ''),
     call: (v, sid) => ['adminPageEditParty', id, { name: v.name, buyerType: v.buyerType, contactName: v.contactName, phone: v.phone, area: v.area,
       keepOld: v.keep !== 'No', seen: saw, saveId: sid }],
-    done: (r) => { aIdxPut('parties', r.party); },
+    // (the sites the save changed: their numbers and buyer types, in his search index and on the cards)
+    done: (r) => { aIdxPut('parties', r.party); (r.sites || []).forEach(aApplySite); },
     fresh: (r) => { if (r.party) aIdxPut('parties', r.party); },
     reset: vals,
   });

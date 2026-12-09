@@ -340,11 +340,12 @@ function orderEditedRow_(activity, id, now, by, siteId, partyId, orderId, note, 
  * @param {string} saveId
  * @param {any} [pick] spec 017 M3: what the page sent: `partyId` (one of his parties) or `partyName` (a new party's name,
  *   when it is not the site's)
+ * @param {Tab} [sites] `Sites` as the save already read it (one read per tab per save)
  * @returns {V2Plan | Failure}
  */
-function v2PlanNewSite_(diary, salesman, site, activity, now, saveId, pick) {
+function v2PlanNewSite_(diary, salesman, site, activity, now, saveId, pick, sites) {
   const parties = readTab_(diary, DIARY_TABS.parties);
-  const wanted = pick && typeof pick.partyId === 'string' ? realPartyId_(pick.partyId, activity, salesman.rep, [readTab_(diary, DIARY_TABS.sites)], diary) : '';
+  const wanted = pick && typeof pick.partyId === 'string' ? realPartyId_(pick.partyId, activity, salesman.rep, [sites || readTab_(diary, DIARY_TABS.sites)], diary) : '';
   const partyName = pick && typeof pick.partyName === 'string' ? tidyText_(pick.partyName, LIMITS.siteName) : '';
   if (wanted && !parties.rows.some((r) => text_(r.party_id) === wanted && tidyCode_(r.rep) === salesman.rep)) return fail_(NOT_YOUR_PARTY_MESSAGE);
   const party = wanted ? { id: wanted, values: null } : partyFor_(parties, salesman, { ...site, name: partyName || site.name }, now);
@@ -531,7 +532,7 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
   const partiesTab = parties;
   const editedNote = edited;
   const extra = (newParty ? 1 : 0) + (editedNote ? 1 : 0);
-  // push_count (S17-3): a stage change, a closed site or any real work resets it; an empty same-stage update is one more push.
+  // push_count (S17-3): a stage change or any real work resets it; an empty same-stage update is one more push, and a bare No answer too (S17-13: work, not progress).
   const moneyChanged = VALUE_STAGES.includes(update.stage) && (update.value !== before.value || update.terms !== before.terms);
   const real = update.stage !== before.stage || !!update.note || !!update.phone ||
     !!update.contact || moneyChanged || !!(input && typeof input === 'object' && ((input.noAnswer === true && NO_ANSWER_RESETS_PUSHES) || input.tag));

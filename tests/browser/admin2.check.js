@@ -177,6 +177,15 @@ async function run(browser, view, shots) {
   assert.equal(party.contact_name, 'Rafiq Sb');
   const pe = rowsOf('Activity').filter((r) => r.action === 'party_edited');
   assert.deepEqual([pe.length, pe[0].rep, pe[0].party_id], [1, 'admin', party.party_id]);
+  // Edit customer's buyer type reaches the customer's sites, on the sheet AND in his search index (fix round 3)
+  await page.click('#editParty');
+  await page.locator('.pills .pill', { hasText: 'Consultant' }).first().click();
+  await page.click('#aformSave');
+  await page.waitForSelector('#partyView:not([hidden])');
+  const partyId = rowsOf('Parties').find((p) => p.party_name === 'Won Mall').party_id;
+  const mine = rowsOf('Sites').filter((s) => s.party_id === partyId);
+  assert.ok(mine.length > 0 && mine.every((s) => s.buyer_type === 'Consultant'), 'the sheet: every site of the customer');
+  assert.deepEqual(await page.evaluate((pid) => A.idx.sites.filter((s) => s.party === pid).map((s) => s.buyerType), partyId), mine.map(() => 'Consultant'), 'his search index too');
   // Edit details of a site from its screen: never worked_at.
   await page.click('#partyBody .card.sc');
   const workedBefore = rowsOf('Sites').find((s) => s.site_id === 'S000004').worked_at.getTime();

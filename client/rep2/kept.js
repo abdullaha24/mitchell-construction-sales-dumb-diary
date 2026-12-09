@@ -106,6 +106,8 @@ function repSaved(entry, r) {
 
 function rolledBack() {
   fresh = false;
+  // (nothing may hide the bar again: a later reply or queue change would have)
+  hooks.reply = hooks.queue = null;
   newer = known || newer;
   var b = $('newVer');
   b.hidden = !newer;

@@ -127,7 +127,10 @@ function saveEditParty_(diary, saver, partyId, input, now, saveId) {
     const name = tidyText_(input.name, LIMITS.siteName);
     if (name === null) return fail_(`The name is too long (${LIMITS.siteName} letters at most).`);
     if (!name) return fail_('Type the name.');
-    if (typeof input.buyerType !== 'string' || !(choices.buyerTypes.includes(input.buyerType) || input.buyerType === cur.buyerType)) return fail_('Tap a buyer type.');
+    const seenIn = input.seen && typeof input.seen === 'object' && !Array.isArray(input.seen) ? input.seen : null;
+    // (a buyer type that is no longer in Lists is refused only when HE changed it: one he left alone is not his to fix)
+    const typeChanged = input.buyerType !== (seenIn && typeof seenIn.buyerType === 'string' ? seenIn.buyerType : cur.buyerType);
+    if (typeof input.buyerType !== 'string' || !input.buyerType || (typeChanged && !choices.buyerTypes.includes(input.buyerType) && input.buyerType !== cur.buyerType)) return fail_('Tap a buyer type.');
     const contactName = tidyText_(input.contactName, LIMITS.contactName);
     if (contactName === null) return fail_(`Contact name is too long (${LIMITS.contactName} letters at most).`);
     const tidy = tidyPhone_(input.phone);
@@ -140,10 +143,12 @@ function saveEditParty_(diary, saver, partyId, input, now, saveId) {
     const seen = input.seen && typeof input.seen === 'object' && !Array.isArray(input.seen) ? input.seen : null;
     /** @param {string} v */
     const seenPhone = (v) => { const p = tidyPhone_(v); return p.ok ? p.phone : v; };
+    /** @param {string} v */
+    const seenText = (v) => { const x = tidyText_(v, 200); return x === null ? v : x; };
     /** @type {Object<string, string>} */
     const next = {};
     for (const field of ['name', 'buyerType', 'contactName', 'phone', 'area']) {
-      const saw = seen && typeof seen[field] === 'string' ? (field === 'phone' ? seenPhone(seen[field]) : seen[field]) : cur[/** @type {'name'} */ (field)];
+      const saw = seen && typeof seen[field] === 'string' ? (field === 'phone' ? seenPhone(seen[field]) : field === 'buyerType' ? seen[field] : seenText(seen[field])) : cur[/** @type {'name'} */ (field)];
       const changed = his[field] !== saw;
       if (changed && cur[/** @type {'name'} */ (field)] !== saw && cur[/** @type {'name'} */ (field)] !== his[field]) {
         return { ok: false, changed: true, message: PARTY_CHANGED_MESSAGE, party: card(row) };
@@ -152,6 +157,8 @@ function saveEditParty_(diary, saver, partyId, input, now, saveId) {
     }
     if (cur.phone && !next.phone) return fail_(admin ? 'A number can be changed, not removed.' : "A customer's number can be changed, not removed.");
     if (next.phone && next.phone !== cur.phone) {
+      // the same numbers repCheckPhone (the v18 duplicate-number check) matches: a main number or an earlier contact, here among the
+      // owning salesman's other customers (repCheckPhone: among his sites; the team's are only ever yes / no, never refused here)
       const other = partyWithPhone_(parties, owner, next.phone);
       if (other && other.id !== cur.id) return fail_(`You already have this number on ${other.name}.`);
     }

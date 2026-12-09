@@ -511,7 +511,7 @@ customer's own save is done and then renames them. The v2 page keeps its saves u
 once. Orders carry the exact day key. `repEditSite` refuses other kinds of save. The duplicate-number note of the v18 page is on every
 number box of the v2 page, and the saved toast shows it for quick saves. The Orders tab total is his own orders only (equal to the
 header's), orders handed over from before are listed "(before it was yours)" outside it. Edit customer: a changed buyer type is written
-to his sites of that customer too (one source of truth). The v18 page reloads by itself once its queue is empty. `RepPage2.html` is
+to his sites of that customer too (one source of truth). The v18 page shows the "New version — tap to reload" bar once its saves have gone (a tap reloads; fix round 2 removed the automatic reload). `RepPage2.html` is
 pinned at 101,000 bytes, 99,382 measured (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
 
 **Rules on the server (`src/outcome.js`), never trusted to the page:** the stage comes from the outcome (`met`, `noanswer` stay;
@@ -555,6 +555,22 @@ of source), `client/rep2/` (about 70 KB of source), 13 KB of styles and the 5.7 
    `stamped_` uses the same `schemaV2_` test as `withVersion_` / `doGet`; whether a bare No answer resets the 3-push zombie count is ONE
    switch, `NO_ANSWER_RESETS_PUSHES` (set to `false` by the owner's answer S17-13, 2026-12-09, "work, not progress": a No answer is a day worked but adds 1 to `push_count`, and 3 in a row meets "Still alive?"; server; sent to the page as `rules.noAnswerResets`; both `workVerdict` copies read it).
 
+**M3 fix round 3 (cold review of dfbb3c1).**
+1. After a "changed" refusal the Edit customer / Edit details form is REBASED: a field he left as the form saw it takes the sheet's value, his own
+   changes stay, `seen` becomes what the sheet has (`changedParty` / `changedSite`): saving again never writes the other person's change
+   back. Edit details now sends `touched` and a full `seen` like the Admin's form. (Fix order already sent only changed fields; the
+   Admin's forms reset to the sheet's values on "changed", so they cannot write back.)
+2. No storage loop between a v18 tab and a v2 tab: the old queue key is emptied only when something NEW was adopted
+   (`tests/browser/v2-tabs.check.js` counts storage events of a real v18 page next to a v2 page).
+3. A temporary customer / site is named by the FIRST save ID of its form (`p-<origin>`, `new-<origin>`, kept in the form's state),
+   so a re-save under a new save ID (after "Not sure", a refusal, or any keystroke) keeps what waits for it attached; what waited for a
+   save that is gone carries `waitFor` in the queue (kept across a reload, seen by other tabs, 10 minutes at most). Picking an existing
+   customer instead renames the waiting saves to it. The save that makes the customer never waits for itself.
+4. The rollback bar stays shown once shown; the Admin's Edit customer words and search index follow the server (every site carrying the old
+   number, buyer type to all sites). Nits: `seen` is compared tidied; an untouched inactive buyer type is not refused; the number box of
+   Log outcome counts only when shown; one `Sites` read per new-site save. **Not changed (claim checked, wrong):** the duplicate-number
+   check for Edit customer matches main numbers and earlier contacts, exactly the numbers `repCheckPhone` matches (`phoneOwners_`).
+
 ## 10. M4 as built (Admin's v2 screen, 2026-12-09)
 
 **Where this section and §5 / §6 disagree, this section wins.** Built as its own page, `client/admin2/` → `dist/AdminPage2.html`;
@@ -581,7 +597,7 @@ of source), `client/rep2/` (about 70 KB of source), 13 KB of styles and the 5.7 
   that changes with every edit; no signal keeps the ID (a resend is never run twice); a refusal, "changed a moment ago" and "Not sure it
   was saved" show under the button with the record as the sheet has it. All follow the M1 rules (reads and IDs first, `gate.begin`, writes,
   the `Activity` row last, `save_id` on every row). Edit details is `saveDetails_` run as `{ admin: true }` (any site; `Activity.rep` =
-  `admin`; never `worked_at`); Edit customer is `saveAdminEditParty_` (renamed from `saveEditParty_` when M3, whose salesman's Edit customer has that name, was merged) (`party_edited`; the old contact goes to Earlier contacts unless "No").
+  `admin`; never `worked_at`); Edit customer is the ONE `saveEditParty_` core the salesman's `repEditParty` shares (M3 fix round 2; `party_edited`; the old contact goes to Earlier contacts unless "No").
 - **Public functions** (all `requireAdminLink_` inside `forAdminPage_`): `adminPageLoad` (v2 parts when on v2), `adminPageSearchIndex`,
   `adminPageSiteHistory`, `adminPagePartyHistory`, `adminPageEditSite`, `adminPageEditParty`, `adminPageFixOrder`, `adminPageCancelOrder`,
   plus `adminPageUpdateSite`, `adminPageSaveStatus`, `adminPageSummary`, `adminPageDaily` (§6's list; the allow-list is 36).

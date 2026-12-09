@@ -369,7 +369,7 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await page.evaluate(() => { window.__offline = false; });
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => queue.filter((q) => q.status === 'saving').length), 1, 'it waits while he has not saved again');
-    await page.evaluate(() => { saveSiteForm(); if (F && F.noNum) saveSiteForm(); });
+    await page.evaluate(() => { F.st.name = 'Resave Tower Edited'; F.st.saveId = 'touched' + Date.now(); saveSiteForm(); if (F && F.noNum) saveSiteForm(); });
     await page.waitForFunction(() => !queue.length, null, { timeout: 20000 });
     const party = world.rows('Parties').find((p) => p.party_name === 'Resave Co');
     assert.ok(party);
@@ -416,6 +416,9 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     assert.match(await page.textContent('#rolled'), /The diary was changed/);
     await page.waitForSelector('#newVer:not([hidden])');
     assert.match(await page.getAttribute('#newVer', 'href'), /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?k=/);
+    // a later reply or queue change never hides it again (the message says "tap the bar")
+    await page.evaluate(() => { verSeen({}); saveQueue(); });
+    assert.equal(await page.locator('#newVer:not([hidden])').count(), 1);
     await context.close();
   }
 
