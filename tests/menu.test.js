@@ -60,14 +60,14 @@ function world(options = {}) {
 
 // ----------------------------------------------------------------------------------- Safety
 
-test('the only public functions are the 23 specs 002 to 015 list', () => {
+test('the only public functions are the 25 specs 002 to 017 list', () => {
   const { src } = world();
   const publicFunctions = Object.keys(src.sandbox)
     .filter((name) => !src.globalNamesBefore.has(name))
     .filter((name) => typeof src.sandbox[name] === 'function' && !name.endsWith('_'));
   assert.deepEqual(publicFunctions.sort(), [
     'adminPageDaily', 'adminPageLoad', 'adminPageSaveStatus', 'adminPageSummary', 'adminPageUpdateSite',
-    'doGet', 'menuCheckSetup', 'menuLinks', 'menuRefreshSalesmen', 'onOpen',
+    'doGet', 'menuCheckSetup', 'menuHandOver', 'menuLinks', 'menuMigrateV2', 'menuRefreshSalesmen', 'onOpen',
     'ownerCancelLink', 'ownerListLinks', 'ownerNewLink',
     'repAddSite', 'repCheckPhone', 'repEditSite', 'repLoad', 'repSaveStatus', 'repScoreboard', 'repSiteHistory', 'repSnoozeSite',
     'repSummary', 'repUpdateSite',
@@ -134,7 +134,7 @@ test('the signed-in check needs both emails, and the same one', () => {
 
 // -------------------------------------------------------------------------------- Check setup
 
-test('onOpen adds Sales Diary → Check setup, Links and Refresh salesmen & targets, and nothing else', () => {
+test('onOpen adds Sales Diary → Check setup, Links, Refresh salesmen & targets, Migrate to v2 and Hand over customers, and nothing else', () => {
   const { src, ui, diary, calls } = world({ activeEmail: '', effectiveEmail: OWNER });
   src.sandbox.onOpen(); // no signed-in check: Google may not give the email in onOpen
   assert.deepEqual(JSON.parse(JSON.stringify(ui.menus)), [
@@ -142,6 +142,8 @@ test('onOpen adds Sales Diary → Check setup, Links and Refresh salesmen & targ
       { caption: 'Check setup', functionName: 'menuCheckSetup' },
       { caption: 'Links', functionName: 'menuLinks' },
       { caption: 'Refresh salesmen & targets', functionName: 'menuRefreshSalesmen' },
+      { caption: 'Migrate to v2', functionName: 'menuMigrateV2' },
+      { caption: 'Hand over customers…', functionName: 'menuHandOver' },
     ] },
   ]);
   assert.deepEqual(diary._writes(), []);

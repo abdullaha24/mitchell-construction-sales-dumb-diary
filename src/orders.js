@@ -78,7 +78,15 @@ function orderCounts_(o, startKey, endKey, endMs) {
  * @returns {OrderFact[] | null}
  */
 function orderFacts_(diary) {
-  if (!schemaV2_(diary)) return null;
+  return schemaV2_(diary) ? readOrderFacts_(diary) : null;
+}
+
+/**
+ * Every order in `Orders`, whatever the schema flag says (the migration's own check reads it before the flag is set).
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
+ * @returns {OrderFact[]}
+ */
+function readOrderFacts_(diary) {
   const facts = readTab_(diary, DIARY_TABS.orders).rows.map(orderFactOf_).filter((o) => o.id);
   if (facts.some((o) => !o.site && o.party)) {
     /** @type {Map<string, string>} */

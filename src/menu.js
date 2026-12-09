@@ -18,6 +18,8 @@ function onOpen() {
     .addItem('Check setup', 'menuCheckSetup')
     .addItem('Links', 'menuLinks')
     .addItem('Refresh salesmen & targets', 'menuRefreshSalesmen')
+    .addItem('Migrate to v2', 'menuMigrateV2')
+    .addItem('Hand over customers…', 'menuHandOver')
     .addToUi();
 }
 
