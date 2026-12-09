@@ -265,3 +265,15 @@ test('Today\'s feed on the v2 sheet names an order\'s customer and carries the o
   const line = d.feed.find((f) => f.action === 'order_edited');
   assert.ok(line && line.order === order.order_id && line.by === 'admin' && line.name === 'Askari Homes');
 });
+
+test("Today's feed is one list, newest first across everyone, whatever order the rows are in the sheet", () => {
+  const w = world({ sites: [site('S000001', 'RIA', 'A'), site('S000002', 'AUR', 'B'), site('S000003', 'SH', 'C')], activity: [
+    act(pk(2026, 12, 9, 10, 0), 'RIA', 'S000001', 'update', { note: 'x' }),
+    act(pk(2026, 12, 9, 10, 20), 'RIA', 'S000001', 'update', { note: 'y' }),
+    act(pk(2026, 12, 9, 10, 5), 'AUR', 'S000002', 'update', { note: 'z' }),
+    act(pk(2026, 12, 9, 10, 18), 'AUR', 'S000002', 'update', { note: 'w' }),
+    act(pk(2026, 12, 9, 10, 10), 'SH', 'S000003', 'update', { note: 'v' }),
+  ] });
+  const feed = w.load().feed;
+  assert.deepEqual(feed.map((f) => `${f.time} ${f.by}`), ['10:20 RIA', '10:18 AUR', '10:10 SH', '10:05 AUR', '10:00 RIA']);
+});

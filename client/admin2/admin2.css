@@ -1,8 +1,8 @@
 /* The Admin's v2 screen (spec 017 M4): what admin.css doesn't have. */
-.flt { flex: none; min-height: 44px; max-width: 46vw; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--hair);
-       background: #fff; color: var(--ink); font: inherit; font-size: 15px; }
+.flt { flex: none; min-height: 38px; max-width: 46vw; padding: 3px 8px; border-radius: 4px; border: 1px solid var(--hair);
+       background: #fff; color: var(--ink); font: inherit; font-size: 14px; }
 #areaRow { flex-wrap: wrap; overflow: visible; }
-.card.party .value, .card.order .value { margin-top: 4px; }
+.card.order .value { margin-top: 4px; }
 .card.order.off { background: #f7f7f7; color: var(--soft); }
 .card.order .btnrow { margin-top: 10px; }
 .card.hist { cursor: default; font-size: 15px; padding: 10px 14px; overflow-wrap: anywhere; }
@@ -22,3 +22,20 @@
   #aformBody { max-width: 640px; }
   #areaRow { margin-bottom: 12px; }
 }
+/* Search results: compact scan rows, two lines each, nothing to tap but the row (spec 017 M5 polish) */
+.slist { background: #fff; border: 1px solid var(--line); border-radius: 2px; margin-bottom: 8px; }
+.slist + .a-sub { margin-top: 14px; }
+.srow { padding: 7px 12px; border-top: 1px solid var(--line); cursor: pointer; min-height: 52px; }
+.srow:first-child { border-top: 0; }
+.srow:hover, .srow:focus-visible { background: #f4f6f5; outline: 0; }
+.srow .l1 { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 15px; line-height: 1.3; }
+.srow .nm { font-weight: 600; overflow-wrap: anywhere; }
+.srow .ty { color: var(--soft); font-size: 14px; }
+.srow .l2 { font-size: 13px; color: var(--soft); line-height: 1.3; overflow-wrap: anywhere; }
+.srow .stg { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; color: var(--ink); white-space: nowrap; }
+.srow .stg.won { color: var(--green); border-color: var(--green); }
+.srow .stg.lost { color: var(--red); border-color: var(--red); }
+.srow .fu { font-size: 13px; color: var(--soft); margin-left: auto; white-space: nowrap; }
+.srow .fu.late { color: var(--red); font-weight: 600; }
+.srow.off { color: var(--soft); background: #f7f7f7; }
+mark { background: #fff3c4; color: inherit; padding: 0 1px; border-radius: 2px; }

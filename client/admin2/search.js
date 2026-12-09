@@ -98,21 +98,66 @@ function aPartyTotals(id) {
   A.idx.sites.forEach((s) => { if (s.party === id) sites++; });
   return { orders: n, rs: total, sites: sites };
 }
-function aPartyCard(p) {
-  var card = el('div', undefined, 'card sc party');
-  card.setAttribute('role', 'button');
-  card.dataset.party = p.id;
-  card.addEventListener('click', () => { aOpenParty(p.id); });
-  card.put(el('div', p.rep + (p.region ? ' · ' + p.region : ''), 'who-line'));
-  card.put(el('div', p.name, 'name'));
-  var meta = [p.buyerType, p.area].filter(Boolean).join(' · ');
-  if (meta) card.put(el('div', meta, 'meta'));
-  card.put(el('div', [p.contactName, showPhone(p.phone)].filter(Boolean).join(' · ') || 'No number yet', 'meta'));
-  var t = aPartyTotals(p.id);
-  card.put(el('div', aPlural(t.sites, 'site', 'sites') + ' · ' + aPlural(t.orders, 'order', 'orders') + (t.rs ? ' · ' + rs(t.rs) : ''), 'value'));
-  var buttons = buttonRow(p, false);
-  if (buttons) card.put(buttons);
-  return card;
+// ---- Results are compact scan rows (two lines, no buttons: Call / WhatsApp are on the customer and site screens). The words found
+// are marked. ----
+// text into node, the letters the words matched in <mark> (the same squashing the search does: "0300 123" finds 03001234567)
+function aMark(node, text, words) {
+  text = String(text || '');
+  if (!words.length || !text) { node.appendChild(document.createTextNode(text)); return node; }
+  var sq = '', map = [], hit = [], i, w, at, c, j;
+  for (i = 0; i < text.length; i++) { c = squash(text[i]); for (j = 0; j < c.length; j++) { sq += c[j]; map.push(i); } }
+  words.forEach((w) => { for (at = sq.indexOf(w); w && at >= 0; at = sq.indexOf(w, at + w.length)) for (j = at; j < at + w.length; j++) hit[map[j]] = 1; });
+  // a space or dash between two marked letters is marked too
+  for (i = 1; i < text.length - 1; i++) if (!hit[i] && hit[i - 1] && !squash(text[i]) && hit[i + 1]) hit[i] = 2;
+  for (i = 0; i < text.length;) {
+    for (j = i; j < text.length && !!hit[j] === !!hit[i]; j++);
+    var part = text.slice(i, j);
+    node.appendChild(hit[i] ? el('mark', part) : document.createTextNode(part));
+    i = j;
+  }
+  return node;
+}
+function aSpan(cls, text) { return aMark(el('span', undefined, cls), text, A.words); }
+function aRow(tap, attr) {
+  var r = el('div', undefined, 'srow');
+  r.setAttribute('role', 'button');
+  r.tabIndex = 0;
+  r.onclick = tap;
+  r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } };
+  for (var a in attr) r.dataset[a] = attr[a];
+  return r;
+}
+function aLine(row, cls, parts) {
+  var d = row.put(el('div', undefined, cls));
+  parts.forEach((p, i) => { if (p) { if (i && d.childNodes.length) d.put(document.createTextNode(' · ')); d.put(typeof p === 'string' ? aSpan('', p) : p); } });
+  return d;
+}
+// 0300 1234567 → 0300 …4567
+function aMask(phone) {
+  var t = showPhone(phone);
+  return t ? (/^\d{4} \d{7}$/.test(t) ? t.slice(0, 4) + ' …' + t.slice(-4) : '…' + t.slice(-4)) : '';
+}
+function aPartyRow(p) {
+  var row = aRow(() => { aOpenParty(p.id); }, { party: p.id }), t = aPartyTotals(p.id);
+  var name = aSpan('nm', p.name), top = row.put(el('div', undefined, 'l1'));
+  top.put(name);
+  if (p.buyerType) top.put(aSpan('ty', ' · ' + p.buyerType));
+  aLine(row, 'l2', [el('span', [p.rep, p.region].filter(Boolean).join(' · ')), aMask(p.phone) ? aSpan('', aMask(p.phone)) : el('span', 'no number'),
+    el('span', aPlural(t.orders, 'order', 'orders') + (t.rs ? ' · ' + rs(t.rs) : ''))]);
+  return row;
+}
+// A site: its stage, and its follow-up (red when it is late).
+function aSiteRow(s, today) {
+  var row = aRow(() => { showSite(s.id); }, { site: s.id }), top = row.put(el('div', undefined, 'l1'));
+  top.put(aSpan('nm', s.name));
+  top.put(el('span', s.stage, 'stg' + (s.stage === rules().lostStage ? ' lost' : has(rules().closedStages, s.stage) ? ' won' : '')));
+  if (isOpenSite(s)) {
+    var late = !s.followUp || s.followUp < today;
+    top.put(el('span', !s.followUp ? 'no follow-up date' : (late ? 'Late · ' : '') + shortDay(s.followUp), 'fu' + (late ? ' late' : '')));
+  }
+  var p = s.party && aPartyOf(s.party);
+  aLine(row, 'l2', [s.rep, p && p.name, s.area].filter(Boolean).map((x, i) => (i ? aSpan('', x) : el('span', x))));
+  return row;
 }
 var A_SOURCE = { pipeline: 'after a sample or quote', direct: 'straight to Won', repeat: 'repeat order' };
 // An order: its Rs., day and where it came from; a cancelled or undone one says so (it counts nowhere).
@@ -122,21 +167,21 @@ function aOrderLines(card, o) {
   if (o.note) card.put(el('div', o.note, 'said'));
   if (o.status !== 'ok') card.put(el('span', o.status === 'cancelled' ? 'Cancelled' : 'Undone: its site went back', 'tag lost'));
 }
-function aOrderCard(o) {
-  var p = aPartyOf(o.party), s = o.site && siteById(o.site), card = el('div', undefined, 'card sc order' + (o.status !== 'ok' ? ' off' : ''));
-  card.setAttribute('role', 'button');
-  card.dataset.order = o.id;
-  card.addEventListener('click', () => { aOpenParty(o.party); });
-  card.put(el('div', o.rep, 'who-line'));
-  card.put(el('div', (p ? p.name : 'Customer') + (s ? ' · ' + s.name : ''), 'name'));
-  aOrderLines(card, o);
-  return card;
+function aOrderScan(o) {
+  var p = aPartyOf(o.party), s = o.site && siteById(o.site), row = aRow(() => { aOpenParty(o.party); }, { order: o.id });
+  if (o.status !== 'ok') row.className += ' off';
+  var top = row.put(el('div', undefined, 'l1'));
+  top.put(el('span', rs(o.value) + (o.terms ? ' ' + o.terms : ''), 'nm'));
+  top.put(el('span', ' · ' + shortDay(o.day), 'ty'));
+  if (o.status !== 'ok') top.put(el('span', o.status === 'cancelled' ? 'Cancelled' : 'Undone', 'stg lost'));
+  aLine(row, 'l2', [el('span', o.rep), p && p.name, s && s.name, o.products].filter(Boolean).map((x, i) => (i ? aSpan('', x) : x)));
+  return row;
 }
 function aGroup(frag, key, title, list, make) {
   if (!list.length) return;
   frag.put(el('div', title + ' · ' + list.length, 'a-sub'));
-  var cap = A.show[key] ? PAGE_SIZE : 6;
-  list.slice(0, cap).forEach((x) => frag.put(make(x)));
+  var cap = A.show[key] ? PAGE_SIZE : 10, box = frag.put(el('div', undefined, 'slist'));
+  list.slice(0, cap).forEach((x) => box.put(make(x)));
   if (list.length > cap) {
     var more = el('button', A.show[key] ? 'Showing ' + cap + ' of ' + list.length + '. Narrow the search.' : 'Show all ' + list.length, 'plain more');
     more.type = 'button';
@@ -164,6 +209,7 @@ function aSearch(frag, today) {
     return;
   }
   if (A.idxBad) frag.put(el('div', A.idxBad, 'banner'));
+  A.words = searchWords(query);
   var r = aSearchRun(), n = r.parties.length + r.sites.length + r.orders.length;
   if (!n) {
     var asked = searchWords(query).length || A.sf.rep || A.sf.region || A.sf.stage || A.sf.buyer || A.sf.product;
@@ -172,7 +218,7 @@ function aSearch(frag, today) {
       aPlural(A.idx.orders.length, 'order', 'orders') + ' in the diary.', 'empty')).style.whiteSpace = 'pre-line';
     return;
   }
-  aGroup(frag, 'parties', 'Customers', r.parties, aPartyCard);
-  aGroup(frag, 'sites', 'Sites', r.sites, (s) => cardFor(s, today));
-  aGroup(frag, 'orders', 'Orders', r.orders, aOrderCard);
+  aGroup(frag, 'parties', 'Customers', r.parties, aPartyRow);
+  aGroup(frag, 'sites', 'Sites', r.sites, (s) => aSiteRow(s, today));
+  aGroup(frag, 'orders', 'Orders', r.orders, aOrderScan);
 }

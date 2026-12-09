@@ -65,6 +65,20 @@ function feedLineV2_(m, name, paired) {
 }
 
 /**
+ * Today's feed, newest first across everyone (the time of each save, not the order of the rows in the sheet; saves of the
+ * same moment keep the sheet's order, newest row first, so a `contact` row stays with its save).
+ * @param {MonthMove[]} todays today's rows, in the sheet's order
+ * @param {Object<string, string>} names site names by ID
+ * @param {Map<string, string>} partyNames customer names by ID
+ */
+function feedOf_(todays, names, partyNames) {
+  return todays
+    .map((m, i) => ({ at: m.when.getTime(), i, line: feedLineV2_(m, names[m.site] || partyNames.get(m.partyId || '') || m.site, pairedContact_(todays[i - 1], m)) }))
+    .sort((a, b) => b.at - a.at || b.i - a.i)
+    .map((x) => x.line);
+}
+
+/**
  * The v2 parts of the admin's data (adminDataFor_ calls it when the sheet is on v2): Today's feed with orders, fixes and
  * cancels; this month's orders no site card carries (repeat orders, and any order of a customer with no site); each
  * salesman's habits and the number clashes of Red flags; the pick-lists Edit forms need.
@@ -82,7 +96,7 @@ function adminV2Extras_(diary, c) {
   return {
     v2: true,
     appVersion: APP_VERSION,
-    feed: c.todays.map((m, i) => feedLineV2_(m, c.names[m.site] || partyNames.get(m.partyId || '') || m.site, pairedContact_(c.todays[i - 1], m))).reverse(),
+    feed: feedOf_(c.todays, c.names, partyNames),
     orders: rest.map((o) => ({ id: o.id, site: o.site, party: o.party, rep: o.rep, value: o.value, day: o.day, source: o.source, terms: o.terms })),
     habits: habitsOf_(c.kept.salesmen, c.moves, c.counted),
     clashes: clashesOf_(c.sites.rows),
