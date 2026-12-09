@@ -151,3 +151,12 @@ function waitsForParty(e) {
   var tp = tempPartyOf(e);
   return !!tp && queue.some((q) => q !== e && q.id === tp.slice(2));
 }
+
+// "This customer was changed a moment ago": the customer as the sheet has it now is shown; what he typed stays, and the form
+// opens again on what the sheet has (its `seen`), so only his own changes are written (the server checks again).
+function changedParty(entry, p) {
+  putParty(p);
+  if (entry.state && entry.state.seen) entry.state.seen = partySeen(p);
+  reindex();
+  refreshAll();
+}

@@ -273,8 +273,10 @@ function aEditParty(id) {
 }
 function aFixOrder(o) {
   var c = data.choices || {};
+  var saw = {};
   function vals() {
     var x = A.idx.orders.filter((y) => y.id === o.id)[0] || o;
+    saw = { value: String(x.value), terms: x.terms, products: x.products || '', note: x.note || '', day: x.day };
     return { value: aThousands(x.value), terms: x.terms, products: x.products ? x.products.split(' | ') : [], note: x.note, day: x.day };
   }
   aFormOpen({
@@ -283,7 +285,16 @@ function aFixOrder(o) {
       { k: 'products', t: 'multi', label: 'Products', list: c.categories || [] }, { k: 'note', t: 'note', label: 'Note', max: 500 },
       { k: 'day', t: 'date', label: 'Order day (up to 7 days back)', min: addDays(todayKey(), -7), limit: todayKey() }],
     check: (v) => (!/^\d+$/.test(digitsOf(v.value)) || Number(digitsOf(v.value)) < 1 ? 'Type the total Rs. value.' : !v.terms ? 'Tap Cash or Credit.' : ''),
-    call: (v, sid) => ['adminPageFixOrder', o.id, { value: digitsOf(v.value), terms: v.terms, products: v.products, note: v.note, orderDay: v.day, saveId: sid }],
+    // only what he changed is sent (a field he left alone is never written back over someone else's fix)
+    call: (v, sid) => {
+      var input = { saveId: sid };
+      if (digitsOf(v.value) !== saw.value) input.value = digitsOf(v.value);
+      if (v.terms !== saw.terms) input.terms = v.terms;
+      if (v.products.join(' | ') !== saw.products) input.products = v.products;
+      if ((v.note || '') !== saw.note) input.note = v.note;
+      if (v.day !== saw.day) input.orderDay = v.day;
+      return ['adminPageFixOrder', o.id, input];
+    },
     done: (r) => { aIdxPut('orders', r.order); if (r.site) aApplySite(r.site); },
     fresh: (r) => { if (r.order) aIdxPut('orders', r.order); },
     reset: vals,

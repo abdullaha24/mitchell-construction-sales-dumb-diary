@@ -107,6 +107,8 @@ function sendNext() {
           if (entry.fn === 'repEditSite') Object.assign(entry.state, { contactName: cur.contactName,
             phone: showPhone(cur.phone), saw: snap(cur).contact, newPerson: null });
         }
+        // A customer changed by someone else since the form opened (v2): its page puts the customer as it is now under his typing
+        if (r && r.changed && r.party && hooks.changedParty) hooks.changedParty(entry, r.party);
         dropIfCarried(entry);
         saveQueue();
         redraw();

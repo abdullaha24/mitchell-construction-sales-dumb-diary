@@ -4,7 +4,8 @@
 var confirmed = {};
 // saves whose changes a later, confirmed save carried (none here: no save carries another)
 var superseded = {};
-function snap() { return {}; }
+// (the part sendNext uses after a "changed" refusal: the main contact as it is now)
+function snap(x) { return { contact: { name: (x && x.contactName) || '', phone: (x && x.phone) || '' } }; }
 function dropIfCarried(entry) { if (superseded[entry.id]) removeEntry(entry); }
 function confirmAll() {}
 // A waiting Update of the v18 page (adopted here) that Google answers "changed": the v2 page has no Update form to bring up to

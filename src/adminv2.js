@@ -327,116 +327,6 @@ function adminPageEditSite(k, siteId, input) {
   });
 }
 
-const NO_PARTY_MESSAGE = "That customer isn't in the diary.";
-const PARTY_CHANGED_MESSAGE = 'This customer was changed a moment ago. Here it is now: check it and save again.';
-
-/**
- * Checks and saves the Admin's Edit party (spec 017 §5.2), **inside the lock**: name, buyer type, contact person, number and
- * default area of a customer. Writes only the changed cells of its `Parties` row (and, when the contact changes and
- * `keepOld` is not false, the old contact goes to Earlier contacts), then one `party_edited` row in `Activity`
- * (`rep` = `admin`) LAST (the marker). Refused with the customer as it is now if a field he changed was changed by someone
- * else since his form opened (`seen`).
- * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
- * @param {any} partyId
- * @param {any} input { name, buyerType, contactName, phone, area, keepOld?, seen?, saveId }
- * @param {Date} now
- * @param {string} saveId
- * @returns {SaveOutcome}
- */
-function saveAdminEditParty_(diary, partyId, input, now, saveId) {
-  return oncePerSave_(ADMIN_ACTOR, saveId, fingerprintOf_(String(partyId), input), 'redo', (redo, gate) => {
-    const parties = readTab_(diary, DIARY_TABS.parties);
-    const activity = readActivityTail_(diary, Infinity);
-    const lists = readTab_(diary, DIARY_TABS.lists);
-    const row = typeof partyId === 'string' && /^P\d{6,}$/.test(partyId) ? parties.rows.find((r) => text_(r.party_id) === partyId) : undefined;
-    if (!row) return fail_(NO_PARTY_MESSAGE);
-    const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, ADMIN_ACTOR, saveId);
-    if (savedRow_(saved, ADMIN_ACTOR, saveId)) return { ok: true, party: partyCardOf_(row) };
-    if (!redo && gate.pending) return { ok: false, unsure: true, message: NOT_SURE_MESSAGE, party: partyCardOf_(row) };
-    if (!input || typeof input !== 'object') return fail_('Something went wrong. Try again.');
-    const cur = partyCardOf_(row);
-    const choices = choicesFor_(lists, cur.region);
-    const name = tidyText_(input.name, LIMITS.siteName);
-    if (name === null) return fail_(`The name is too long (${LIMITS.siteName} letters at most).`);
-    if (!name) return fail_('Type the name.');
-    if (typeof input.buyerType !== 'string' || !(choices.buyerTypes.includes(input.buyerType) || input.buyerType === cur.buyerType)) return fail_('Tap a buyer type.');
-    const contactName = tidyText_(input.contactName, LIMITS.contactName);
-    if (contactName === null) return fail_(`Contact name is too long (${LIMITS.contactName} letters at most).`);
-    const tidy = tidyPhone_(input.phone);
-    if (!tidy.ok) return fail_('Check the number.');
-    if (cur.phone && !tidy.phone) return fail_("A number can be changed, not removed.");
-    const area = tidyText_(input.area, LIMITS.area);
-    if (area === null) return fail_(`Area is too long (${LIMITS.area} letters at most).`);
-    const next = { name, buyerType: input.buyerType, contactName, phone: tidy.phone, area };
-    // Someone changed a field he is changing since his form opened (what it saw is `seen`).
-    const seen = input.seen && typeof input.seen === 'object' ? input.seen : null;
-    if (seen) {
-      for (const key of /** @type {const} */ (['name', 'buyerType', 'contactName', 'phone', 'area'])) {
-        if (next[key] !== (typeof seen[key] === 'string' ? seen[key] : next[key]) && cur[key] !== seen[key]) {
-          return { ok: false, changed: true, message: PARTY_CHANGED_MESSAGE, party: cur };
-        }
-      }
-    }
-    /** @type {string[]} */
-    const changes = [];
-    /** @type {Object<string, any>} */
-    const cells = {};
-    if (next.name !== cur.name) { changes.push('Name'); cells.party_name = next.name; }
-    if (next.buyerType !== cur.buyerType) { changes.push('Buyer type'); cells.buyer_type = next.buyerType; }
-    if (next.contactName !== cur.contactName) { changes.push('Contact name'); cells.contact_name = next.contactName; }
-    if (next.phone !== cur.phone) {
-      changes.push(cur.phone ? `Phone ${cur.phone} → ${next.phone}` : `Phone added ${next.phone}`);
-      cells.contact_phone = next.phone;
-    }
-    if (next.area !== cur.area) { changes.push('Area'); cells.default_area = next.area; }
-    if (!changes.length) return fail_('Nothing to save.');
-    // The contact moves on: the old one stays as an Earlier contact (unless he says not), and a number that is main now
-    // is never also an earlier one (as on a site, spec 011).
-    if ('contact_name' in cells || 'contact_phone' in cells) {
-      const main = { name: cur.contactName, phone: cur.phone };
-      const after = { name: next.contactName, phone: next.phone };
-      if (input.keepOld !== false && (main.name || main.phone) && !samePerson_(after, main)) {
-        cells.earlier_contacts = earlierAfter_(row.earlier_contacts, main, after, dayKey_(now));
-      } else if (next.phone) {
-        const earlier = earlierWithout_(row.earlier_contacts, next.phone);
-        if (earlier !== null) cells.earlier_contacts = earlier;
-      }
-    }
-    cells.updated_at = now;
-    // A one-site customer's number is its site's number (the reverse of v2PlanParty_): the site follows, the site's old main number
-    // going to its Earlier contacts (ADR-0011) unless he says not. A customer with several sites leaves each site its own.
-    const sites = readTab_(diary, DIARY_TABS.sites);
-    const own = sites.rows.filter((r) => text_(r.party_id) === text_(row.party_id));
-    const siteRow = ('contact_phone' in cells || 'contact_name' in cells) && own.length === 1 && cur.phone && phoneText_(own[0].contact_phone) === cur.phone ? own[0] : null;
-    /** @type {Object<string, any>} */
-    const siteCells = {};
-    if (siteRow) {
-      const mainS = mainPerson_(siteRow);
-      const afterS = { name: next.contactName, phone: next.phone || cur.phone };
-      siteCells.contact_name = next.contactName;
-      siteCells.contact_phone = afterS.phone;
-      if (input.keepOld !== false && (mainS.name || mainS.phone) && !samePerson_(afterS, mainS)) {
-        siteCells.earlier_contacts = earlierAfter_(siteRow.earlier_contacts, mainS, afterS, dayKey_(now));
-      } else if (afterS.phone) {
-        const earlier = earlierWithout_(siteRow.earlier_contacts, afterS.phone);
-        if (earlier !== null) siteCells.earlier_contacts = earlier;
-      }
-      siteCells.updated_at = now;
-      changes.push('Its site follows');
-    }
-    const [ids] = activityIds_(activity, 1); // before any write
-    const edited = [rowFor_(activity.columns, textify_({
-      activity_id: ids[0], timestamp: now, rep: ADMIN_ACTOR, site_id: '', action: 'party_edited', note: changes.join('; '),
-      save_id: saveId || '', party_id: text_(row.party_id),
-    }))];
-    gate.begin({ siteId: siteRow ? text_(siteRow.site_id) : '', ids });
-    writeRowPatch_(parties, row, textify_(cells), ['contact_phone']);
-    if (siteRow) writeRowPatch_(sites, siteRow, textify_(siteCells), ['contact_phone']);
-    appendRows_(activity.sheet, edited); // last: the marker
-    return { ok: true, party: partyCardOf_({ ...row, ...cells }) };
-  });
-}
-
 /**
  * The Admin's Edit party (spec 017 §5.2). The reply carries only that customer, or { ok: false, message }.
  * @param {any} k his link code
@@ -446,7 +336,7 @@ function saveAdminEditParty_(diary, partyId, input, now, saveId) {
 function adminPageEditParty(k, partyId, input) {
   return forAdminPage_(() => {
     const { diary } = requireAdminLink_(k);
-    return withVersion_(diary, saveAdminEditParty_(diary, partyId, input, new Date(), saveIdOf_(input)).result);
+    return withVersion_(diary, saveEditParty_(diary, { admin: true }, partyId, input, new Date(), saveIdOf_(input)).result);
   });
 }
 

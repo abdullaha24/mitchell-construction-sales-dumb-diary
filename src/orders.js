@@ -860,7 +860,10 @@ function saveFixOrder_(diary, saver, orderId, input, now, saveId) {
     if (unsure) return unsure;
     if (old.status !== 'ok') return fail_(old.status === 'reopened' ? 'That order was undone: its site was moved back.' : 'That order was cancelled.');
     const lists = readTab_(diary, DIARY_TABS.lists);
-    const checked = checkOrderFields_(input, choicesFor_(lists, old.region).categories, dayKey_(now), true, old.day);
+    // (products the order already holds stay allowed even if the Admin has turned the category off in Lists since)
+    const active = choicesFor_(lists, old.region).categories;
+    const own = active.concat(old.products ? old.products.split(PRODUCTS_SEPARATOR).filter((p) => !active.includes(p)) : []);
+    const checked = checkOrderFields_(input, own, dayKey_(now), true, old.day);
     if (!checked.ok) return checked;
     /** @type {Object<string, any>} */
     const cells = {};
@@ -959,6 +962,8 @@ function saveCancelOrder_(diary, saver, orderId, input, now, saveId) {
     const unsure = unsureReply_(gate, false, () => undefined);
     if (unsure) return unsure;
     if (old.status === 'cancelled') return { ok: true, order: orderCard_(old), notice: 'That order was already cancelled.' };
+    // a `reopened` order (its Won site was moved back) still counts in a month that had already ended (S9-14): not cancelled by hand
+    if (old.status !== 'ok') return fail_('That order was undone: its site was moved back.');
     const cells = { status: 'cancelled', cancelled_at: now, updated_at: now };
     const [ids] = activityIds_(activity, 1); // before any write
     const written = textify_(cells);

@@ -332,7 +332,7 @@ test('Admin Edit details: "keep the old one" (newPerson) puts the old contact in
   assert.deepEqual([row1.contact_name, row1.contact_phone, row1.area], ['Asif', '923001234567', 'Bahria']);
 });
 
-test("Edit customer's number reaches a one-site customer's site (the old site number kept as earlier, ADR-0011); several sites keep their own", () => {
+test("Edit customer's number reaches a one-site customer's site (the old site number kept as earlier, ADR-0011); every site that carries the old number follows", () => {
   const w = world();
   const party = w.rows('Parties').find((p) => p.party_name === 'F-11 Tower');
   const input = (extra) => ({ name: party.party_name, buyerType: 'Dealer', contactName: party.contact_name, phone: '0300 5550000', area: party.default_area, keepOld: true, ...extra });
@@ -345,10 +345,105 @@ test("Edit customer's number reaches a one-site customer's site (the old site nu
   assert.equal(plain(w.s.adminPageEditParty(ADMIN, p2.party_id, { ...input({ saveId: 'editparty021' }), name: p2.party_name, contactName: p2.contact_name, area: p2.default_area, keepOld: false })).ok, true);
   const s3 = w.rows('Sites').find((s) => s.site_id === 'S000003');
   assert.deepEqual([s3.contact_phone, s3.earlier_contacts], ['923005550000', '']);
-  // two sites of one customer: each keeps its own number
+  // two sites of one customer that both carry the customer's old number: both follow it (fix round 2: one rule for both savers)
   const m = world({ sites: [site('S000001', 'RIA', 'Mall A'), site('S000002', 'RIA', 'Mall B')] });
   const mp = m.rows('Parties');
   assert.equal(mp.length, 1);
   assert.equal(plain(m.s.adminPageEditParty(ADMIN, mp[0].party_id, { name: mp[0].party_name, buyerType: 'Dealer', contactName: mp[0].contact_name, phone: '0300 6660000', area: mp[0].default_area, keepOld: true, saveId: 'editparty022' })).ok, true);
-  assert.deepEqual(m.rows('Sites').map((s) => s.contact_phone), ['923001234567', '923001234567']);
+  assert.deepEqual(m.rows('Sites').map((s) => s.contact_phone), ['923006660000', '923006660000']);
 });
+
+// ---- Spec 017 M3 fix round 2 (#1, #2): ONE Edit customer for the salesman and the Admin ----
+function editBoth(name, fn) {
+  const savers = {
+    salesman: (w) => (pid, input) => plain(w.s.repEditParty(RIA, pid, input)),
+    admin: (w) => (pid, input) => plain(w.s.adminPageEditParty(ADMIN, pid, input)),
+  };
+  for (const [who, make] of Object.entries(savers)) {
+    test(`Edit customer (${who}): ${name}`, () => fn(make, who));
+  }
+}
+const malls = () => world({ sites: [site('S000001', 'RIA', 'Mall A'), site('S000002', 'RIA', 'Mall B')] });
+const partyIn = (w) => w.rows('Parties')[0];
+const seenOf = (p) => ({ name: p.party_name, buyerType: p.buyer_type, contactName: p.contact_name, phone: p.contact_phone, area: p.default_area });
+const setParty = (w, id, cells) => {
+  const sheet = w.diary.getSheetByName('Parties');
+  const grid = sheet.getDataRange().getValues();
+  const row = grid.findIndex((r, i) => i > 0 && r[grid[0].indexOf('party_id')] === id);
+  for (const [h, v] of Object.entries(cells)) sheet.getRange(row + 1, grid[0].indexOf(h) + 1).setValues([[v]]);
+};
+const form = (p, extra) => ({ name: p.party_name, buyerType: p.buyer_type, contactName: p.contact_name, phone: '0300 6660000', area: p.default_area, seen: seenOf(p), ...extra });
+
+editBoth('a changed buyer type goes to all the customer\'s sites, a changed number to every site that carries the old number (kept as earlier)', (make, who) => {
+  const w = malls();
+  const p = partyIn(w);
+  const r = make(w)(p.party_id, form(p, { buyerType: 'Consultant', saveId: `editboth01${who}`.padEnd(14, 'x') }));
+  assert.equal(r.ok, true, r.message);
+  const sites = w.rows('Sites');
+  assert.deepEqual(sites.map((s) => s.buyer_type), ['Consultant', 'Consultant']);
+  assert.deepEqual(sites.map((s) => s.contact_phone), ['923006660000', '923006660000']);
+  assert.ok(sites.every((s) => /923001234567/.test(s.earlier_contacts)), 'the old contact is kept by default');
+  assert.match(w.rows('Parties')[0].earlier_contacts, /923001234567/);
+  const a = w.rows('Activity').slice(-1)[0];
+  assert.deepEqual([a.rep, a.action], [who === 'admin' ? 'admin' : 'RIA', 'party_edited']);
+  assert.ok(sites.every((s) => s.worked_at.getTime() === OLD.getTime()), 'never worked_at');
+});
+
+editBoth('keepOld: false keeps no earlier contact on the customer or its sites', (make, who) => {
+  const w = malls();
+  const p = partyIn(w);
+  const r = make(w)(p.party_id, form(p, { keepOld: false, saveId: `editboth02${who}`.padEnd(14, 'x') }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(w.rows('Parties')[0].earlier_contacts, '');
+  assert.ok(w.rows('Sites').every((s) => s.earlier_contacts === ''));
+});
+
+editBoth('a number the owning salesman already has on another customer is refused, in the same words', (make, who) => {
+  const w = world({ sites: [site('S000001', 'RIA', 'Mall A'), site('S000002', 'RIA', 'Mall B', { contact_phone: '923007654321' })] });
+  const parties = w.rows('Parties');
+  const p = parties.find((x) => x.party_name === 'Mall A');
+  const r = make(w)(p.party_id, form(p, { phone: '0300 7654321', saveId: `editboth03${who}`.padEnd(14, 'x') }));
+  assert.equal(r.ok, false);
+  assert.equal(r.message, 'You already have this number on Mall B.');
+});
+
+editBoth('no lost update: a field he left alone is never written; a field he changed that moved meanwhile is refused', (make, who) => {
+  const w = malls();
+  const p = partyIn(w);
+  const form0 = form(p, {});
+  // someone renamed the customer after his form opened; he changes only the number
+  setParty(w, p.party_id, { party_name: 'Renamed Elsewhere' });
+  let r = make(w)(p.party_id, { ...form0, saveId: `editboth04${who}`.padEnd(14, 'x') });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(w.rows('Parties')[0].party_name, 'Renamed Elsewhere', 'the name he did not touch is not written back');
+  assert.equal(w.rows('Parties')[0].contact_phone, '923006660000');
+  // someone else changed the contact name; he also changed it (to another value): refused with the customer as it is now
+  setParty(w, p.party_id, { contact_name: 'Moved By Someone' });
+  r = make(w)(p.party_id, { ...form0, phone: '0300 6660000', contactName: 'Mine', seen: { ...form0.seen, phone: '923006660000', name: 'Renamed Elsewhere' }, saveId: `editboth05${who}`.padEnd(14, 'x') });
+  assert.deepEqual([r.ok, r.changed], [false, true]);
+  assert.equal(r.party.contactName, 'Moved By Someone');
+});
+
+// ---- Spec 017 M3 fix round 2 (#3, #11): Fix order and Cancel order ----
+for (const who of ['salesman', 'admin']) {
+  test(`Fix order (${who}): products the order already holds stay allowed after the category is turned off; Cancel refuses a reopened order`, () => {
+    const w = world();
+    const order = w.rows('Orders').find((o) => o.rep === 'RIA');
+    // the order holds Tile Grouts; the Admin turned that category off in Lists since
+    const lists = w.diary.getSheetByName('Lists');
+    const grid = lists.getDataRange().getValues();
+    const at = grid.findIndex((r) => r[1] === 'Tile Grouts');
+    lists.getRange(at + 1, 5).setValues([[false]]);
+    w.diary.getSheetByName('Orders').getRange(w.rows('Orders').findIndex((o) => o.order_id === order.order_id) + 2, 9).setValues([['Tile Adhesives | Tile Grouts']]);
+    const fix = (input) => (who === 'admin' ? plain(w.s.adminPageFixOrder(ADMIN, order.order_id, input)) : plain(w.s.repFixOrder(RIA, order.order_id, input)));
+    const r = fix({ products: ['Tile Adhesives', 'Tile Grouts'], note: 'same products', saveId: `fixprod000${who}`.padEnd(14, 'x') });
+    assert.equal(r.ok, true, r.message);
+    assert.equal(w.rows('Orders').find((o) => o.order_id === order.order_id).products, 'Tile Adhesives | Tile Grouts');
+    // an order whose Won site was moved back (reopened) counts in a finished month: it is not cancelled by hand
+    w.diary.getSheetByName('Orders').getRange(w.rows('Orders').findIndex((o) => o.order_id === order.order_id) + 2, 12).setValues([['reopened']]);
+    const cancel = who === 'admin' ? plain(w.s.adminPageCancelOrder(ADMIN, order.order_id, { saveId: `cnlreop000${who}`.padEnd(14, 'x') })) : plain(w.s.repCancelOrder(RIA, order.order_id, { saveId: `cnlreop000${who}`.padEnd(14, 'x') }));
+    assert.equal(cancel.ok, false);
+    assert.match(cancel.message, /undone/);
+    assert.equal(w.rows('Orders').find((o) => o.order_id === order.order_id).status, 'reopened');
+  });
+}

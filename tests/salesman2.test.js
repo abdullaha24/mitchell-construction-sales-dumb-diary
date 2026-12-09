@@ -228,8 +228,9 @@ test('customers: add, edit (the sites with the old number follow), a number is n
   // "new person": the old contact stays as an earlier contact and the sites keep theirs
   r = plain(w.s.repEditParty(W.RIA, party, { name: 'Renamed', buyerType: 'Dealer', contactName: 'Bilal', phone: '0300 2222222', newPerson: true, saveId: sid() }));
   assert.equal(r.ok, true);
-  assert.equal(r.party.earlier.length, 1);
-  assert.equal(site(w, 'S000001').contact_phone, '923001234999');
+  assert.equal(r.party.earlier.length, 2, 'both earlier contacts are kept: the default is to keep the old one');
+  // (fix round 2: the old contact is kept as an earlier one AND the sites that carry the old number follow it, as for the Admin)
+  assert.equal(site(w, 'S000001').contact_phone, '923002222222');
 });
 
 test('party history: his customer\'s rows (sites and orders), 10 at a time; nothing for another salesman\'s', () => {

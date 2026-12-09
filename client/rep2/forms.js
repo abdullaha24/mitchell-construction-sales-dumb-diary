@@ -405,7 +405,7 @@ FORMS.site = drawSiteForm;
 function openEditParty(pid, entry) {
   reindex();
   var p = IX.p[pid], st = entry ? clone(entry.state) : { partyId: pid, name: p.name, buyerType: p.buyerType, contactName: p.contactName, phone: showPhone(p.phone),
-    area: p.area, newArea: '', addingArea: false, saveId: newSaveId() };
+    area: p.area, newArea: '', addingArea: false, keep: 'Yes', seen: partySeen(p), saveId: newSaveId() };
   openForm('party', st, entry);
 }
 function drawEditParty() {
@@ -416,23 +416,21 @@ function drawEditParty() {
   fPills('Buyer type', data.buyerTypes, st.buyerType, (x) => { st.buyerType = x; fChanged(); });
   fText('Contact name', st, 'contactName', { max: 60, opt: 1 });
   fPhoneCheck(fText('Contact phone', st, 'phone', { type: 'tel', mode: 'tel', max: 24 }), '', (IX.p[st.partyId] || {}).phone);
+  fPills('If the contact changes, keep the old one in Earlier contacts', ['Yes', 'No'], st.keep || 'Yes', (x) => { st.keep = x; fChanged(); });
   fAreas(st);
 }
+// What the form opened with (the server writes only what he changed from this, and refuses when the sheet moved under it)
+function partySeen(p) { return { name: p.name, buyerType: p.buyerType, contactName: p.contactName, phone: p.phone, area: p.area }; }
 function saveEditParty() {
   var st = F.st, p = IX.p[st.partyId], np = tidyPhone(st.phone);
   if (!st.name.trim()) return fProblem('Type the customer name.');
   if (!st.buyerType) return fProblem('Tap a buyer type.');
   if (st.phone.trim() && !np) return fProblem('Check the number.');
   if (p.phone && !st.phone.trim()) return fProblem("A customer's number can be changed, not removed.");
-  // A changed number (or a changed name without one) may be a new person: asked once
-  if (st.newPerson == null && (p.phone ? np && np !== p.phone : p.contactName && loose(st.contactName) !== loose(p.contactName))) {
-    return ask('Is this a new person?', [['Yes, keep the old one', () => { st.newPerson = true; saveEditParty(); }], ['No, fix the number', () => { st.newPerson = false; saveEditParty(); }]]);
-  }
   var area = areaOf(st);
-  var input = { name: st.name, buyerType: st.buyerType, contactName: st.contactName, phone: st.phone, area: area, saveId: st.saveId };
-  if (st.newPerson) input.newPerson = true;
+  var input = { name: st.name, buyerType: st.buyerType, contactName: st.contactName, phone: st.phone, area: area, keepOld: st.keep !== 'No', seen: st.seen, saveId: st.saveId };
   var patch = { name: st.name.trim(), buyerType: st.buyerType, contactName: st.contactName.trim(), phone: np || p.phone, area: area };
-  var ids = !st.newPerson && p.phone ? sitesOfParty(p.id).filter((s) => s.phone === p.phone).map((s) => s.id) : [];
+  var ids = p.phone ? sitesOfParty(p.id).filter((s) => s.phone === p.phone).map((s) => s.id) : [];
   var typed = patch.buyerType !== p.buyerType ? sitesOfParty(p.id).map((s) => s.id) : [];
   var xc = { id: 'x-' + st.saveId, x: 1, pedit: { id: p.id, patch: patch, sites: ids, typed: typed, buyerType: patch.buyerType, contact: { contactName: patch.contactName, phone: patch.phone } } };
   var replaces = F.retry, saved = clone(st);
@@ -447,7 +445,7 @@ function loose(t) { return String(t || '').toLowerCase().replace(/\s+/g, ''); }
 FORMS.party = drawEditParty;
 function openEditDetails(id, entry) {
   var s = siteById(id), st = entry ? clone(entry.state) : { siteId: id, name: s.name, buyerType: s.buyerType, contactName: s.contactName, phone: showPhone(s.phone),
-    products: s.products.slice(), area: s.area, newArea: '', addingArea: false, saveId: newSaveId() };
+    products: s.products.slice(), area: s.area, newArea: '', addingArea: false, saw: { name: s.contactName || '', phone: s.phone || '' }, saveId: newSaveId() };
   openForm('details', st, entry);
 }
 function drawEditDetails() {
@@ -473,6 +471,7 @@ function saveEditDetails() {
   }
   var area = areaOf(st);
   var input = { name: st.name, buyerType: st.buyerType, contactName: st.contactName, phone: st.phone, products: st.products, area: area, saveId: st.saveId };
+  if (st.saw) input.seen = { contact: st.saw };
   if (st.newPerson) input.newPerson = true;
   var card = clone(s);
   Object.assign(card, { name: st.name.trim(), buyerType: st.buyerType, contactName: st.contactName.trim(), phone: np || s.phone, products: st.products.slice(), area: area });
