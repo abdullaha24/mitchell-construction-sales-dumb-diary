@@ -32,8 +32,8 @@ function doGet(e) {
     // The link check only (ADR-0014): nothing else is read until the page asks for its data.
     const diary = openSalesDiary_();
     const visitor = whoIsVisiting_(code, diary);
-    // Spec 017 M3: a salesman gets the v2 page only once the sheet has been moved to v2 (the migration's last step).
-    return renderLight_(String(code), visitor.kind === 'owner', visitor.kind !== 'owner' && schemaV2_(diary));
+    // Spec 017 M3/M4: the v2 pages (salesman's and the owner's) only once the sheet is on v2 (the migration's last step).
+    return renderLight_(String(code), visitor.kind === 'owner', schemaV2_(diary));
   } catch (error) {
     // Deliberately not logged: keep it simple and keep codes out of logs.
     return renderPage_(PAGE_TEXT.error);
@@ -49,12 +49,14 @@ function doGet(e) {
  * gone, by `npm run build` (ADR-0017): `data` is the only scriptlet in them.
  * @param {string} code the visitor's own link code
  * @param {boolean} admin
- * @param {boolean} [v2] a salesman's page of the v2 model (RepPage2)
+ * @param {boolean} [v2] the sheet is on v2 (spec 017): a salesman gets RepPage2 (M3); the admin gets AdminPage2 (M4),
+ *   with this code's version and the web app's address (`v`, `u`: the "New version — tap to reload" bar's link)
  * @returns {GoogleAppsScript.HTML.HtmlOutput}
  */
-function renderLight_(code, admin, v2) {
-  const template = HtmlService.createTemplateFromFile(admin ? 'AdminPage' : v2 ? 'RepPage2' : 'RepPage');
-  template.data = JSON.stringify(admin ? { k: code, admin: true } : { k: code, kh: codeHash_(code) });
+function renderLight_(code, admin, v2 = false) {
+  const template = HtmlService.createTemplateFromFile(admin ? (v2 ? 'AdminPage2' : 'AdminPage') : (v2 ? 'RepPage2' : 'RepPage'));
+  template.data = JSON.stringify(admin ? (v2 ? { k: code, admin: true, v: APP_VERSION, u: WEB_APP_URL } : { k: code, admin: true })
+    : { k: code, kh: codeHash_(code) });
   return template.evaluate()
     .setTitle(admin ? 'Sales Diary · Admin' : 'Sales Diary')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');

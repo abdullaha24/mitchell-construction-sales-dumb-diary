@@ -1,0 +1,35 @@
+<!-- The Admin's v2 screen (spec 017 M4): inserted by the build into page.html for AdminPage2 ONLY, so a salesman's page
+     never carries any of it. page.html keeps the site screen, the Update form and the save queue (one copy for both);
+     this part adds the Daily message (spec 012), a customer, History, one small form (Edit details, Edit customer, Fix an
+     order) and the "New version" bar. Every value goes on screen with textContent, never as HTML.
+     Words on screen say "Admin", never "owner" (owner P7-7). -->
+<main id="dailyView" hidden>
+  <button class="plain" id="dailyBack">‹ Back</button>
+  <div class="btnrow" id="dailyDays"><button id="dailyPrev"></button><b id="dailyDay"></b><button id="dailyNext"></button></div>
+  <div class="pills" id="dailyRegions"></div>
+  <div id="dailyMsg" class="note" hidden></div>
+  <button class="plain" id="dailyRetry" hidden>Try again</button>
+  <pre id="dailyText" hidden></pre>
+</main>
+<main id="partyView" hidden>
+  <button class="plain" id="partyBack">‹ Back</button>
+  <div class="site-head" id="partyHead"></div>
+  <div id="partyBody"></div>
+</main>
+<main id="ahistView" hidden>
+  <button class="plain" id="ahistBack">‹ Back</button>
+  <h2 id="ahistTitle"></h2>
+  <div id="ahistBody"></div>
+  <div id="ahistMsg" class="note" hidden></div>
+  <button class="plain more" id="ahistMore" hidden>More</button>
+  <button class="plain more" id="ahistRetry" hidden>Try again</button>
+</main>
+<main id="aformView" hidden>
+  <button class="plain" id="aformBack">‹ Back</button>
+  <h2 id="aformTitle"></h2>
+  <div id="aformBody"></div>
+  <div id="aformNote" class="note error" hidden></div>
+  <button class="big" id="aformSave" style="margin-top:16px;width:100%">Save</button>
+</main>
+<main id="reviewView" hidden><div id="rvRoot" class="empty"></div></main>
+<a id="newVer" target="_top" hidden>New version — tap to reload</a>

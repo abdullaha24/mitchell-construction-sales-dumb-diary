@@ -90,9 +90,11 @@ function activitySince_(diary, start) {
   const sheet = diary.getSheetByName(tabName);
   if (!sheet) throw new Error(`The Sales Diary sheet has no '${tabName}' tab. Run Check setup.`);
   const width = Math.max(sheet.getLastColumn(), 1);
-  const found = findColumns_(sheet.getRange(1, 1, 1, width).getValues(), DIARY_HEADERS[tabName], tabName);
+  const header = sheet.getRange(1, 1, 1, width).getValues();
+  const found = findColumns_(header, DIARY_HEADERS[tabName], tabName);
   if (!found.ok) throw new Error(found.message);
   const c = found.columns;
+  addV2Columns_(header[0], tabName, c); // (party_id, order_id: the v2 admin's feed)
   /** @type {MonthMove[]} */
   const moves = [];
   for (let bottom = sheet.getLastRow(); bottom >= 2;) {
@@ -138,6 +140,8 @@ function moveOf_(get, when) {
     note: text_(get('note')),
     followUp: dayText_(get('next_followup')),
     saveId: text_(get('save_id')),
+    orderId: text_(get('order_id')),
+    partyId: text_(get('party_id')),
   };
 }
 
@@ -227,7 +231,7 @@ function adminDataFor_(diary, linked, now) {
         // A Won card of the v2 sheet is the WIN's: its Rs. and Cash / Credit, and its salesman and region (the credit stays with
         // who won it after a hand-over, ADR-0018), so the Team tab and the region bars add up as the summaries and the Daily message do.
         card: { ...card, ...(win ? { value: win.value, terms: win.terms } : {}), rep: win && win.rep ? win.rep : tidyCode_(r.rep), region: win && win.region ? win.region : text_(r.region),
-          snoozes: siteSnoozes[card.id] || 0, closed },
+          snoozes: siteSnoozes[card.id] || 0, closed, ...adminV2Facts_(r) },
         when: isDate_(r.created_at) ? r.created_at.getTime() : 0,
         row: r._row,
       };
@@ -236,7 +240,7 @@ function adminDataFor_(diary, linked, now) {
     .sort((a, b) => b.when - a.when || b.row - a.row)
     .map((x) => x.card);
 
-  return {
+  const out = {
     ok: true,
     admin: true,
     today,
@@ -262,6 +266,10 @@ function adminDataFor_(diary, linked, now) {
       : orderMoves.filter((m) => m.site in repOf).map((m) => ({ site: m.site, rep: repOf[m.site], value: m.value, day: dayKey_(m.when) })),
     rules: pageRules_(),
   };
+  // Spec 017 M4: on the v2 sheet the v2 admin screen's own parts (adminv2.js): Today's feed with orders, the habits and
+  // clashes of Red flags, the pick-lists, the orders no site card carries.
+  if (allOrders) Object.assign(out, adminV2Extras_(diary, { sites, moves, todays, allOrders, counted: counted || [], winOf, kept, now, month, today, names, lists }));
+  return out;
 }
 
 /**
@@ -283,7 +291,7 @@ function pairedContact_(before, m) {
 function adminPageLoad(k) {
   return forAdminPage_(() => {
     const { diary, linked } = requireAdminLink_(k);
-    return adminDataFor_(diary, linked, new Date());
+    return withVersion_(diary, adminDataFor_(diary, linked, new Date()));
   });
 }
 
@@ -300,7 +308,7 @@ function adminPageUpdateSite(k, siteId, input) {
     const { diary } = requireAdminLink_(k);
     // + New order is the salesman's own (spec 015): never from the admin's link.
     if (input && typeof input === 'object' && input.order) return { ok: false, message: ADMIN_NO_ORDER_MESSAGE };
-    return saveUpdate_(diary, { admin: true }, siteId, input, new Date(), saveIdOf_(input)).result;
+    return withVersion_(diary, saveUpdate_(diary, { admin: true }, siteId, input, new Date(), saveIdOf_(input)).result);
   });
 }
 
@@ -318,6 +326,6 @@ const ADMIN_NO_ORDER_MESSAGE = 'A new order is added from the salesman\'s own pa
 function adminPageSaveStatus(k, saveIds, since) {
   return forAdminPage_(() => {
     const { diary } = requireAdminLink_(k);
-    return { ok: true, ...landedSaves_(ADMIN_ACTOR, saveIds, diary, since, new Date()) };
+    return withVersion_(diary, { ok: true, ...landedSaves_(ADMIN_ACTOR, saveIds, diary, since, new Date()) });
   });
 }

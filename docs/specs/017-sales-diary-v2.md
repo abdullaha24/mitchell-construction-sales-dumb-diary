@@ -524,5 +524,76 @@ No answer are chips there (a one-tap "Met" would be the empty push the rules exi
 (site and customer), Edit customer / Edit details, Fix / Cancel order, + Order (picker with his 5 latest, which site won or Direct /
 repeat, order day), + Site (customer picker, "Use existing: …" at once).
 
-**Size:** `RepPage2.html` is about 88 KB against the 65,000 B aim (pin 91,000): the shared save queue, sync and summary code (about 25 KB
+**Size:** `RepPage2.html` is 97,665 B after fix round 1 against the 65,000 B aim (pin 99,000; before fix round 1 about 88 KB): the shared save queue, sync and summary code (about 25 KB
 of source), `client/rep2/` (about 70 KB of source), 13 KB of styles and the 5.7 KB logo. The v18 page is 77 KB.
+
+## 10. M4 as built (Admin's v2 screen, 2026-12-09)
+
+**Where this section and §5 / §6 disagree, this section wins.** Built as its own page, `client/admin2/` → `dist/AdminPage2.html`;
+`doGet` serves it to the owner's link **only when `schema_version` = 2** (else the v17 `AdminPage.html`, unchanged). It reuses
+`client/shared/` (site screen, Update form, save queue, summaries) and the v17 Daily message module (`client/admin/daily.js`).
+
+- **Tabs** (phone and laptop, same tabs; wider layout from 900 px): **Today** (per salesman *real work* — new site, Update / stage move,
+  order — apart from *snoozes* and other edits; the idle banner counts real work only, "(only snoozes)"; feed with orders, fixes, cancels,
+  new customers; Daily message unchanged), **Search**, **Red flags**, **Team** (v17 Team + each salesman's last save day = the old Plan
+  tab, + Repeat orders), **Summary** (opens the shared summary screen; WhatsApp share, ‹ Prev / Next ›).
+- **Search**: `adminPageSearchIndex` is fetched when Search (or a customer) is first needed and kept (asked again after Refresh or 5 min).
+  Matches customers / sites / orders on names, contact names, phones (also earlier contacts), area, products, notes; Urdu works. Pills as
+  selects: Salesman · Region · Stage · Buyer type · Product. Results grouped Customers / Sites / Orders (6 each, "Show all").
+- **Red flags** (pills with the number each list holds): **Late** (oldest first; no date counts), **Going cold** (Sample / Quote, no real
+  update ≥ 7 days), **Zombies** (open, `push_count` ≥ 3), **Habits**, **Clashes & missing**. Habits (this month, per salesman, numbers in
+  plain words): `direct` = more than 75% of **at least 3** orders (all counted orders, `source = direct`; the minimum is my call: one order
+  of the month is not a habit); `noLost` = ≥ 14 distinct days of real work and no Lost move; `snooze` = snoozes > real updates (new site,
+  stage move, Update, order). Clashes: one number on **open** sites of ≥ 2 salesmen, main or earlier contact (stand-in numbers ignored),
+  Admin only; plus open sites with no number. No Rs. 5,000, Ugrahi or invoiced flags.
+- **Customer screen** (Party) and **site screen** for the Admin: Call / WhatsApp, Earlier contacts, open sites, orders (Fix / Cancel
+  order), closed sites, **History** (everyone's rows with who; 15 a page, More), **Edit customer**, **Edit details**, the existing Admin Update.
+  Reassign / Links stay in the Sheets menu; no nudges.
+- **Saves**: Update is the queue as in v17. Edit details, Edit customer, Fix and Cancel are **direct calls** (not queued) under one save ID
+  that changes with every edit; no signal keeps the ID (a resend is never run twice); a refusal, "changed a moment ago" and "Not sure it
+  was saved" show under the button with the record as the sheet has it. All follow the M1 rules (reads and IDs first, `gate.begin`, writes,
+  the `Activity` row last, `save_id` on every row). Edit details is `saveDetails_` run as `{ admin: true }` (any site; `Activity.rep` =
+  `admin`; never `worked_at`); Edit customer is `saveAdminEditParty_` (renamed from `saveEditParty_` when M3, whose salesman's Edit customer has that name, was merged) (`party_edited`; the old contact goes to Earlier contacts unless "No").
+- **Public functions** (all `requireAdminLink_` inside `forAdminPage_`): `adminPageLoad` (v2 parts when on v2), `adminPageSearchIndex`,
+  `adminPageSiteHistory`, `adminPagePartyHistory`, `adminPageEditSite`, `adminPageEditParty`, `adminPageFixOrder`, `adminPageCancelOrder`,
+  plus `adminPageUpdateSite`, `adminPageSaveStatus`, `adminPageSummary`, `adminPageDaily` (§6's list; the allow-list is 36).
+- **Version bar**: `APP_VERSION` in `src/config.js`; `doGet` puts it in the v2 admin page (`v`) with the web app address (`u`); every v2
+  reply carries `appVersion`; a differing one shows "New version — tap to reload" (`target="_top"`) once the queue is empty.
+- **Size**: `AdminPage2.html` measured **107,000 bytes** against the 85,000 aim (v17 admin page 88,013): the new tabs add about 19 KB
+  minified on top of a shared base that is already the whole of v17. Pinned at 110,000. Cutting it needs the shared salesman-only modules
+  split out of the admin build (M5 / cutover, with the laptop code on demand per §8.2.9).
+- Cards of the Admin's lists gain `party` and `push` on the v2 sheet; this month's `orders` list also holds a customer's orders with no site.
+
+## 11. M5 as built (the laptop Review + M4 polish, 2026-12-09)
+
+**Where this section and §5.3 / §10 disagree, this section wins.** The allow-list is 38 (§6 plus `adminPageReview`, `adminPageReviewCode`).
+
+**M4 polish.** (1) Search results are compact two-line scan rows with no buttons (Call / WhatsApp stay on the customer and site screens), ≥ 8 per
+844 px screen, the found text marked: Customers `Name · type` / `AUR · North · 0300 …4567 · 3 orders · Rs. 425,000`; Sites `Name · stage · follow-up (red when late)` /
+`AUR · customer · area`; Orders `Rs. 110,000 Cash · Wed 9 Dec` / `AUR · customer · site · products`. Ten rows per group, then "Show all". (2) Today's feed is
+one list, newest first across everyone (`feedOf_` sorts by the time of each save; a `contact` row stays with its save). (3) Size: the admin pages' script is built with
+`ADMIN` fixed to `true` and unused top-level code removed (`shakeScript` in `scripts/build.js`: v17 admin 88,013 → 86,514); the Review's code is **not in any page**.
+`AdminPage2.html` is **109,700 B** (aim 85,000 **not met**; gzip ≈ 39,700): the rest is the shared salesman half (New Site form, areas, snooze, drafts, the form markup)
+that the site screen and save queue are entangled with; cutting it needs the shared modules split by marker (not done: shared files are being changed for the salesman's v2).
+Pinned at 111,000; 112,500 after merging M3 (111,370 measured: the shared save queue grew).
+
+**Review (≥ 900 px).** The Summary tab opens the Review; the tabs stay. The page asks `adminPageReviewCode` (the built `dist/ReviewCode.html`, ≤ 30,000 B, about 9,000 gzip)
+and `adminPageReview(k, period)` together; a phone never asks for either. One reply holds every scope (Team, North / Center / South, each salesman), so changing scope, Prev / Next
+and the scorecard need no trip. The phone Summary's own reply (`adminPageSummary`) is fetched too: Share on WhatsApp / Copy send its text for the period and scope, and its
+cards open the lists. Numbers are `summary.js`'s facts, so they equal the phone Summary's; Review adds only what it has no number for:
+- **Period** This week · Last week · This month · Last month; **deltas** against the period before: for a running period the **same number of days** of the one before ("last week, same days"),
+  for a finished one the whole one before. Up / down with the whole %, nothing before = "new" (never ∞), equal = "no change". Lost going up is red.
+- **KPI strip** Worked · New sites · Samples · Quoted (count, Rs.) · Won (count, Rs.; the phone's Won: sites won, Rs. including repeat orders) · Lost; target bar (months only).
+- **Scorecard** per salesman under his region's subtotal, Team last, sortable on every column (inside each region): **Days worked** = days with real work (a snooze-only day is not one);
+  Sites worked; **Pipe %** = share of won Rs. from `pipeline` orders; Quotes; Won Rs.; Target % (months); Zombies (open sites pushed ≥ 3 times now); Snoozes / real updates.
+- **Funnel** New leads → Samples → Quoted → Won (pipeline), % of new leads (counted in the period, not followed one by one); "+ N direct / repeat orders · Rs." apart.
+- **Product mix** (S17-8): an order with several categories counts, with its full Rs., under each; "Not tagged" for none; open Rate Quoted Rs. by category (now). Footnote on screen.
+- **Lost reasons** count and quoted Rs. lost per reason.
+- **Drawer** (right, 500 px): any tile, funnel step, product, reason or scorecard cell opens its list; a row opens the site (facts, pushes, cold days, follow-up, **Timeline** from
+  `adminPageSiteHistory` / `adminPagePartyHistory`, the customer's other sites and orders, Edit details, Open site screen) or the customer. The page behind keeps its scroll. Esc, ✕ and the
+  browser's Back close it. Edit details / Edit customer / Open site screen go full screen and come back to the Review with the drawer on the record as it is now (Back steps are kept).
+- The word "pipeline" appears only on this screen (the Admin asked for it).
+
+**Deviation:** Edit details runs in the existing full-screen form (then returns), not inline in the drawer.
+
+**After merging M3 with M4 / M5 (2026-12-09):** the allow-list is **43** (§9's 34 + the 9 admin ones of §10 / §11). One `APP_VERSION` (`src/config.js`, `'19.2'`) serves both v2 pages: the build puts it into `RepPage2`, `doGet` gives it to `AdminPage2`. `doGet` picks `RepPage2` / `AdminPage2` only when the sheet is on v2. Only the admin builds are tree-shaken with `ADMIN` = `true`.

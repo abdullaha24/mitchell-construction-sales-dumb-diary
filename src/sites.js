@@ -813,7 +813,7 @@ function anySiteRow_(sites, siteId) {
  */
 function replyCard_(saver, row) {
   const card = 'admin' in saver ? cardOf_(row) : repCardOf_(row);
-  return 'admin' in saver ? { ...card, rep: tidyCode_(row.rep), region: text_(row.region) } : card;
+  return 'admin' in saver ? { ...card, rep: tidyCode_(row.rep), region: text_(row.region), ...adminV2Facts_(row) } : card;
 }
 
 /**
@@ -1034,35 +1034,63 @@ function contactRow_(activity, id, now, by, siteId, note, saveId) {
  * (`seen.contact`); `newPerson` ("Yes, keep the old one") moves the main contact to Earlier
  * contacts and writes a `contact` row (plus a `details` row only if other fields changed).
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
- * @param {{ rep: string, region: string }} salesman
+ * @param {Saver} saver a salesman (his own sites only) or the admin (spec 017 M4: any site, `Activity.rep` = `admin`)
  * @param {any} siteId
  * @param {any} input what the page sent
  * @param {Date} now
  * @param {string} saveId
  * @returns {SaveOutcome} result: { ok: true, site, warning, areas? } or { ok: false, message }
  */
-function saveDetails_(diary, salesman, siteId, input, now, saveId) {
-  return oncePerSave_(salesman.rep, saveId, fingerprintOf_(siteId, input), 'redo', (redo, gate) => {
+function saveDetails_(diary, saver, siteId, input, now, saveId) {
+  const admin = 'admin' in saver;
+  const key = 'admin' in saver ? ADMIN_ACTOR : saver.rep;
+  return oncePerSave_(key, saveId, fingerprintOf_(siteId, input), 'redo', (redo, gate) => {
     const sites = readTab_(diary, DIARY_TABS.sites);
     const activity = readActivityTail_(diary, Infinity);
     const lists = readTab_(diary, DIARY_TABS.lists);
-    const row = hisRow_(sites, siteId, salesman.rep);
+    const row = 'admin' in saver ? anySiteRow_(sites, siteId) : hisRow_(sites, siteId, saver.rep);
+    // (the admin's Edit details, spec 017 M4: any site; its salesman and region are the row's, its rows say `admin`)
+    const salesman = 'admin' in saver ? { rep: tidyCode_(row.rep), region: text_(row.region) } : saver;
+    const reply = (/** @type {Object<string, any>} */ r) => (admin ? adminReplyCard_(diary, saver, r, now) : repCardOf_(r));
     const before = currentSiteOf_(row);
-    const checked = checkDetails_(input, before, choicesFor_(lists, salesman.region));
-    const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, salesman.rep, saveId);
-    if (savedRow_(saved, salesman.rep, saveId)) {
+    // The Admin's form (spec 017 M4 fix round 1) says which fields he TOUCHED (`touched`: name, buyerType, products, area, contact) and
+    // what he SAW (`seen`): the others are left as the sheet has them now, so a salesman's edit made meanwhile is never written back.
+    const touched = Array.isArray(input && input.touched) ? /** @type {string[]} */ (input.touched) : null;
+    const asked = touched ? {
+      ...input,
+      ...(touched.includes('name') ? {} : { name: before.name }),
+      ...(touched.includes('buyerType') ? {} : { buyerType: before.buyerType }),
+      ...(touched.includes('products') ? {} : { products: before.products }),
+      ...(touched.includes('area') ? {} : { area: before.area, newArea: '' }),
+      ...(touched.includes('contact') ? {} : { contactName: before.contactName, phone: before.phone }),
+    } : input;
+    const checked = checkDetails_(asked, before, choicesFor_(lists, salesman.region));
+    const saved = redo ? { ...activity, rows: [] } : savedRows_(activity, key, saveId);
+    if (savedRow_(saved, key, saveId)) {
       // Fix round 2: sent again with fields that differ from the site now (he edited the retry): he is told.
       const edited = checked.ok && (checked.changes.length > 0 || checked.other.length > 0);
-      return { ok: true, site: repCardOf_(row), warning: noWarning_(), ...(edited ? { notice: ALREADY_SAVED_MESSAGE } : {}) };
+      return { ok: true, site: reply(row), warning: noWarning_(), ...(edited ? { notice: ALREADY_SAVED_MESSAGE } : {}) };
     }
-    const unsure = unsureReply_(gate, redo, () => repCardOf_(row));
+    const unsure = unsureReply_(gate, redo, () => reply(row));
     if (unsure) return unsure;
     if (!checked.ok) return checked;
     const fields = checked.fields;
+    if (touched && input.seen && typeof input.seen === 'object') {
+      // a field he touched that someone changed since his form opened (and that he is not setting to what it now is) is refused
+      const seen = input.seen;
+      const now1 = { name: before.name, buyerType: before.buyerType, area: before.area, products: before.products.join(PRODUCTS_SEPARATOR) };
+      const next1 = { name: fields.name, buyerType: fields.buyerType, area: fields.area, products: fields.products.join(PRODUCTS_SEPARATOR) };
+      for (const f of /** @type {const} */ (['name', 'buyerType', 'area', 'products'])) {
+        const was = f === 'products' ? (Array.isArray(seen.products) ? seen.products.join(PRODUCTS_SEPARATOR) : undefined) : seen[f];
+        if (touched.includes(f) && typeof was === 'string' && was !== now1[f] && next1[f] !== now1[f]) {
+          return { ok: false, changed: true, message: CHANGED_MESSAGE, site: reply(row) };
+        }
+      }
+    }
     const next = { name: fields.contactName, phone: fields.phone };
     const nowMain = { name: before.contactName, phone: before.phone };
     if (contactMovedUnder_(input.seen, nowMain) && !sameMain_(next, nowMain)) {
-      return { ok: false, changed: true, message: CHANGED_MESSAGE, site: repCardOf_(row) };
+      return { ok: false, changed: true, message: CHANGED_MESSAGE, site: reply(row) };
     }
     let warning = { team: false, mine: /** @type {string[]} */ ([]) };
     if (fields.phone && fields.phone !== before.phone) {
@@ -1091,7 +1119,7 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
       const earlier = earlierWithout_(row.earlier_contacts, fields.phone);
       if (earlier !== null) cells.earlier_contacts = earlier;
     }
-    const by = asText_(salesman.rep);
+    const by = asText_(key);
     const rows = changes.length ? [rowFor_(activity.columns, {
       activity_id: firstId, timestamp: now, rep: by, site_id: siteId, action: 'details', note: asText_(changes.join('; ')),
       save_id: asText_(saveId || ''), ...(v2 ? v2.activity : {}),
@@ -1100,12 +1128,12 @@ function saveDetails_(diary, salesman, siteId, input, now, saveId) {
       rows.push(contactRow_(activity, rows.length ? secondId : firstId, now, by, siteId,
         contactNote_(next, main, false), saveId));
     }
-    if (v2 && v2.extra) rows.push(...v2.extraRows(ids.slice(ids.length - v2.extra), salesman.rep, siteId));
+    if (v2 && v2.extra) rows.push(...v2.extraRows(ids.slice(ids.length - v2.extra), key, siteId));
     gate.begin({ siteId: text_(row.site_id), ids });
     writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
     appendRows_(activity.sheet, rows); // last: the marker
     return {
-      ok: true, site: repCardOf_({ ...row, ...cells }), warning,
+      ok: true, site: reply({ ...row, ...cells }), warning,
       ...(fields.newArea ? { areas: areasAfter_(lists, salesman, area) } : {}),
     };
   });

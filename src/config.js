@@ -94,12 +94,13 @@ const SCHEMA_KEY = 'schema_version';
 const SCHEMA_V2 = '2';
 
 /**
- * The version of the salesman's v2 page this server goes with (spec 017 §8.2.7a). Every salesman reply carries it
- * once the sheet is on v2; a page built with another one shows "New version — tap to reload". Bump it with any
- * change to `client/rep2/` (or what it shares) that must reach open phones; `npm run build` puts it into the page
- * and a test checks the built page has this one.
+ * The version of the v2 pages this code serves (spec 017 §8.2.7, §8.2.7a). `npm run build` puts it into the salesman's
+ * v2 page; the v2 admin page gets it from `doGet` (as `data.v`). Every v2 reply carries it as `appVersion`: a page whose
+ * own version differs is an old one and shows "New version — tap to reload" once its queue is empty. Bump it with any
+ * change to `client/rep2/`, `client/admin2/` (or what they share) that must reach open pages; a test checks the built
+ * salesman's page has this one.
  */
-const APP_VERSION = '19.1';
+const APP_VERSION = '19.2';
 
 /** A site pushed this many times with no progress is a "zombie": he is asked before another push (S17-3). */
 const ZOMBIE_PUSHES = 3;

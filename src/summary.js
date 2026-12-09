@@ -118,7 +118,8 @@ function summaryPeriod_(period, now) {
 /**
  * A site as a summary sees it now: its card, its current salesman (`Sites.rep`) and region cell,
  * its place in his list (newest first, as on his page) and when it was added (ms, `at`).
- * @typedef {SiteCard & { rep: string, region: string, order: number, at: number }} SummarySite
+ * `orderSite`: only on such a name-only row, the order's real site ID, for the Admin's Review (a salesman's summary never sends it).
+ * @typedef {SiteCard & { rep: string, region: string, order: number, at: number, orderSite?: string }} SummarySite
  */
 /**
  * A site's results in the period, which count for its **current** salesman (`Sites.rep`, P7-1); a win
@@ -126,7 +127,7 @@ function summaryPeriod_(period, now) {
  * `quote`: the Rs. of the latest move to Rate Quoted in the period, or null if none.
  * @typedef {{
  *   site: SummarySite, rep: string, sample: boolean, quote: number | null,
- *   won: { value: number, terms: string } | null, lost: { value: number, reason: string } | null,
+ *   won: { value: number, terms: string, source?: string } | null, lost: { value: number, reason: string } | null,
  * }} SiteResult
  */
 /**
@@ -280,11 +281,11 @@ function addOrderResults_(orders, period, byId, results, repeats) {
     const site = real && real.rep === o.rep ? real : /** @type {SummarySite} */ ({
       id: '', name: (real && real.name) || o.partyName || o.site || o.id, stage: summaryStages_().won, value: o.value, terms: o.terms,
       lostReason: '', followUp: '', phone: '', buyerType: '', contactName: '', products: [], area: '', note: '', created: '',
-      worked: '', noteDay: '', rep: o.rep, region: o.region, order: 1e9, at: 0,
+      worked: '', noteDay: '', rep: o.rep, region: o.region, order: 1e9, at: 0, orderSite: o.site,
     });
     if (o.source === 'repeat') repeats.push({ site, rep: o.rep, value: o.value, terms: o.terms, day: o.day });
     else if (o.source === 'pipeline' || o.source === 'direct') {
-      results.push({ site, rep: o.rep, sample: false, quote: null, won: { value: o.value, terms: o.terms }, lost: null });
+      results.push({ site, rep: o.rep, sample: false, quote: null, won: { value: o.value, terms: o.terms, source: o.source }, lost: null });
     }
   }
 }
@@ -964,7 +965,7 @@ function repSummary(k, period) {
 function adminPageSummary(k, period, since) {
   return forAdminPage_(() => {
     const { diary } = requireAdminLink_(k);
-    return teamSummaryFor_(diary, period, new Date(), since);
+    return withVersion_(diary, teamSummaryFor_(diary, period, new Date(), since));
   });
 }
 

@@ -3,6 +3,11 @@
 > Updated 2026-12-09, session 13. **Every session: read this first, and update it before you
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
+## M5 built (2026-12-09, worktree `worktree-agent-aac1b7be88ee10156`, on top of M4): the Admin's laptop Review + M4 polish
+See spec 017 §11. New: `src/review.js` (`adminPageReview`, `adminPageReviewCode`; allow-list 38), `client/review/` (built to `dist/ReviewCode.html`, fetched at ≥ 900 px only),
+compact Search rows, newest-first Today feed, `shakeScript` in the build. `AdminPage2.html` 109.7 KB (aim 85 KB not met: needs the shared salesman half split out). NOT merged / pushed / deployed.
+Still to do for cutover: cold review, merge with the salesman v2 (M3), owner OK for the live `menuMigrateV2`, push + `update-deployment`, live check.
+
 ## Where we are
 **Live: deployment version 18** (2026-12-09, session 13: spec 017 **M1** — built pages, faster saves,
 never-guess save recovery; 6 review rounds), same address since phase 1. Launched to the 7 salesmen
@@ -66,7 +71,8 @@ owner OK first**):
      `Orders`, and exact rupee-parity + idempotency unit tests.
    - **STOP before running `menuMigrateV2` on the live sheet**: get owner OK when M2–M5 are ready to cut over
      (or run additive M2 schema setup with owner OK).
-3. **M3 — Salesman v2 (BUILT 2026-12-09 on a worktree branch; not merged; cold review pending; see spec 017 §9):** `client/rep2/` -> `RepPage2.html` (served only when `schema_version` = `2`), `src/outcome.js`, `src/partysave.js`, `src/salesman2.js`, the "New version" bar on the v18 page. Allow-list 35. 98 KB (aim 65; fix round 1 added the shared rule, queue2, notes, totals; design pass 2026-12-09: dense cards, one action row, compact order rows, Cancel inside Fix, thousands separators in Rs. boxes). Deploy M3 BEFORE the migration so open phones get the bar; then migrate (owner OK). Original list:
+   **M4 — BUILT (worktree builder, 2026-12-09; not merged, not deployed):** the Admin's v2 screen as its own page `client/admin2/` → `dist/AdminPage2.html`, served to the owner's link only when `schema_version` = 2; `src/adminv2.js` (+ `saveDetails_` run as the admin in `sites.js`); 7 new public functions (allow-list 36); `APP_VERSION` + version bar; tests `adminv2.test.js`, `browser/admin2.check.js` (390 / 1280 px, in `check:browser`). Details and my calls (Habits minimum 3 orders; Clashes over open sites; direct saves for edits): spec 017 §10. `AdminPage2.html` is 107 KB vs the 85 KB aim (pin 110,000). Merge notes: `APP_VERSION` is in `config.js` (the salesman builder may add the same: keep one); `menu.test.js` list/count; `webapp.js` `renderLight_` and `doGet`.
+3. **M3 — Salesman v2 (BUILT 2026-12-09; fix round 1 done; merged with M4/M5 on its branch; see spec 017 §9):** `client/rep2/` -> `RepPage2.html` (served only when `schema_version` = `2`), `src/outcome.js`, `src/partysave.js`, `src/salesman2.js`, the "New version" bar on the v18 page. Allow-list 43 after the M3 + M4/M5 merge. 97.7 KB (aim 65; fix round 1 added the shared rule, queue2, notes, totals; design pass 2026-12-09: dense cards, one action row, compact order rows, Cancel inside Fix, thousands separators in Rs. boxes). Deploy M3 BEFORE the migration so open phones get the bar; then migrate (owner OK). Original list:
    - 4 tabs: `Today's Chase` (strictly Overdue + Due Today, **no route planning/area filter** per `S17-4`),
      `Pipeline`, `Parties` + `Party Profile`, `Orders` (chronological order book).
    - Header actions: `+ Order` (2-tap existing Party picker) & `+ Site`; pure offline Outcome-first
