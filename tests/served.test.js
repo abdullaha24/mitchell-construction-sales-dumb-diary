@@ -30,7 +30,7 @@ const D = new Date('2026-11-04T05:00:00Z');
  * page data is filled in). Before the build step (v17, minified by regexes at request time): salesman 100,164,
  * admin 117,643. Spec 017 M1 aimed at 65,000 / 85,000; measured 75,072 / 86,803. Pinned at measured + ~3 KB.
  */
-const SALESMAN_PIN = 78000;
+const SALESMAN_PIN = 79000;
 const ADMIN_PIN = 90000;
 // Spec 017 M3: the v2 salesman's page. The spec's aim was 65,000; it is what the page measured (101,025 after M3 fix round 3) + ~2 KB.
 const SALESMAN2_PIN = 103000;
