@@ -814,7 +814,7 @@ test('spec 017 fix round 6: opening a dead save: a form gets a NEW save ID (a ne
   const stored = {};
   const retry = new Function('newSaveId', 'saveQueue', 'openSnooze', 'showForm', 'showSite', 'repOrder', 'problemHere', 'calls', 'data', 'ADMIN', 'repKeep', 'redraw', 'removeEntry',
     'siteById', 'store', 'DRAFT_KEY', 'updKey', 'rebased', 'stored', 'fetchStored',
-    `var retrying = null;\n${pageFunction('retry')}\nreturn retry;`)(() => `new${++n}`, () => calls.push('saved'), () => {}, (...a) => calls.push(`form ${a[0]}`), (...a) => calls.push(`site ${a[0]}${a[1] ? ' with entry' : ''}`),
+    `var retrying = null; var hooks = {};\n${pageFunction('retry')}\nreturn retry;`)(() => `new${++n}`, () => calls.push('saved'), () => {}, (...a) => calls.push(`form ${a[0]}`), (...a) => calls.push(`site ${a[0]}${a[1] ? ' with entry' : ''}`),
     () => calls.push('order form'), (t) => calls.push(`problem: ${t}`), calls, data, false, () => calls.push('kept'), () => {}, (e) => calls.push(`removed ${e.id}`),
     (id) => ({ id }), (key, value) => { stored[key] = value; }, 'D', (id) => `D.update.${id}`, (st, site) => ({ ...st, saveId: 'rebased', on: site.id }), stored, (key) => stored[key] || null);
   // a dead EDIT form: new ID
@@ -858,4 +858,17 @@ test('spec 017 fix round 6: opening a dead save: a form gets a NEW save ID (a ne
   calls.length = 0;
   retry({ ...plain1, message: 'Not sure it was saved. Open it to check.' });
   assert.deepEqual(calls[1], 'problem: Not sure it was saved. Open it to check.');
+});
+
+test('spec 017 M3: a save with no site card (an order, a customer) never touches his list of sites; the page puts it on screen', () => {
+  const seen = [];
+  const data = { sites: [{ id: 'S1', name: 'old' }] };
+  const showCard = new Function('data', 'sum', 'hooks', 'clone', 'entryFor', `${pageFunction('showCard')}\nreturn showCard;`)(
+    data, { c: {} }, { x: (card) => seen.push(card.id) }, (x) => JSON.parse(JSON.stringify(x)), () => null);
+  showCard({ id: 'x-1', x: 1, order: { id: 'new-1' } });
+  assert.deepEqual(data.sites, [{ id: 'S1', name: 'old' }]);
+  assert.deepEqual(seen, ['x-1']);
+  showCard({ id: 'S1', name: 'new' });
+  assert.deepEqual(data.sites, [{ id: 'S1', name: 'new' }]);
+  assert.deepEqual(seen, ['x-1'], 'a site card goes the old way');
 });

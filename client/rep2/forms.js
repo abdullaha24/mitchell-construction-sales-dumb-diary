@@ -104,9 +104,9 @@ function areaOf(st) { return st.addingArea ? st.newArea.trim() : st.area; }
 function openForm(kind, st, entry, same) {
   if (dead) return;
   if (!same) pushScreen();
-  F = { kind: kind, st: st, retry: entry || null };
-  if (!F.st.saveId) F.st.saveId = newSaveId();
-  cur = () => { openForm(kind, F.st, F.retry, 1); };
+  var f = F = { kind: kind, st: st, retry: entry || null };
+  if (!f.st.saveId) f.st.saveId = newSaveId();
+  cur = () => { openForm(kind, f.st, f.retry, 1); };
   showOnly('form');
   drawForm();
 }

@@ -139,6 +139,8 @@ function random(seed) {
           }
           return 1;
         }, [kind, rnd.int(1000)]);
+        // (a form that stayed open because it was refused: he goes Back, as he would)
+        await page.evaluate(() => { if (screen === 'form') goBack(); });
         await page.waitForTimeout(80 + (done ? rnd.int(200) : 0));
         if (fate === 'offline') { await page.waitForTimeout(150); await page.evaluate(() => { window.__offline = false; }); }
       }

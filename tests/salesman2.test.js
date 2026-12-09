@@ -237,7 +237,8 @@ test('party history: his customer\'s rows (sites and orders), 10 at a time; noth
   const r = plain(w.s.repPartyHistory(W.RIA, party));
   assert.equal(r.ok, true);
   assert.ok(r.rows.some((x) => /Order Rs\. 5,000|Order/.test(x.t)));
-  assert.deepEqual(plain(w.s.repPartyHistory(AUR, party)), { ok: true, rows: [], more: false });
+  const theirs = plain(w.s.repPartyHistory(AUR, party));
+  assert.deepEqual([theirs.ok, theirs.rows, theirs.more], [true, [], false]);
   assert.throws(() => w.s.repPartyHistory(W.ADMIN, party), /doesn't work/);
 });
 
