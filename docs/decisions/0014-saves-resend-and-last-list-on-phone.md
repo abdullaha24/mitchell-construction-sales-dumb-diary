@@ -18,8 +18,8 @@ on a weak signal the app shows a blank white screen for about 10 seconds before 
    Before each resend the page asks `repSaveStatus`, which checks the 6-hour cache and then a new
    `Activity.save_id` column, so a save that landed is never run twice, however late the resend.
    (Spec 017: found by reading that column alone, in any row order. A save that began writing and never
-   finished leaves a durable `pending:` Script Property; its retry is never run again, it is told "Not sure"
-   with the site as the sheet has it, and the form then gets a new save ID.)
+   finished leaves a durable `pending:` Script Property: a save that began writing and then failed is never run
+   again under its ID; he is shown the site as the sheet has it and saves again if needed.)
    A red banner counts saves that failed at least once. This replaces P3-3.
 2. `doGet` sends a **light page with no data** (logo, "Opening your diary…"); the page then loads
    its data with `repLoad` (the admin's page likewise). Today the data is built into the page, so

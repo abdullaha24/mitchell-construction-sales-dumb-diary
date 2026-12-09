@@ -252,7 +252,7 @@ function partyCreatedRow_(activity, id, now, by, siteId, party, saveId) {
  * entry. Then, in this order: `writeFirst` (a new party's row; a lone site's number moving its customer's main
  * number: idempotent), the site, `writeLast` (the order), and **the `Activity` rows last**: they are the marker, so
  * "marker found" means everything landed, and a pending entry with no marker means "Not sure" (M1 fix round 4:
- * nothing is guessed, nothing is completed). The first of these writes goes through `gate.first` (see `writesV2_`).
+ * nothing is guessed, nothing is completed). Any throw after `gate.begin` leaves the entry (M1 fix round 5).
  * `hasFirst`: the plan has a `writeFirst` to do (a new party's row, a number moving): then that is the first write.
  * `siteCells`: cells to add to the site's row; `activity`: columns for the main `Activity` row; `extra`: how many
  * more `Activity` rows (party_created, order_edited) it writes.
@@ -719,13 +719,13 @@ function saveAddOrder_(diary, saver, input, now, saveId) {
       party_id: partyId, order_id: orderId,
     }))];
     gate.begin({ siteId: siteRow ? text_(siteRow.site_id) : '', ids });
-    // The site, then the order, then the Activity row last (the marker): the first write is the one whose whole failure is harmless.
+    // The site, then the order, then the Activity row last (the marker).
     const writeOrder = () => appendRows_(orders.sheet, [rowFor_(orders.columns, textify_(order))]);
     if (siteRow && cells) {
-      gate.first(() => writeRowPatch_(sites, siteRow, written, ['contact_phone']));
+      writeRowPatch_(sites, siteRow, written, ['contact_phone']);
       writeOrder();
     } else {
-      gate.first(writeOrder);
+      writeOrder();
     }
     appendRows_(activity.sheet, ordered); // last: the Activity row is the marker, found = everything landed
     return { ok: true, order: orderCard_(orderFactOf_({ ...order, _row: 0 })), ...(siteRow && cells ? { site: cardOf_({ ...siteRow, ...cells }) } : {}) };
@@ -808,7 +808,7 @@ function saveFixOrder_(diary, saver, orderId, input, now, saveId) {
       save_id: saveId || '', party_id: old.party, order_id: old.id,
     }))];
     gate.begin({ siteId: old.site, ids });
-    gate.first(() => writeRowPatch_(orders, row, written));
+    writeRowPatch_(orders, row, written);
     const after = orderFactOf_({ ...row, ...cells });
     const siteCells = siteCopyAfterFix_(diary, orders, after, cells, now, saver);
     appendRows_(activity.sheet, edited);
@@ -881,7 +881,7 @@ function saveCancelOrder_(diary, saver, orderId, input, now, saveId) {
       save_id: saveId || '', party_id: old.party, order_id: old.id,
     }))];
     gate.begin({ siteId: old.site, ids });
-    gate.first(() => writeRowPatch_(orders, row, written));
+    writeRowPatch_(orders, row, written);
     const after = orderFactOf_({ ...row, ...cells });
     const siteCard = siteCopyAfterFix_(diary, orders, after, cells, now, saver);
     appendRows_(activity.sheet, cancelled);

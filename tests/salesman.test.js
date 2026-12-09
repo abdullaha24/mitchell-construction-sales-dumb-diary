@@ -386,7 +386,7 @@ test('a save is remembered (for repeats) only after the sheet has taken it', () 
   assert.deepEqual(events, ['waitLock 10000', 'flush', 'remember', 'flush', 'releaseLock']);
 });
 
-test('spec 017 fix round 4: the pending entry is written before the first Sites write and deleted when the save is done; a first write that fails leaves none', () => {
+test('spec 017 fix round 4: the pending entry is written before the first Sites write and deleted when the save is done; a first write that fails keeps it (Sheets can throw after a write was applied)', () => {
   const w = world();
   const props = w.propertiesService.getScriptProperties();
   const sites = w.diary.getSheetByName('Sites');
@@ -401,12 +401,12 @@ test('spec 017 fix round 4: the pending entry is written before the first Sites 
   const after = w.diary._writes().length;
   assert.deepEqual(order, [`entry (${before} writes so far)`, `deleted (${after} writes so far)`], 'entry before any write, deleted after the last');
   assert.ok(after - before >= 2, 'the Sites row and the Activity row came between');
-  // The first write fails whole: no entry is left.
+  // The first write throws (maybe after it was applied): the entry stays, and a retry is never run again.
   const real = sites.getRange.bind(sites);
   sites.getRange = (...args) => { const r = real(...args); if (args.length >= 3) r.setValues = () => { throw new Error('Service error: Spreadsheets'); }; return r; };
   assert.throws(() => w.s.repAddSite(RIA, { ...GOOD, name: 'Other', saveId: 'pendorder02' }));
   sites.getRange = real;
-  assert.deepEqual([...w.propertiesService._store.keys()].filter((k) => k.startsWith('pending:')), []);
+  assert.deepEqual([...w.propertiesService._store.keys()].filter((k) => k.startsWith('pending:')), ['pending:RIA:pendorder02']);
 });
 
 test('repAddSite straight to Lost: reason and note in Sites and in the created row', () => {

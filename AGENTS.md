@@ -99,9 +99,9 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
 - Every row a save writes carries its `save_id`; a save found there is never run again (ADR-0014):
   the 6-hour cache first, then on a miss the tab's `save_id` column (one narrow read, wherever the rows
   are: a sorted tab still works; never the whole tab). A save that began writing leaves a durable
-  `pending:<who>:<saveId>` Script Property (site, IDs, time; deleted when it is done, or when its first write
-  failed whole): a retry that finds it and no `Activity` row is never run again, it is told "Not sure" with the
-  site as the sheet has it, and the page gives the form a new save ID. Never guess what landed.
+  `pending:<who>:<saveId>` Script Property (site, IDs, time; deleted only when the save is done): a save that
+  began writing and then failed is never run again under its ID; he is shown the site as the sheet has it
+  ("Not sure", a new site that landed is just his card) and saves again if needed. Never guess what landed.
   `repSaveStatus` uses the same `save_id` column lookup (certain up to 29 days).
   Changes to the page's save queue get a case in `tests/interleave.test.js` and the seeded
   `tests/browser/resend-random.check.js`.

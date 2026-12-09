@@ -341,18 +341,10 @@ function writeRowPatch_(tab, row, values, textHeaders = []) {
     if (last && bridge) last.end = run.end;
     else joined.push({ start: run.start, end: run.end });
   }
-  let landed = 0;
   for (const run of joined) {
     const line = [];
     for (let c = run.start; c <= run.end; c++) line.push(mine.has(c) ? mine.get(c) : was(c));
-    try {
-      sheet.getRange(at, run.start + 1, 1, line.length).setValues([line]);
-    } catch (e) {
-      // A later run failing after an earlier one landed: some of the row is written (the caller's pending entry stays).
-      if (landed > 0 && e && typeof e === 'object') /** @type {any} */ (e).partial = true;
-      throw e;
-    }
-    landed++;
+    sheet.getRange(at, run.start + 1, 1, line.length).setValues([line]);
   }
 }
 
@@ -617,15 +609,14 @@ function areasAfter_(lists, salesman, added) {
  */
 
 /**
- * What a save gets to guard against a half-done write (spec 017 fix round 4: never guess what landed).
+ * What a save gets to guard against a half-done write (spec 017 fix rounds 4-5: never guess what landed).
  * Right before its first write a save calls `begin({ siteId, ids })`: a **durable** Script Property
- * `pending:<who>:<saveId>` (time, site and `Activity` IDs; a few dozen bytes). `first(write)` runs the
- * save's first write: if it throws before anything landed the entry is deleted (the retry runs normally);
- * if something landed (a later write, or a patch that half-landed: `error.partial`) the entry stays. A
- * done save deletes it. A retry that finds it and no `Activity` row of the save is never run again
- * under that save ID: unsureReply_ answers with the site as the sheet has it.
+ * `pending:<who>:<saveId>` (time, site and `Activity` IDs; a few dozen bytes). It stays on ANY failure after
+ * that (Sheets can throw after a write was applied) and is deleted only when the save is done. A retry that
+ * finds it and no `Activity` row of the save is never run again under that save ID: unsureReply_ answers
+ * with the site as the sheet has it, and he saves again (with a new ID) if needed.
  * @typedef {{ siteId: string, ids?: string[] }} PendingPlan
- * @typedef {{ pending: Object<string, any> | null, begin: (plan: PendingPlan) => void, first: (write: () => void) => void, began: boolean }} Gate
+ * @typedef {{ pending: Object<string, any> | null, begin: (plan: PendingPlan) => void, began: boolean }} Gate
  */
 
 /** The reply to a save that may be half done: the page shows it as "not saved" and the site as it is. */
@@ -679,19 +670,15 @@ function purgePending_(props, nowMs) {
 /**
  * The writes of a save, in the v2 order (spec 017): the party row (and a lone site's number moving its customer's),
  * the site, the order; the caller then appends the `Activity` rows LAST (the marker: found = everything landed).
- * The FIRST of them goes through `gate.first` (whole failure: the entry is deleted and the retry runs normally).
- * @param {Gate} gate
+ * Any throw after `gate.begin` leaves the entry: the retry is told "Not sure" (M1 fix round 5).
+ * @param {Gate} _gate
  * @param {V2Plan | null} v2
  * @param {string} siteId
  * @param {() => void} writeSite
  */
-function writesV2_(gate, v2, siteId, writeSite) {
-  if (v2 && v2.hasFirst) {
-    gate.first(() => v2.writeFirst(siteId));
-    writeSite();
-  } else {
-    gate.first(writeSite);
-  }
+function writesV2_(_gate, v2, siteId, writeSite) {
+  if (v2) v2.writeFirst(siteId);
+  writeSite();
   if (v2) v2.writeLast(siteId);
 }
 
@@ -755,17 +742,6 @@ function oncePerSave_(rep, saveId, fingerprint, ifChanged, work) {
         purgePending_(props, nowMs);
         props.setProperty(pendingKey, pendingText_(plan, nowMs));
         gate.began = true;
-      },
-      first(write) {
-        try {
-          write();
-        } catch (e) {
-          // Nothing landed (the write failed whole): the retry is a plain first try. A patch that half-landed says so.
-          if (gate.began && !(e && /** @type {any} */ (e).partial)) {
-            try { props.deleteProperty(pendingKey); } catch (e2) { /* the entry stays: the retry is told "not sure" */ }
-          }
-          throw e;
-        }
       },
     };
     const result = work(!!stored, gate);

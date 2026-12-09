@@ -543,7 +543,7 @@ const CUT_SHAPES = {
 const pendingKey = (w) => [...w.props._store.keys()].filter((k) => k.startsWith('pending:'));
 
 for (const [name, shape] of Object.entries(CUT_SHAPES)) {
-  test(`finding 4: ${name} cut off at every write: one rule (first write failed whole: entry gone, resend runs once; later: Not sure, nothing more written, a new save ID works)`, () => {
+  test(`finding 4: ${name} cut off at every write: one rule (any write after the entry: Not sure, nothing more written, a new save ID works once)`, () => {
     const total = (() => {
       const t = world();
       const start = t.diary._writes().length;
@@ -565,13 +565,10 @@ for (const [name, shape] of Object.entries(CUT_SHAPES)) {
       const keys = pendingKey(w);
       assert.ok(keys.length <= 1, `${name}: cut ${cut}: at most its pending entry`);
       for (const k of keys) assert.ok(String(w.props._store.get(k)).length < 8000, `${name}: the pending entry is under its limit`);
-      if (!keys.length) { // the first write failed whole (or the save had not begun): a plain first try
-        const before = sheets();
+      if (!keys.length) { // the save had not begun (a new area is written before): a plain first try
         shape.run(w, 'cutorder001');
         assert.ok(shape.done(w, 'cutorder001'), `${name}: cut ${cut}: the resend did it`);
         assert.deepEqual(pendingKey(w), [], `${name}: and left no entry`);
-        if (cut === 0 || written) continue;
-        assert.notDeepEqual(sheets(), before, `${name}: cut ${cut}: the resend wrote it`);
         continue;
       }
       if (written) continue;

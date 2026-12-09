@@ -161,6 +161,10 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
     // He checks it and saves it himself.
     await page.click('#tab-all');
     await P.card(page, 'Due Two').locator('.name').click();
+    // (it is dead under its ID: the site screen opens as the sheet has it, and he saves again from there)
+    await page.waitForFunction(() => screen === 'site' && !queue.length);
+    await page.click('#u-follow .pill:has-text("3 days")');
+    await page.fill('#u-note', 'thirty-five days ago');
     await page.click('#save');
     await P.until('he saved it', () => P.site('Due Two').last_note === 'thirty-five days ago');
     await P.done();
@@ -184,14 +188,65 @@ const want = (name) => !process.env.ONLY || process.env.ONLY.split(',').includes
     assert.equal(await page.evaluate(() => queue[0].dead), 1, 'that save ID is dead');
     assert.equal(P.site('Due Today').last_note, 'first visit', 'never run again');
     assert.equal(P.rowsOf(oldId), 0);
-    // Opening it again: a new save ID, and Save goes through.
+    // Tapping it: the SITE screen as it is (no form), the dead save gone, the plain line; he saves again from there.
     await P.card(page, 'Due Today').locator('.name').click();
-    const renewed = await page.evaluate(() => queue[0].state.saveId);
-    assert.notEqual(renewed, oldId, 'a new save ID');
+    await page.waitForFunction(() => screen === 'site');
+    assert.equal(await page.evaluate(() => queue.length), 0, 'the dead save is gone');
+    assert.equal(await page.textContent('#u-problem'), 'Not sure it was saved. Check the site, then save again if needed.');
+    assert.equal(await page.isHidden('#unsent'), true, 'no banner');
+    await page.click('#u-follow .pill:has-text("3 days")');
+    await page.fill('#u-note', 'half made note');
     await page.click('#save');
     await P.until('he saved it again', () => P.site('Due Today').last_note === 'half made note');
-    assert.equal(P.rowsOf(renewed), 1);
     await P.done();
+  }
+
+  if (want('halfsite')) {
+    // Spec 017 fix round 5: a NEW site Google began and failed. (a) The row landed: after signal it is his one real card,
+    // "Saved earlier", no banner, no ghost, no second site. (b) The row never landed: a dead entry; opening it gives the
+    // form a new save ID and the temporary card goes; Save makes exactly one site.
+    console.error('case halfsite');
+    for (const landed of [true, false]) {
+      const P = await phone();
+      const page = await P.tab(FAST);
+      await page.waitForFunction(() => window.fresh);
+      await page.evaluate(OFF);
+      await page.click('#newSite');
+      await page.fill('#f-name', landed ? 'Half Made' : 'Never Landed');
+      await page.click('#f-buyer .pill:has-text("Dealer")');
+      await page.fill('#f-phone', '0345 7776655');
+      await page.click('#f-follow .pill:has-text("Tomorrow")').catch(() => {});
+      await page.click('#save');
+      await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
+      const oldId = await page.evaluate(() => queue[0].id);
+      const siteId = landed ? 'S000050' : 'S000051';
+      if (landed) {
+        const sites = P.world.diary.getSheetByName('Sites');
+        const row = SITES.map((h) => ({ site_id: siteId, rep: 'RIA', region: 'North', site_name: 'Half Made', buyer_type: 'Dealer', contact_phone: '923457776655',
+          stage: 'Visited / Lead', created_at: new Date(), updated_at: new Date(), worked_at: new Date() })[h] ?? '');
+        sites.getRange(sites.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+      }
+      P.world.props._store.set(`pending:RIA:${oldId}`, JSON.stringify({ at: Date.now() - 10 * 60 * 1000, siteId, ids: [] }));
+      await page.evaluate(() => { window.__offline = false; });
+      if (landed) {
+        await page.waitForFunction(() => queue.length === 0, null, { timeout: 15000 });
+        await page.waitForSelector('#sites .card:has(.name:text-is("Half Made"))');
+        assert.equal(await page.locator('#sites .card:has(.name:text-is("Half Made"))').count(), 1, 'one real card, no ghost');
+        assert.equal(await page.isHidden('#unsent'), true, 'no banner');
+        assert.equal(P.sheet('Sites', SITES).filter((r) => r.site_name === 'Half Made').length, 1);
+      } else {
+        await page.waitForFunction(() => queue.length === 1 && queue[0].dead === 1, null, { timeout: 15000 });
+        await P.card(page, 'Never Landed').locator('.name').click();
+        const renewed = await page.evaluate(() => queue[0].state.saveId);
+        assert.notEqual(renewed, oldId, 'a new save ID');
+        assert.equal(await page.locator('#sites .card:has(.name:text-is("Never Landed"))').count(), 0, 'its temporary card is gone');
+        await page.click('#save');
+        await P.until('made once', () => P.sheet('Sites', SITES).filter((r) => r.site_name === 'Never Landed').length === 1);
+        await page.waitForFunction(() => !queue.length);
+        assert.equal(P.sheet('Sites', SITES).filter((r) => r.site_name === 'Never Landed').length, 1);
+      }
+      await P.done();
+    }
   }
 
   if (want('relink')) {

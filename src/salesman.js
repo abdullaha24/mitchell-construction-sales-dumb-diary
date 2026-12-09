@@ -242,7 +242,15 @@ function landedSaves_(who, saveIds, diary, since, now) {
   }
   const found = landedIds_(diary, who, ids.filter((id) => !inCache.has(id)));
   const props = PropertiesService.getScriptProperties();
-  const unsure = ids.filter((id) => !inCache.has(id) && !found.has(id) && props.getProperty(`pending:${who}:${id}`) !== null);
+  // (an entry younger than 6 minutes may be a save still running: not "unsure" yet)
+  const unsure = ids.filter((id) => {
+    if (inCache.has(id) || found.has(id)) return false;
+    const kept = props.getProperty(`pending:${who}:${id}`);
+    if (kept === null) return false;
+    let at = 0;
+    try { at = Number(JSON.parse(kept).at) || 0; } catch (e) { at = 0; }
+    return now.getTime() - at >= 6 * 60 * 1000;
+  });
   const certain = since >= now.getTime() - PENDING_KEEP_MS + 24 * 60 * 60 * 1000;
   return {
     landed: ids.filter((id) => inCache.has(id) || found.has(id)),
