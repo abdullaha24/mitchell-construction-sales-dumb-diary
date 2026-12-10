@@ -61,7 +61,7 @@ Node 22 or newer. All checks run locally with no Google account.
 | `npm run typecheck` | `tsc -p .`: type-checks `src/` (plain JS with JSDoc). |
 | `npm run check` | Type check, then build and tests. **Must pass before every commit.** |
 | `npm run check:browser` | Builds, then drives the owner's Links window, the salesman's page, the admin's screen, both summary screens, the Daily message (also in 300 seeded random sequences) and spec 015's screens, with saves going again by themselves and the list kept on the phone in 120 seeded random sequences, in Chromium (the pages run against the real server code and fake sheets). Needs Playwright; skips if it isn't installed. Run it when anything in `client/` changes. |
-| `npm run check:browser` (spec 017 M3) | also runs `v2.check.js` (the salesman's v2 page at 390 px on a migrated fake world) and `v2-random.check.js` (its save queue in 120 seeded random sequences). |
+| `npm run check:browser` (spec 017 M3) | also runs `v2.check.js` (the salesman's v2 page at 390 px on a migrated fake world) `v2-random.check.js` (its save queue in 120 seeded random sequences), `v2-race-random.check.js` (list loads and saves with replies held and reordered, 60 seeded sequences) and `v18-race.check.js` (the live v18 page starts no load of its own). |
 | `npm run guide` | Rebuilds the PDF user guides (`docs/guide/`: salesmen's and Admin's) from fresh screenshots on fake data. Needs Playwright. **Only when the owner asks** (2026-11-11: not wanted for now). |
 | `npm run push` | `npm run build`, then `clasp push --force`: sends **`dist/`** to Apps Script. Always use it (never a bare `clasp push`, which would send a stale `dist/`) and always `--force`: without it, in a non-interactive shell clasp **silently skips** the push. Git is the source of truth. |
 | `npx clasp show-file-status` | Lists the files a push would send (should be `appsscript.json`, the server `.js` files and the eight built `.html` files: `RepPage`, `RepPage2`, `AdminPage`, `AdminPage2`, `Page`, `Links`, `HandOver`, `ReviewCode`, all in `dist/`). Build first. |
@@ -92,7 +92,7 @@ Code rules that tests enforce (the tests are the source of truth; keep this list
   `id_counters` in Script Properties (`allocateIds_`, `src/ids.js`). `repLoad` carries his scoreboard.
   **Pages are built, not stripped at request time** (ADR-0017): `npm run build` turns `client/` into
   `dist/RepPage.html` and `dist/AdminPage.html` (one minified page each), and `doGet` only fills in the
-  data; the built salesman's page stays ≤ 79,000 bytes, the v2 salesman's page (`RepPage2.html`) ≤ 105,000, the admin's ≤ 90,000, the v2 admin's ≤ 114,000 (a phone downloads only that; the laptop Review's ≤ 30,000-byte code, `dist/ReviewCode.html`, is fetched by `adminPageReviewCode` at ≥ 900 px only) (`tests/served.test.js`;
+  data; the built salesman's page stays ≤ 79,000 bytes, the v2 salesman's page (`RepPage2.html`) ≤ 106,500, the admin's ≤ 90,000, the v2 admin's ≤ 114,000 (a phone downloads only that; the laptop Review's ≤ 30,000-byte code, `dist/ReviewCode.html`, is fetched by `adminPageReviewCode` at ≥ 900 px only) (`tests/served.test.js`;
   spec 017's aim was 65,000 / 85,000). Every link first gets a light page with no data; the page asks
   for it (`repLoad` / `adminPageLoad`, ADR-0014).
 - **A page's names are shortened by the build.** A browser check that needs a page variable or function

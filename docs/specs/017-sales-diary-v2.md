@@ -512,7 +512,7 @@ once. Orders carry the exact day key. `repEditSite` refuses other kinds of save.
 number box of the v2 page, and the saved toast shows it for quick saves. The Orders tab total is his own orders only (equal to the
 header's), orders handed over from before are listed "(before it was yours)" outside it. Edit customer: a changed buyer type is written
 to his sites of that customer too (one source of truth). The v18 page shows the "New version — tap to reload" bar once its saves have gone (a tap reloads; fix round 2 removed the automatic reload). `RepPage2.html` is
-pinned at 105,000 bytes (103,521 after fix round 6) (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
+pinned at 106,500 bytes (103,521 after fix round 6, 105,297 after round 7: the opt-in single-flight loads) (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
 
 **Rules on the server (`src/outcome.js`), never trusted to the page:** the stage comes from the outcome (`met`, `noanswer` stay;
 `sample`, `quote`, `won`, `lost` move). Real work = a stage move, a changed quote Rs., a note, a context tag (`Lists.outcome_tag`), a
@@ -600,6 +600,28 @@ is" path (unsure with the site) now also names the real IDs and asks for a load;
 when their customer is not on the page yet ("One moment: your customer is still loading"). `wfDone` is the START time of the wait it
 ended, so a stale tab can never end a newer wait. The random check now asserts that every order and customer he saved is on his page,
 real or temporary, after the queue drains and before any reload (half the list loads are lost on purpose); it fails on rounds 4 and 5.
+
+**M3 fix round 7.** **Principle: shared behaviour is opt-in.** The Admin's v17 page and the live v18 salesman page share `client/shared/` with
+the v2 page, so anything only the v2 page needs is behind `owesLoads` (set in `client/rep2/start.js`); the others behave as on `main`.
+Round 6 broke this: its owed load ran on the v18 page too, so after "online" a load read before a ✓ Met could land after it and put the old
+follow-up back (`tests/browser/v18-race.check.js` drives the real v18 page through that and fails on round 6). **What differs from `main` in
+the shared code and why:** the version bar is tap-only (deliberate, owner); `gs` calls `hooks.reply`, the `hooks` object, `queue`/`queue2`
+storage keys and the tab-claim per queue key (so the v2 page can sit beside v18 in one browser); a save is claimed only when it is sent and
+released when its status ask fails; `addStored` merges `waitFor` and real IDs; `removeEntry`/`syncQueue` call `hooks.removed`; `rep/kept.js`
+`verStart`. **v2 only (behind `owesLoads`):** owed loads, single-flight loads, the re-apply of saves over a stale load reply, the load after
+"unsure + site", `sendNext` from the minute timer / 'online'. **Loads:** one list load at a time (a second ask while one is on its way, under
+2 minutes, makes ONE more follow it, never a pile); a load is owed until one that STARTED after the last applied save comes back; a reply
+older than something applied since it started has those replies applied again over it (`applied` counter, `appliedLog`, `reapplyLogged`)
+and the load stays owed. **A win** carries its real order in the reply and the temporary order stays until that replaces it; a failed win
+tapped in the red banner puts the site back as it was (`entry.before`), so Save is a real change (no "Nothing to save"). **Forms** keep a
+temporary customer (`tempCache`, `pOf`) after a load replaced the list, so Save works from an open form; `+ Order` for a customer not on
+the page says "One moment". **A load** puts back the temporary customer of a waiting + Site (`restoreTemps`) and drops a temporary order
+when the real one with its `save_id` is there (`dedupeOrders`, so Rs. are never counted twice; orders carry `sid`); `becameReal` drops the
+temporary customer when the real ID is already on the page. Admin pages no longer retry failed loads every minute. **Tests:**
+`v2-fix1` sections 30-37 (37 and 31-36 fail on round 6; 30 is a guard that passed there too), new `v18-race.check.js`, and
+`v2-race-random.check.js` (60 seeds: replies held 0-900 ms and so reordered, `refreshAll` at random during saves; at most one load in
+flight, no order twice, and the page equals what Google would send it with no reload; fails on round 6 at seed 1). RepPage2 105,297 bytes
+(pin 106,500).
 
 ## 10. M4 as built (Admin's v2 screen, 2026-12-09)
 
