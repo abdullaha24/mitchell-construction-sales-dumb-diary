@@ -47,6 +47,7 @@ function random(seed) {
   let inflight = 0;
   let gen = 0;
   let loadCount = 0;
+  let hangStarted = 0;
   let hangLoad = 0; // the next list load never answers (20 s, then dropped)
   let maxInflight = 0;
   await page.exposeFunction('__server', async (name, argsJson) => {
@@ -73,7 +74,7 @@ function random(seed) {
       };
     }
     const out = JSON.stringify(world.s[name](...args));
-    if (name === 'repLoad' && hangLoad) { hangLoad = 0; await new Promise((ok) => setTimeout(ok, 20000).unref()); throw new Error('NetworkError: Connection failure due to HTTP 0'); }
+    if (name === 'repLoad' && hangLoad) { hangLoad = 0; hangStarted = 1; await new Promise((ok) => setTimeout(ok, 20000).unref()); throw new Error('NetworkError: Connection failure due to HTTP 0'); }
     const hold = rr.chance(0.5) ? rr.int(900) : rr.int(60);
     if (hold) await new Promise((ok) => setTimeout(ok, hold));
     return out;
@@ -228,8 +229,9 @@ function random(seed) {
       // (one sequence in five: a list load hangs, and two minutes pass on the fake clock: a new one must be asked for)
       if (rnd.chance(0.2)) {
         hangLoad = 1; hung = 1; hungFlag = 1;
+        hangStarted = 0;
         await page.evaluate(() => { refreshAll(); });
-        await page.waitForTimeout(150);
+        for (let w = 0; w < 60 && !hangStarted; w++) await page.waitForTimeout(100); // (a load already in flight comes first, then the next one hangs)
         await page.evaluate(() => { window.__skew += 130000; });
       }
       // (half the time the list load that a landed save asks for is lost too: it is owed until one comes)
@@ -275,7 +277,15 @@ function random(seed) {
       }
       assert.ok(maxInflight <= (hung ? 2 : 1), 'at most one list load in flight');
       // loads STOP: nothing is owed any more, so the timer asks for no further load
-      await page.waitForTimeout(1000);
+      // (loads that were already owed may still come: a stale reply, then its follow-up. Once none is in flight and none has started for
+      // 1.5 s, no more may start for 2 s: that is five timer ticks)
+      let calmSince = Date.now();
+      let seenCount = loadCount;
+      const patience = Date.now() + 20000;
+      while (Date.now() - calmSince < 1500 && Date.now() < patience) {
+        await page.waitForTimeout(100);
+        if (inflight > 0 || loadCount !== seenCount) { calmSince = Date.now(); seenCount = loadCount; }
+      }
       const stopped = loadCount;
       await page.waitForTimeout(2000);
       assert.equal(loadCount, stopped, 'no list load follows once one has succeeded with nothing applied since');
