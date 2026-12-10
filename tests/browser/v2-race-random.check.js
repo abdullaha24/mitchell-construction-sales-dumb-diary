@@ -288,7 +288,7 @@ function random(seed) {
       }
       const stopped = loadCount;
       await page.waitForTimeout(2000);
-      assert.equal(loadCount, stopped, 'no list load follows once one has succeeded with nothing applied since');
+      assert.equal(loadCount, stopped, `no list load follows once one has succeeded with nothing applied since (${JSON.stringify(await page.evaluate(() => ({ owed: loadOwed, again: loadAgain, busy: loadBusy, q: queue.map((q) => [q.fn, q.status, q.dead, q.refused, q.wait && q.wait - Date.now()]) })))} hung ${hung} manual ${manual})`);
       assert.deepEqual(errors, [], 'no page error');
       if (process.env.V) console.log(seed, 'attempted', attempted.length, 'activity', world.rows('Activity').length, 'orders', world.rows('Orders').length);
       ran++;
