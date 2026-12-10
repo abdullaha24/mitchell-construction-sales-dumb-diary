@@ -3,6 +3,18 @@
 > Updated 2026-12-09, session 13. **Every session: read this first, and update it before you
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
+## NOW (2026-12-10, session 13 end): all of spec 017 is in `main`, inert; next is the cutover
+- **Live is still v18 (M1).** `main` now holds M2–M5 as well (M3 after 8 fix rounds; the owner ended the
+  review loop on 2026-12-10: "not building for IBM"; **no more review rounds on M3: ship and fix what the
+  salesmen actually hit**). `npm run check` 672/0 and the full `check:browser` pass on that code.
+- Everything new switches on `schema_version` = `2`, so pushing `main` changes nothing anyone sees except
+  the v18 page's tap-only "New version" bar.
+- **Next = cutover, in this order:** (1) `npm run push` + `clasp update-deployment` on the existing ID (standing OK);
+  (2) live smoke check of the v18 pages; (3) `menuPreviewV2` dry run, show the owner `Migration_Preview`;
+  (4) **owner's explicit OK**, then `menuMigrateV2`; (5) check figures vs `Backup_Sites_v1`, open
+  RepPage2 / AdminPage2 / Review live. Rollback: delete Script Property `schema_version` (ADR-0018).
+- Known, accepted: RepPage2 ~105.7 KB (aim 65 KB), AdminPage2 ~112.5 KB (aim 85 KB).
+
 ## M5 built (2026-12-09, worktree `worktree-agent-aac1b7be88ee10156`, on top of M4): the Admin's laptop Review + M4 polish
 See spec 017 §11. New: `src/review.js` (`adminPageReview`, `adminPageReviewCode`; allow-list 38), `client/review/` (built to `dist/ReviewCode.html`, fetched at ≥ 900 px only),
 compact Search rows, newest-first Today feed, `shakeScript` in the build. `AdminPage2.html` 109.7 KB (aim 85 KB not met: needs the shared salesman half split out). NOT merged / pushed / deployed.
