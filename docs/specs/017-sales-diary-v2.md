@@ -512,7 +512,7 @@ once. Orders carry the exact day key. `repEditSite` refuses other kinds of save.
 number box of the v2 page, and the saved toast shows it for quick saves. The Orders tab total is his own orders only (equal to the
 header's), orders handed over from before are listed "(before it was yours)" outside it. Edit customer: a changed buyer type is written
 to his sites of that customer too (one source of truth). The v18 page shows the "New version — tap to reload" bar once its saves have gone (a tap reloads; fix round 2 removed the automatic reload). `RepPage2.html` is
-pinned at 103,000 bytes, 101,025 measured (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
+pinned at 105,000 bytes (103,521 after fix round 6) (`tests/served.test.js`; aim 65,000 not reached: the shared v18 code is most of it).
 
 **Rules on the server (`src/outcome.js`), never trusted to the page:** the stage comes from the outcome (`met`, `noanswer` stay;
 `sample`, `quote`, `won`, `lost` move). Real work = a stage move, a changed quote Rs., a note, a context tag (`Lists.outcome_tag`), a
@@ -589,6 +589,17 @@ order's / site's real customer ID, and a sweep (`sweepGhosts`, a moment after ev
 customer, site or order that no queued save names any more. (2) `wfDone` is the TIME a wait ended and a wait that began after it wins, so a
 second "Not sure" is not ended by this tab's own earlier stored copy. (3) A copy from another tab only gives a real ID (`P…`/`S…`) over a
 temporary one, never a newer temporary pick. (4) The daily purge reads all Script Properties once (`getProperties`), not once per key.
+
+**M3 fix round 6.** Round 5's sweep hid the cause. **Root cause of the seed-57 ghost:** after a save was found "landed", `resend` asks for
+a list load (`refreshAll`), and if THAT load lost its reply nothing ever asked again, so the optimistic copy stayed. Now a load a save
+needs is OWED (`loadOwed`, set when a load starts, cleared by the first success): the minute timer and 'online' ask again until one
+comes. The sweep (`sweepGhosts`) never deletes any more (his order would vanish until he reopened the app, and he would type it again):
+it only asks for a load, whose data replaces the temporary copy. A repeat answer without the customer renames the temporary customer in
+place (`becameReal`: waiting saves, an open form, the open profile and the page's orders / sites follow). The "Saved earlier — here it
+is" path (unsure with the site) now also names the real IDs and asks for a load; the + Order / + Site / Edit customer forms never throw
+when their customer is not on the page yet ("One moment: your customer is still loading"). `wfDone` is the START time of the wait it
+ended, so a stale tab can never end a newer wait. The random check now asserts that every order and customer he saved is on his page,
+real or temporary, after the queue drains and before any reload (half the list loads are lost on purpose); it fails on rounds 4 and 5.
 
 ## 10. M4 as built (Admin's v2 screen, 2026-12-09)
 
