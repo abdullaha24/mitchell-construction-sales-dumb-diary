@@ -225,14 +225,14 @@ function random(seed) {
       // 3. what is on his page is what Google would send him now, with no reload (an older load never put old data back; owed loads came)
       // (a save that stays "Not sure" waits for his tap, and the saves of its customer wait behind it: what they touch is left out)
       const unsure = await page.evaluate(() => queue.map((q) => ({ id: q.id, site: q.siteId || '', temp: tempPartyOf(q) || 'p-' + originOf(q) })));
-      const skipOrder = (id, sid) => unsure.some((u) => id === `new-${u.id}` || sid === u.id);
+      const skipOrder = (id, sid) => unsure.some((u) => id === `new-${u.id}` || sid === u.id || id === u.site);
       const skipSite = (id) => unsure.some((u) => u.site === id || (u.temp && id === u.id));
       const truth = () => {
         const r = JSON.parse(JSON.stringify(world.s.repLoad(RIA)));
         return { sites: r.sites.filter((s) => !skipSite(s.id)).map((s) => [s.id, s.stage, s.followUp, s.value]).sort(), orders: r.orders.filter((o) => o.mine !== 0 && !skipOrder(o.id, o.sid)).map((o) => o.id).sort(), parties: r.parties.map((p) => p.id).sort().filter((x) => !unsure.some((u) => u.temp === x)) };
       };
       const mineNow = () => page.evaluate(([unsure]) => {
-        const skipOrder = (id, sid) => unsure.some((u) => id === `new-${u.id}` || sid === u.id);
+        const skipOrder = (id, sid) => unsure.some((u) => id === `new-${u.id}` || sid === u.id || id === u.site);
         const skipSite = (id) => unsure.some((u) => u.site === id);
         return { sites: data.sites.filter((s) => !/^new-/.test(s.id) && !skipSite(s.id)).map((s) => [s.id, s.stage, s.followUp, s.value]).sort(), orders: data.orders.filter((o) => !skipOrder(o.id, o.sid)).map((o) => o.id).sort(), parties: data.parties.map((p) => p.id).filter((x) => !unsure.some((u) => u.temp === x)).sort() };
       }, [unsure]);
