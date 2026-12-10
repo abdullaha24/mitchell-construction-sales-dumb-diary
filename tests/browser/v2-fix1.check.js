@@ -35,11 +35,21 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     const page = await context.newPage();
     const calls = [];
     // world.lose(name): the call runs on Google but its reply is lost (the page hears an error)
-    await page.exposeFunction('__server', (name, argsJson) => {
+    // world.late(name): ms the reply is held (the call itself runs on Google at once: a load is read BEFORE a save that follows it)
+    world.inflight = 0;
+    world.maxInflight = 0;
+    await page.exposeFunction('__server', async (name, argsJson) => {
       calls.push(name);
-      const out = JSON.stringify(world.s[name](...JSON.parse(argsJson)));
-      if (world.lose && world.lose(name)) throw new Error('NetworkError: Connection failure due to HTTP 0');
-      return out;
+      if (name === 'repLoad') { world.inflight++; world.maxInflight = Math.max(world.maxInflight, world.inflight); }
+      try {
+        const out = JSON.stringify(world.s[name](...JSON.parse(argsJson)));
+        const hold = world.late ? world.late(name) : 0;
+        if (hold) await new Promise((ok) => setTimeout(ok, hold));
+        if (world.lose && world.lose(name)) throw new Error('NetworkError: Connection failure due to HTTP 0');
+        return out;
+      } finally {
+        if (name === 'repLoad') world.inflight--;
+      }
     });
     await page.addInitScript(stub);
     page.on('pageerror', (e) => { errors.push(e.message); console.error('page error:', e.message); });
@@ -737,6 +747,138 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await page.evaluate(() => { const a = queue.find((q) => q.fn === 'repAddSite'); gone[a.id] = Date.now(); saveQueue(); });
     const ended = await page.evaluate(() => { const o = queue.find((q) => q.fn === 'repAddOrder'); return { wf: o.wfDone, waitFor: !!o.waitFor }; });
     assert.deepEqual(ended, { wf: at, waitFor: false });
+    await context.close();
+  }
+
+  // ---- 30. A load read BEFORE a save writes, its reply coming AFTER the save landed, never puts the old data back: no signal, a new customer's
+  // site and order wait, a load fails meanwhile (owed); signal back: the save and the owed load go one after the other, the load is slow ----
+  {
+    const { world, page, context } = await start();
+    world.late = (name) => (name === 'repLoad' ? 2500 : 0);
+    await page.evaluate(() => { window.__offline = true; });
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Online Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654611' };
+      F.st.name = 'Online Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm(); if (F && F.noNum) saveSiteForm();
+    });
+    const temp = await page.evaluate(() => data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id)[0]);
+    await page.evaluate((t) => { openOrder(t); F.st.siteId = 'direct'; F.st.value = '33000'; F.st.terms = 'Cash'; saveOrderForm(); }, temp);
+    await page.waitForFunction(() => queue.length === 2 && queue[0].status === 'failed');
+    await page.evaluate(() => { refreshAll(); }); // fails: no signal: the load is owed
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { window.__offline = false; window.dispatchEvent(new Event('online')); resend(1); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 25000 });
+    await page.waitForFunction(() => data.sites.some((s) => s.name === 'Online Tower'), null, { timeout: 15000 });
+    assert.equal(await page.evaluate(() => data.sites.some((s) => s.name === 'Online Tower')), true, 'the site is on his page');
+    assert.equal(await page.evaluate(() => data.orders.filter((o) => o.value === 33000).length), 1, 'the order is on his page, once');
+    assert.equal(await page.evaluate(() => data.parties.some((p) => /^p-/.test(p.id))), false);
+    assert.ok(world.maxInflight <= 1, `at most one load in flight (${world.maxInflight})`);
+    await context.close();
+  }
+
+  // ---- 31. One load at a time: six asks for a load while one is on its way make ONE more at most (a load slower than the timer must land) ----
+  {
+    const { world, page, context, calls } = await start();
+    world.late = (name) => (name === 'repLoad' ? 1500 : 0);
+    const before = calls.filter((c) => c === 'repLoad').length;
+    await page.evaluate(() => { for (let i = 0; i < 6; i++) refreshAll(); });
+    await page.waitForTimeout(4500);
+    assert.ok(calls.filter((c) => c === 'repLoad').length - before <= 2, `loads started: ${calls.filter((c) => c === 'repLoad').length - before}`);
+    assert.ok(world.maxInflight <= 1);
+    await context.close();
+  }
+
+  // ---- 32. A win's order is on his page ALL the while: the temporary one stays until the real one is in place ----
+  {
+    const { world, page, context } = await start();
+    await page.click('#tab-hot');
+    await page.locator('#sites .card:has(.name:text-is("Big Quote")) .log').click();
+    await page.click('.outs .pill[data-o=won]');
+    world.late = (name) => (name === 'repLoad' ? 1500 : 0);
+    await page.locator('#snoozeSheet #outSave').click();
+    for (let i = 0; i < 25; i++) {
+      await page.waitForTimeout(120);
+      assert.equal(await page.evaluate(() => data.orders.filter((o) => o.value === 1200000).length), 1, `the win's order is on his page, once (look ${i})`);
+    }
+    await page.waitForFunction(() => data.orders.some((o) => o.value === 1200000 && /^O\d+$/.test(o.id)));
+    await context.close();
+  }
+
+  // ---- 33. A "landed" new customer while an + Order form for it is open: Save is never stuck on "still loading" ----
+  {
+    const { world, page, context } = await start();
+    let lost = true;
+    world.lose = (name) => { if (name === 'repAddSite' && lost) { lost = false; return true; } return false; };
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Landed Form Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654622' };
+      F.st.name = 'Landed Form Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm(); if (F && F.noNum) saveSiteForm();
+    });
+    const temp = await page.evaluate(() => data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id)[0]);
+    await page.waitForFunction(() => queue[0].status === 'failed');
+    await page.evaluate((t) => { openOrder(t); F.st.siteId = 'direct'; F.st.value = '12346'; F.st.terms = 'Cash'; }, temp);
+    await page.evaluate(() => { resend(1); }); // found landed; the list load follows and replaces his list
+    await page.waitForFunction(() => data.parties.some((p) => p.name === 'Landed Form Co' && /^P\d+$/.test(p.id)), null, { timeout: 15000 });
+    await page.evaluate(() => { if (F) saveOrderForm(); });
+    await page.waitForFunction(() => !queue.length, null, { timeout: 15000 });
+    const party = world.rows('Parties').find((p) => p.party_name === 'Landed Form Co');
+    assert.equal(world.rows('Orders').filter((o) => o.party_id === party.party_id && o.value_rs === 12346).length, 1, 'Save worked from the open form');
+    await context.close();
+  }
+
+  // ---- 34. A load while a + Site for a NEW customer waits keeps its temporary customer: + Order for it never throws ----
+  {
+    const { world, page, context } = await start();
+    world.late = (name) => (name === 'repAddSite' ? 3000 : 0);
+    await page.evaluate(() => {
+      openSiteForm();
+      F.st.np = { name: 'Keep Co', buyerType: data.buyerTypes[0], contactName: 'Zed', phone: '0301 7654633' };
+      F.st.name = 'Keep Tower'; F.st.follow = 'tomorrow';
+      saveSiteForm(); if (F && F.noNum) saveSiteForm();
+    });
+    await page.evaluate(() => { refreshAll(); });
+    await page.waitForTimeout(800);
+    const res = await page.evaluate(() => {
+      const t = data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id)[0];
+      if (!t) return 'NO TEMP CUSTOMER';
+      try { openOrder(t); return F ? 'ok' : 'no form'; } catch (e) { return 'THROWS ' + e.message; }
+    });
+    assert.equal(res, 'ok');
+    await context.close();
+  }
+
+  // ---- 35. A load while an order of unknown status waits shows it ONCE (the real one, not also the temporary one) ----
+  {
+    const { world, page, context } = await start();
+    world.late = (name) => (name === 'repAddOrder' ? 3000 : 0);
+    await page.evaluate(() => {
+      openOrder();
+      F.st.np = { name: 'Dup Order Co', buyerType: data.buyerTypes[0], contactName: '', phone: '0300 7712399' };
+      F.st.siteId = 'direct'; F.st.value = '9099'; F.st.terms = 'Cash';
+      saveOrderForm();
+    });
+    await page.waitForTimeout(300); // the order is written on Google; its reply is held
+    await page.evaluate(() => { refreshAll(); });
+    await page.waitForTimeout(900);
+    assert.equal(await page.evaluate(() => data.orders.filter((o) => o.value === 9099).length), 1, 'Rs. 9,099 is counted once');
+    await context.close();
+  }
+
+  // ---- 36. A failed win tapped in the red banner can be saved again (the site shows as it was when he made it) ----
+  {
+    const { page, context } = await start();
+    await page.evaluate(() => { window.__offline = true; });
+    await page.click('#tab-hot');
+    await page.locator('#sites .card:has(.name:text-is("Big Quote")) .log').click();
+    await page.click('.outs .pill[data-o=won]');
+    await page.locator('#snoozeSheet #outSave').click();
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
+    await page.evaluate(() => { queue[0].refused = 1; retry(queue[0]); });
+    await page.locator('#snoozeSheet #outSave').click();
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status !== undefined);
+    assert.equal(await page.evaluate(() => $('toast').textContent.includes('Nothing to save')), false, 'not "Nothing to save"');
     await context.close();
   }
 

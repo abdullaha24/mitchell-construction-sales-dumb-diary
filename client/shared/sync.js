@@ -5,14 +5,14 @@ var loads = 0;
 // flight (younger than 2 minutes) is waited for, never replaced; a request meanwhile makes one more follow it.
 var loadOwed = 0, loadBusy = 0, loadAgain = 0, applied = 0, appliedLog = [];
 function refreshAll(onFail) {
-  if (owesLoads && fresh && loadBusy && Date.now() - loadBusy < 120000) { loadAgain = 1; applied++; return; }
+  if (owesLoads && fresh && loadBusy && Date.now() - loadBusy < 120000) { loadAgain = 1; return; }
   var n = ++loads, since = applied, v2 = owesLoads && fresh;
   if (v2) { loadBusy = Date.now(); appliedLog = []; }
-  function over() { if (!v2) return; loadBusy = 0; if (loadAgain) { loadAgain = 0; setTimeout(() => { if (!sending) refreshAll(); }, 0); } }
+  function over() { if (v2) loadBusy = 0; }
   var run = gs((r) => {
     // (before his data came, any reply with it counts: one late, after Try again, too)
     if (dead || (n !== loads && (fresh || !r || !r.ok))) return;
-    if (!r || !r.ok) { if (v2) loadOwed = 1; over(); if (onFail) onFail(); return; }
+    if (!r || !r.ok) { if (v2) { loadOwed = 1; loadAgain = 0; } over(); if (onFail) onFail(); return; }
     store(DEAD_KEY, null);
     var keepK = k, first = !fresh;
     data = r; data.k = keepK; setClock();
@@ -23,7 +23,8 @@ function refreshAll(onFail) {
     var stale = owesLoads && applied !== since;
     if (stale) appliedLog.forEach((l) => { if (hooks.reapply) hooks.reapply(l); });
     queue.forEach((e) => showCard(e.card));
-    if (owesLoads) loadOwed = stale ? 1 : 0;
+    // (asked for again while it was on its way: one more follows, by sendNext when nothing is being sent)
+    if (owesLoads) { loadOwed = stale || loadAgain ? 1 : 0; loadAgain = 0; }
     over();
     loadState();
     if (ADMIN) adminLoaded(); else if (repFresh(first) === 'stop') return;
@@ -35,7 +36,7 @@ function refreshAll(onFail) {
     if (n !== loads) return;
     // Spec 015: Google says this link no longer works: his phone forgets what it kept for it.
     if (!ADMIN && /doesn't work/.test(readable(e))) return repGone(readable(e));
-    if (v2) loadOwed = 1;
+    if (v2) { loadOwed = 1; loadAgain = 0; }
     over();
     if (onFail) onFail(e);
   });
