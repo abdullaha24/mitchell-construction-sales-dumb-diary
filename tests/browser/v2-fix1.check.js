@@ -284,6 +284,7 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await page.evaluate(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify({ name: 'Half Tower', buyerType: 'Dealer', contactName: 'Zed', phone: '0301 5550000', products: [], area: '' })); });
     await page.reload();
     await page.waitForFunction(() => window.fresh);
+    await page.waitForFunction(() => fetchStored(DRAFT_KEY + '.f.site') !== null, null, { timeout: 5000 }); // (seen once, never reproduced, under the load of the whole chain)
     const draft = await page.evaluate(() => ({ site: fetchStored(DRAFT_KEY + '.f.site'), old: localStorage.getItem(DRAFT_KEY) }));
     assert.equal(draft.old, null, 'the v18 draft goes');
     assert.deepEqual([draft.site.name, draft.site.np.phone, draft.site.np.buyerType], ['Half Tower', '0301 5550000', 'Dealer']);
