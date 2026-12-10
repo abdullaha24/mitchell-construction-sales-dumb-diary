@@ -3,7 +3,8 @@
 > Updated 2026-12-09, session 13. **Every session: read this first, and update it before you
 > finish.** Rules and commands are in `AGENTS.md`; owner decisions in `docs/product/open-questions.md`.
 
-## NOW (2026-12-10, session 13 end): spec 017 is LIVE (deployment @19, migrated)
+## NOW (2026-12-10, session 13 end): spec 017 is LIVE (deployment @23, migrated)
+- **After the move (2026-12-10):** @21 laptop Review code served as one `<script>` (Google refused bare code); @22 no "undefined%" (google.script.run turns null into undefined; the browser stub now does too); @23 this month's pace to date on weeks and This month (owner's pick; spec 017 §5.3).
 - **Done 2026-12-10:** `main` deployed as @19; owner ran *Preview move to v2* (239 customers, 150 orders, monthly won Rs. identical; 4 launch weeks differ, months decide) and then *Move to v2* himself. Sheet checked: `Parties` 239 rows, `Orders` 150, both backups there.
 - **Next:** owner's look at the Admin screen (phone + laptop Review) and one salesman's new page; fix only what real users hit.
 

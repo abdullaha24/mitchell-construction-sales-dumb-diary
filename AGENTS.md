@@ -33,21 +33,13 @@ Read before any product or UI work:
 
 ## Status
 
-**Live as deployment version 18** (2026-12-09: spec 017 M1 — esbuild-built pages, faster saves). Before that v17 (2026-12-07): phases 0–7 (specs 001–008), summaries (009–010),
-spec 011 (Mitchell look, tappable summaries for the review meeting, Plan tab, new contact person),
-spec 012 (the Admin's daily region message for the WhatsApp groups), spec 015 (an easier diary:
-saves resend by themselves, Back, last list on the phone, ✓ Met / No answer, history, repeat orders,
-his scoreboard) and spec 016 (the `DESIGN.md` look).
-Launched to the 7 salesmen on 2026-11-05; bugs are fixed as they come in. Spec 014 (quotes from the
-diary, Approved 2026-11-16) is **on hold** (owner, 2026-12-04). **Next build (Approved 2026-12-09):**
-**[`docs/specs/017-sales-diary-v2.md`](docs/specs/017-sales-diary-v2.md)** (Sales Diary v2 — supersedes
-reserved spec 013: `esbuild` minification & backend speed unlock, `Parties` → `Sites` & `Orders` schema
-with in-place migration, 4-tab outcome-first Salesman UX with anti-gaming, Admin Search/History/Edit &
-Red-Flag Radar, and Laptop-first Weekly & Monthly Review Powerhouse). Current state, exact build order
-(M1–M5) and IDs: `docs/plans/handoff.md`. **M2 (data model v2: `Parties`, `Orders`, `menuMigrateV2`,
-`menuHandOver`; ADR-0018) is built but not run on the live sheet**: everything new switches on the Script
-Property `schema_version` = `2`, which the migration sets last, so until the Admin says yes to a dry run the app counts
-the v17 way. Won Rs. and counts come only from `Orders` after it.
+**Live as deployment version 23** (2026-12-10): all of spec 017 (Sales Diary v2: built pages, `Parties` / `Orders`,
+the 4-tab salesman page, Admin Search / Red flags / Edit, the laptop Review with this month's pace to date). The owner
+ran *Move to v2* on 2026-12-10, so `schema_version` = `2` and won Rs. and counts come only from `Orders`. Rollback:
+delete the Script Property `schema_version` (ADR-0018). Launched to the 7 salesmen on 2026-11-05; bugs are fixed as
+they come in. Spec 014 (quotes from the diary) is **on hold** (owner, 2026-12-04). Current state: `docs/plans/handoff.md`.
+**Lesson (2026-12-10):** the fake `google.script.run` / `HtmlService` were kinder than Google's (null arrives as
+undefined; a non-HTML `.html` file is refused). After every deploy that changes a screen, open it on the live link.
 
 ## Commands
 
