@@ -125,6 +125,29 @@ function lostReasons_(n) {
 }
 
 /**
+ * Working days (Monday to Saturday) of a month: all of them, and those up to and including `today` (owner 2026-12-10: the
+ * month's pace spreads its target over these).
+ * @param {string} month yyyy-MM
+ * @param {string} today yyyy-MM-dd
+ * @returns {{ done: number, all: number }}
+ */
+function workingDays_(month, today) {
+  let done = 0;
+  let all = 0;
+  for (let day = `${month}-01`; day.slice(0, 7) === month; day = addDays_(day, 1)) {
+    if (weekdayOf_(day) === 0) continue;
+    all += 1;
+    if (day <= today) done += 1;
+  }
+  return { done, all };
+}
+
+/** A scorecard row's pace %: null when there is no pace or no target. @param {any} g */
+function paceRowPct_(g) {
+  return g && !g.none ? g.pct : null;
+}
+
+/**
  * Everything the Review shows for one period (spec 017 §5.3). Reads `Sites` once, `Orders`, `Activity` from the earlier of the
  * two periods' starts (bottom up) and Meta-Data through the kept copy.
  * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} diary
@@ -139,9 +162,14 @@ function reviewFor_(diary, periodKey, now) {
   if (!kept.ok) throw new Error(kept.message);
   const sitesTab = readTab_(diary, DIARY_TABS.sites);
   const orders = readOrderFacts_(diary);
-  const moves = activitySince_(diary, Math.min(period.start, before.start));
+  // Pace to date (owner 2026-12-10: no weekly targets; a week shows this month's pace): this month's won Rs. so far against
+  // the monthly target spread over its working days (Monday to Saturday) up to today. Not for Last month.
+  const paced = period.key !== 'last-month';
+  const mtd = paced ? (period.key === 'this-month' ? period : summaryPeriod_('this-month', now)) : null;
+  const moves = activitySince_(diary, Math.min(period.start, before.start, mtd ? mtd.start : period.start));
   const cur = summaryFacts_(sitesTab.rows, moves, period, orders);
   const was = summaryFacts_(sitesTab.rows, moves, before, orders);
+  const mtdFacts = mtd ? (mtd === period ? cur : summaryFacts_(sitesTab.rows, moves, mtd, orders)) : null;
   const month = period.month;
 
   const salesmen = REGIONS.flatMap((region) => kept.salesmen.filter((s) => s.region === region));
@@ -175,9 +203,23 @@ function reviewFor_(diary, periodKey, now) {
   const teamTarget = regionTargets.some((t) => t !== null) ? regionTargets.reduce((sum, t) => (sum || 0) + (t || 0), 0) : null;
   /** @param {string} rep */
   const repTarget = (rep) => (month ? shownTarget_(kept.repTargets, rep, month) : null);
+  const paceMonth = mtd ? mtd.month : '';
+  const workDays = mtd ? workingDays_(paceMonth, mtd.today) : { done: 0, all: 0 };
+  const paceRegionTargets = REGIONS.map((region) => (paceMonth ? shownTarget_(kept.regionTargets, region, paceMonth) : null));
+  const paceTeamTarget = paceRegionTargets.some((t) => t !== null) ? paceRegionTargets.reduce((sum, t) => (sum || 0) + (t || 0), 0) : null;
+  /** @param {string} rep */
+  const paceRepTarget = (rep) => (paceMonth ? shownTarget_(kept.repTargets, rep, paceMonth) : null);
+  /** This month's pace for a scope, or null (Last month) / { none } (no target). @param {Set<string>} reps @param {number | null} target */
+  const paceOf = (reps, target) => {
+    if (!mtdFacts) return null;
+    const won = summaryNumbers_(mtdFacts, reps).wonRs;
+    if (!target || !workDays.all) return { none: true, name: MONTH_NAMES[Number(paceMonth.slice(5)) - 1] };
+    const expected = Math.round(target * Math.max(1, workDays.done) / workDays.all); // a month's first day on a Sunday counts as one
+    return { name: MONTH_NAMES[Number(paceMonth.slice(5)) - 1], won, expected, target, pct: pctOf_(won, expected), done: workDays.done, all: workDays.all };
+  };
 
-  /** One scope: its reps, its target. @param {Set<string>} reps @param {number | null} target */
-  const scopeOf = (reps, target) => {
+  /** One scope: its reps, its target, this month's target for the pace. @param {Set<string>} reps @param {number | null} target @param {number | null} [paceTarget] */
+  const scopeOf = (reps, target, paceTarget) => {
     const n = summaryNumbers_(cur, reps);
     const p = summaryNumbers_(was, reps);
     const kpi = kpiOf_(n);
@@ -189,13 +231,14 @@ function reviewFor_(diary, periodKey, now) {
       kpi, prev,
       delta: Object.fromEntries(Object.keys(kpi).map((key) => [key, deltaOf_(/** @type {any} */ (kpi)[key], /** @type {any} */ (prev)[key])])),
       target: month ? (pct === null || !target ? { none: true } : { pct, won: n.wonRs, of: target }) : null,
+      pace: paceOf(reps, paceTarget === undefined ? null : paceTarget),
       funnel: { leads: kpi.created, samples: kpi.samples, quoted: kpi.quotes, pipe: src.pipe, direct: src.direct, repeat: src.repeat },
       products: productMix_(counted.filter((o) => reps.has(o.rep)), quoted),
       lost: lostReasons_(n),
     };
   };
-  /** One scorecard row. @param {string} kind @param {string} name @param {string} region @param {Set<string>} reps @param {number | null} target */
-  const rowOf = (kind, name, region, reps, target) => {
+  /** One scorecard row. @param {string} kind @param {string} name @param {string} region @param {Set<string>} reps @param {number | null} target @param {number | null} [paceTarget] */
+  const rowOf = (kind, name, region, reps, target, paceTarget) => {
     const n = summaryNumbers_(cur, reps);
     const src = wonBySource_(n);
     const pct = pctOf_(n.wonRs, target);
@@ -206,23 +249,23 @@ function reviewFor_(diary, periodKey, now) {
     for (const rep of reps) { const e = effort.get(rep); if (e) { snoozes += e.snoozes; real += e.real; e.days.forEach((d) => days.add(d)); } }
     return {
       kind, name, region, days: days.size, worked: n.worked, pipe: n.wonRs ? Math.round(src.pipe.rs * 100 / n.wonRs) : null, quotes: n.quotes,
-      wonRs: n.wonRs, tgt: pct, zombies: zombies.filter((z) => reps.has(z[1])).length, snoozes, real,
+      wonRs: n.wonRs, tgt: pct, pace: paceRowPct_(paceOf(reps, paceTarget === undefined ? null : paceTarget)), zombies: zombies.filter((z) => reps.has(z[1])).length, snoozes, real,
     };
   };
 
   /** @type {Object<string, any>} */
-  const scopes = { team: scopeOf(known, teamTarget) };
+  const scopes = { team: scopeOf(known, teamTarget, paceTeamTarget) };
   const rows = [];
   REGIONS.forEach((region, i) => {
     const reps = salesmen.filter((s) => s.region === region);
-    scopes[region] = scopeOf(new Set(reps.map((s) => s.rep)), regionTargets[i]);
-    rows.push(rowOf('region', region, region, new Set(reps.map((s) => s.rep)), regionTargets[i]));
+    scopes[region] = scopeOf(new Set(reps.map((s) => s.rep)), regionTargets[i], paceRegionTargets[i]);
+    rows.push(rowOf('region', region, region, new Set(reps.map((s) => s.rep)), regionTargets[i], paceRegionTargets[i]));
     for (const s of reps) {
-      scopes[s.rep] = scopeOf(new Set([s.rep]), repTarget(s.rep));
-      rows.push(rowOf('rep', s.rep, region, new Set([s.rep]), repTarget(s.rep)));
+      scopes[s.rep] = scopeOf(new Set([s.rep]), repTarget(s.rep), paceRepTarget(s.rep));
+      rows.push(rowOf('rep', s.rep, region, new Set([s.rep]), repTarget(s.rep), paceRepTarget(s.rep)));
     }
   });
-  rows.push(rowOf('team', 'Team', '', known, teamTarget));
+  rows.push(rowOf('team', 'Team', '', known, teamTarget, paceTeamTarget));
 
   // The lists a drawer opens (each entry has its salesman). Site names and stages once, by ID.
   /** @type {Object<string, [string, string]>} */

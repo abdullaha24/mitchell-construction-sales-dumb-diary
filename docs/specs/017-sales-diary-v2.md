@@ -308,6 +308,8 @@ Tapping **`[Log outcome]`** opens a fast, offline-first **Outcome Sheet**:
 
 ### 5.3 Laptop-First Weekly & Monthly Review Powerhouse (`≥ 900px`)
 
+> **Pace to date (owner, 2026-12-10):** there are no weekly targets. This week, Last week and This month show *this month's pace*: won Rs. so far this month against the monthly target × working days so far ÷ working days in the month (Monday–Saturday; Sundays off). On a week the scorecard's Target % column is **Pace %**. Last month shows its target only. (`workingDays_`, `paceOf` in `src/review.js`.)
+
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
 │ [MITCHELL LOGO]   Admin · Review Mode    [This Wk|Last Wk|This Mo|Last Mo] │

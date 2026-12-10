@@ -322,3 +322,28 @@ test('the Review\'s code is served to the Admin only, as the built file', () => 
   assert.match(file, /^<script>\(function[\s\S]*<\/script>$/);
   assert.equal(file.match(/<\/?script/g).length, 2);
 });
+
+test('pace to date (owner 2026-12-10): a week and This month show this month\'s won against the target spread over working days; Last month none', () => {
+  assert.deepEqual(plain(scenario().s.workingDays_('2026-12', '2026-12-09')), { done: 8, all: 27 }, 'Sundays 6, 13, 20, 27 December are off');
+  assert.deepEqual(plain(scenario().s.workingDays_('2026-12', '2026-12-31')), { done: 27, all: 27 });
+  const w = scenario();
+  const month = w.review('this-month');
+  for (const period of ['this-week', 'last-week', 'this-month']) {
+    const r = w.review(period);
+    for (const [scope, g] of Object.entries(r.scopes)) {
+      assert.ok(g.pace, `${period} ${scope} has a pace`);
+      assert.equal(g.pace.name, 'December');
+      if (g.pace.none) continue;
+      assert.equal(g.pace.won, month.scopes[scope].kpi.wonRs, `${period} ${scope}: won so far this month`);
+      assert.equal(g.pace.expected, Math.round(g.pace.target * 8 / 27));
+      assert.equal(g.pace.pct, Math.floor(g.pace.won * 100 / g.pace.expected));
+    }
+    for (const row of r.rows) {
+      const g = r.scopes[row.kind === 'team' ? 'team' : row.name].pace;
+      assert.equal(row.pace, g.none ? null : g.pct, `${period} row ${row.name}`);
+    }
+  }
+  assert.ok(Object.values(w.review('this-week').scopes).some((g) => !g.pace.none), 'some scope has a December target');
+  const last = w.review('last-month');
+  assert.ok(Object.values(last.scopes).every((g) => g.pace === null) && last.rows.every((x) => x.pace === null));
+});

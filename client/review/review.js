@@ -75,6 +75,7 @@ function draw() {
   var S = d.scopes[V.scope];
   kpis(root, S);
   if (S.target) goal(root, S.target);
+  if (S.pace) pace(root, S.pace);
   scorecard(root);
   var cols = put(root, div('rv-cols'));
   funnel(cols, S);
@@ -185,20 +186,29 @@ function goal(root, g) {
   put(put(box, div('rv-meter')), el('i')).style.width = Math.min(g.pct, 100) + '%';
   put(box, el('span', 'Won ' + rs(g.won) + ' of ' + rs(g.of) + ' · logged, not invoiced'));
 }
+// This month's pace (owner 2026-12-10): won so far against the monthly target spread over its working days up to today.
+function pace(root, g) {
+  var box = put(root, div('rv-goal'));
+  box.id = 'rvPace';
+  if (g.none) return void put(box, el('span', 'No ' + g.name + ' target in this scope, so no pace.'));
+  put(box, el('b', g.name + ' pace ' + g.pct + '%'));
+  put(put(box, div('rv-meter')), el('i')).style.width = Math.min(g.pct, 100) + '%';
+  put(box, el('span', 'Won ' + rs(g.won) + ' of ' + rs(g.expected) + ' expected by today · ' + g.done + ' of ' + g.all + ' working days · target ' + rs(g.target)));
+}
 
 // ---- The scorecard: sortable, a region's subtotal over its salesmen ----
 var COLS = [['name', 'Salesman', 0], ['days', 'Days worked', 'worked'], ['worked', 'Sites worked', 'worked'], ['pipe', 'Pipe %', 'won:pipeline'], ['quotes', 'Quotes', 'quoted'],
   ['wonRs', 'Won Rs.', 'won'], ['tgt', 'Target %', 'won'], ['zombies', 'Zombies', 'zombies'], ['snoozes', 'Snoozes / updates', 'snoozed']];
-function sortValue(r, key) { var v = r[key]; return key === 'name' ? r.name : v === null || v === undefined ? -1 : v; }
+function sortValue(r, key) { var v = key === 'tgt' && !V.d.month ? r.pace : r[key]; return key === 'name' ? r.name : v === null || v === undefined ? -1 : v; }
 function scorecard(root) {
   var card = put(root, div('rv-card')), rows = V.d.rows;
   var h = put(card, el('h3', 'Salesmen'));
-  put(h, el('small', V.d.month ? 'Tap a column heading to sort · tap a number to see its sites' : 'Tap a column heading to sort · targets are monthly'));
+  put(h, el('small', V.d.month ? 'Tap a column heading to sort · tap a number to see its sites' : 'Tap a column heading to sort · Pace % is this month so far against its target'));
   var tb = put(card, el('table', undefined, 'rv-tbl'));
   tb.id = 'rvTable';
   var hr = put(put(tb, el('thead')), el('tr'));
   COLS.forEach((c) => {
-    var th = put(hr, el('th', c[1] + (V.sort && V.sort.key === c[0] ? (V.sort.dir > 0 ? ' ▲' : ' ▼') : '')));
+    var th = put(hr, el('th', (c[0] === 'tgt' && !V.d.month ? 'Pace %' : c[1]) + (V.sort && V.sort.key === c[0] ? (V.sort.dir > 0 ? ' ▲' : ' ▼') : '')));
     th.dataset.col = c[0];
     if (V.sort && V.sort.key === c[0]) th.setAttribute('aria-sort', V.sort.dir > 0 ? 'ascending' : 'descending');
     th.onclick = () => {
@@ -214,7 +224,7 @@ function scorecard(root) {
     if (r.kind !== 'team') nm.onclick = () => { pickScope(r.name); };
     var scope = r.kind === 'team' ? 'team' : r.name;
     [['days', r.kind === 'rep' ? r.days : '—'], ['worked', r.worked], ['pipe', r.pipe == null ? '—' : r.pipe + '%'], ['quotes', r.quotes], ['wonRs', r.wonRs ? rs(r.wonRs) : '0'],
-      ['tgt', r.tgt == null ? '—' : r.tgt + '%'], ['zombies', r.zombies], ['snoozes', r.snoozes + ' / ' + r.real]].forEach((c, i) => {
+      ['tgt', (V.d.month ? r.tgt : r.pace) == null ? '—' : (V.d.month ? r.tgt : r.pace) + '%'], ['zombies', r.zombies], ['snoozes', r.snoozes + ' / ' + r.real]].forEach((c, i) => {
       var td = put(tr, el('td', String(c[1])));
       td.dataset.col = c[0];
       var kind = COLS[i + 1][2];

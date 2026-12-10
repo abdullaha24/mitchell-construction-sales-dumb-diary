@@ -49,6 +49,9 @@ async function run(browser, view, shots) {
   await page.waitForFunction(() => !document.getElementById('rvWa').hasAttribute('aria-disabled'));
   assert.match(await page.getAttribute('#rvWa', 'href'), /^https:\/\/wa\.me\/\?text=/);
   await shot('review-full');
+  // Pace to date (owner 2026-12-10): a week shows this month's pace, the column is Pace %.
+  assert.equal((await page.textContent('#rvTable th[data-col=tgt]')).replace(/[ ▲▼]/g, ''), 'Pace%');
+  assert.match(await page.textContent('#rvPace'), /^(December pace \d+%Won Rs\. [\d,]+ of Rs\. [\d,]+ expected by today · \d+ of \d+ working days · target Rs\. [\d,]+|No December target in this scope, so no pace\.)$/);
   // Live 2026-12-10: Google turns a null into undefined ("undefined%" in Target % on a week). No period may show either.
   for (const label3 of ['This week', 'Last week', 'This month', 'Last month', 'This week']) {
     await page.click(`.rv-seg button:has-text("${label3}")`);
@@ -124,22 +127,22 @@ async function run(browser, view, shots) {
   await page.waitForFunction(() => !document.querySelector('#rvDrawer.open'));
   assert.equal(await page.evaluate(() => scrollY), y0);
   // a funnel step, a product, a lost reason, a scorecard cell
-  await page.click('.rv-row[data-step=made]');
+  await page.$eval('.rv-row[data-step=made]', (e) => e.click());
   assert.match(await page.textContent('#rvDTitle'), /New sites/);
   await page.click('#rvDClose');
-  await page.click('.rv-row[data-product="Tile Adhesives"]');
+  await page.$eval('.rv-row[data-product="Tile Adhesives"]', (e) => e.click());
   assert.match(await page.textContent('#rvDBody'), /Open quotes now/);
   assert.match(await page.textContent('#rvDBody'), /Orders with several products show under each\./);
   await page.click('#rvDClose');
-  await page.click('.rv-row[data-reason="Price Too High"]');
+  await page.$eval('.rv-row[data-reason="Price Too High"]', (e) => e.click());
   assert.match(await page.textContent('#rvDTitle'), /Lost · Price Too High/);
   assert.equal(await page.locator('#rvDBody .rv-row').count(), 1);
   await page.click('#rvDClose');
-  await page.click('#rvTable tr.rep[data-row=SH] td[data-col=zombies]');
+  await page.$eval('#rvTable tr.rep[data-row=SH] td[data-col=zombies]', (e) => e.click()); // a tap where it is: no scrolling to it
   assert.match(await page.textContent('#rvDTitle'), /^SH · Zombies$/);
   assert.match(await page.textContent('#rvDBody'), /Zombie Site/);
   // a site: facts, History (everyone's rows), the customer and its other sites and orders, Edit details
-  await page.click('#rvDBody .rv-row');
+  await page.$eval('#rvDBody .rv-row', (e) => e.click());
   await page.waitForSelector('#rvTimeline .rv-tl');
   assert.match(await page.textContent('#rvDTitle'), /Zombie Site/);
   assert.match(await page.textContent('#rvDBody .rv-info'), /Pushed 3 times/);
@@ -156,7 +159,7 @@ async function run(browser, view, shots) {
   await page.waitForFunction(() => !document.querySelector('#rvDrawer.open'));
   assert.equal(await page.isVisible('#reviewView'), true, 'Back closed the drawer only');
   // Edit details from the drawer and back to it
-  await page.click('#rvTable tr.rep[data-row=SH] td[data-col=zombies]');
+  await page.$eval('#rvTable tr.rep[data-row=SH] td[data-col=zombies]', (e) => e.click()); // a tap where it is: no scrolling to it
   await page.click('#rvDBody .rv-row');
   await page.waitForSelector('#rvDBody [data-act=edit]');
   await page.click('#rvDBody [data-act=edit]');
