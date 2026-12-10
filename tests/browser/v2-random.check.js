@@ -65,12 +65,14 @@ function random(seed) {
   await page.addInitScript(() => {
     window.__timing = { slow: 400, giveUp: 1500, resend: 400, wait: 150 };
     window.__lose = 0;
+    window.__loseLoad = 0; // the next list loads run on Google, their replies are lost
     const wrap = () => {
       const run = window.__server;
       if (!run || run.__w) return false;
       window.__server = async (n, a) => {
         const r = await run(n, a);
         if (window.__lose > 0) { window.__lose--; throw new Error('NetworkError: Connection failure due to HTTP 0'); }
+        if (n === 'repLoad' && window.__loseLoad > 0) { window.__loseLoad--; throw new Error('NetworkError: Connection failure due to HTTP 0'); }
         return r;
       };
       window.__server.__w = 1;
@@ -85,6 +87,7 @@ function random(seed) {
   for (const seed of SEEDS) {
     const rnd = random(seed);
     world = buildV2World();
+    const initialParties = new Set(world.rows('Parties').map((p) => p.party_id));
     attempted.length = 0;
     errors.length = 0;
     fs.writeFileSync(file, world.s.doGet({ parameter: { k: RIA } }).getContent());
@@ -182,11 +185,22 @@ function random(seed) {
       }
       // let everything go: signal back, waiting saves sent again
       await page.evaluate(() => { window.__offline = false; window.__lose = 0; });
+      // (half the time the list load that a landed save asks for is lost too: it is owed until one comes)
+      if (rnd.chance(0.5)) await page.evaluate(() => { window.__loseLoad = 1; });
       const until = Date.now() + 25000;
       while (Date.now() < until) {
         const left = await page.evaluate(() => { resend(1); sendNext(); return queue.length; });
         if (!left) break;
         await page.waitForTimeout(250);
+      }
+      // EVERY order and customer he saved is on his page (the real one, or the temporary one until the real one comes): nothing vanishes
+      // while a load is owed (before any reload)
+      const seenNow = await page.evaluate(() => ({ orders: data.orders.map((o) => o.id), parties: data.parties.map((x) => [x.id, x.phone]) }));
+      for (const o of world.rows('Orders').filter((x) => x.status === 'ok' && x.rep === 'RIA' && attempted.includes(x.save_id))) {
+        assert.ok(seenNow.orders.includes(o.order_id) || seenNow.orders.includes(`new-${o.save_id}`), `his order ${o.order_id} (Rs. ${o.value_rs}) is on his page`);
+      }
+      for (const p of world.rows('Parties').filter((x) => x.rep === 'RIA' && !initialParties.has(x.party_id))) {
+        assert.ok(seenNow.parties.some((x) => x[0] === p.party_id || x[1] === String(p.contact_phone)), `his customer ${p.party_name} is on his page`);
       }
       // (a save for a customer whose own save is "Not sure" waits for his tap on that one: that is the design, not a stuck queue)
       const left = await page.evaluate(() => queue.map((q) => [q.fn, q.status, q.message, !!tempPartyOf(q) && queue.some((c) => c.status === 'failed' && originOf(c) === tempPartyOf(q).slice(2))]));
