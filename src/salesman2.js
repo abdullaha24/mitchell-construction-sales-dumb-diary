@@ -55,8 +55,8 @@ function loadV2_(salesman, diary) {
     target: salesman.target,
     parties: mine.map((r) => ({ ...partyCoreOf_(r), ...(totals[text_(r.party_id)] || { n: 0, rs: 0, last: '' }) })),
     sites: sitesOf_(sitesTab, salesman.rep),
-    orders: facts.slice(0, ORDERS_SENT).map((o) => ({ ...orderCard_(o), mine: o.rep === salesman.rep })),
-    reopened: reopened.map((o) => ({ ...orderCard_(o), mine: o.rep === salesman.rep, rc: o.cancelledAt })),
+    orders: facts.slice(0, ORDERS_SENT).map((o) => cardForRep_(o, salesman.rep)),
+    reopened: reopened.map((o) => ({ ...cardForRep_(o, salesman.rep), rc: o.cancelledAt })),
     ...(facts.length > ORDERS_SENT ? { more: true } : {}),
     ...choicesFor_(lists, salesman.region),
     outcomeTags: outcomeTagsOf_(lists),
@@ -128,4 +128,17 @@ function repCancelOrder(k, orderId, input) {
     if (!schemaV2_(diary)) return fail_(OLD_DIARY_MESSAGE);
     return replyOf_(saveCancelOrder_(diary, salesman, orderId, input, new Date(), saveIdOf_(input)));
   });
+}
+
+/**
+ * An order as a salesman's page gets it. The save ID (`sid`, which lets his page tell a temporary order from the real one) goes only
+ * with his own orders: another salesman's save IDs are not his to know.
+ * @param {OrderFact} o
+ * @param {string} rep
+ */
+function cardForRep_(o, rep) {
+  const mine = o.rep === rep;
+  const card = orderCard_(o);
+  if (!mine) delete card.sid;
+  return { ...card, mine };
 }

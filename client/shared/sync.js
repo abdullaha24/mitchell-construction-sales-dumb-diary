@@ -1,13 +1,26 @@
 var loads = 0;
-// (v2 only: see `owesLoads` in state.js) A load that a save needs (the real order / customer / site replacing the optimistic one) is OWED
-// until one comes that started AFTER the last thing applied to the page: a reply that is older than a save already applied is put
-// right (what was applied since it started is applied again over it) and the load stays owed. One load at a time: a load already in
-// flight (younger than 2 minutes) is waited for, never replaced; a request meanwhile makes one more follow it.
+// STATE MODEL of the list load (v2 only: behind `owesLoads`, state.js; the v18 and Admin pages load as they always did).
+// A load is IDLE (loadBusy 0), IN FLIGHT (loadBusy = its start time, under 2 minutes) or STUCK (in flight for 2 minutes or more).
+//  * refreshAll while one is in flight never starts another: it only sets loadAgain (a real new ask). A stuck one is replaced (the old reply is ignored).
+//  * loadOwed is set by: a failed load, a stale reply, a loadAgain seen at a reply. It is cleared only by a reply that is not stale and had no
+//    loadAgain. loadAgain is cleared at every reply or failure (it became loadOwed).
+//  * The owed ask (sendNext, when nothing is being sent) starts a load only when none is in flight (loadOwed / loadAgain set, or the load is stuck).
+//    So at most one load is ever in flight, and loads STOP once one succeeds with nothing applied since it started.
+//  * STALE = something was applied (a save's reply, a card shown) after the load started: its reply is older than that. What was applied
+//    since is applied again over it (appliedLog, in order), and the load stays owed. The first load (no data yet) is never stale.
+//  * After a load the queue shows its LIVE cards again (waiting or no-signal saves: they will still be sent). A DEAD entry (refused or
+//    "Not sure") shows what the sheet says (its own load data): its card is never put back.
+//  * `before` (a retry of a Met / No answer / win): the site as he saw it when he made it, put back so the same outcome is a real change again.
+//    When Google answers "changed" or "Not sure" it becomes the sheet's current card, so the retry sends the current stage.
+// INVARIANTS: (1) at most one load in flight; (2) a load reply never leaves older data than a save already applied; (3) loads stop once
+// one succeeds with nothing applied since; (4) nothing dead is shown again from the queue; (5) an order is on his page once.
+var loads = 0;
 var loadOwed = 0, loadBusy = 0, loadAgain = 0, applied = 0, appliedLog = [];
+function loadFlying() { return loadBusy && Date.now() - loadBusy < 120000; }
 function refreshAll(onFail) {
-  if (owesLoads && fresh && loadBusy && Date.now() - loadBusy < 120000) { loadAgain = 1; return; }
+  if (owesLoads && fresh && loadFlying()) { loadAgain = 1; return; }
   var n = ++loads, since = applied, v2 = owesLoads && fresh;
-  if (v2) { loadBusy = Date.now(); appliedLog = []; }
+  if (v2) { loadBusy = Date.now(); appliedLog = []; loadAgain = 0; } // (this load serves the asks made so far)
   function over() { if (v2) loadBusy = 0; }
   var run = gs((r) => {
     // (before his data came, any reply with it counts: one late, after Try again, too)
@@ -20,9 +33,9 @@ function refreshAll(onFail) {
     confirmAll(data.sites);
     // a reply older than something applied meanwhile never undoes it: what was applied since it started is applied again over it (in
     // the order it came), then the saves still waiting show their cards (the newest word); the load stays owed
-    var stale = owesLoads && applied !== since;
+    var stale = owesLoads && !first && applied !== since;
     if (stale) appliedLog.forEach((l) => { if (hooks.reapply) hooks.reapply(l); });
-    queue.forEach((e) => showCard(e.card));
+    queue.forEach((e) => { if (!owesLoads || !(e.dead || e.refused)) showCard(e.card); });
     // (asked for again while it was on its way: one more follows, by sendNext when nothing is being sent)
     if (owesLoads) { loadOwed = stale || loadAgain ? 1 : 0; loadAgain = 0; }
     over();
@@ -66,7 +79,7 @@ function sendNext() {
   if (sending || !fresh) return;
   var entry = null;
   for (var i = 0; i < queue.length; i++) if (queue[i].status === 'saving' && !(hooks.wait && hooks.wait(queue[i]))) { entry = queue[i]; break; }
-  if (!entry) { if (owesLoads && loadOwed && !asking && !queue.some((q) => q.status === 'checking')) refreshAll(); return; }
+  if (!entry) { if (owesLoads && (loadOwed || loadAgain || loadBusy) && !loadFlying() && !asking && !queue.some((q) => q.status === 'checking')) refreshAll(); return; }
   sending = true;
   entry.slow = false;
   var settled = false;
@@ -113,7 +126,7 @@ function sendNext() {
               if (!ADMIN) repKeep();
               if (owesLoads) refreshAll();
               toast('Saved earlier — here it is.');
-            } else if (!entry.card.x) entry.card = clone(seen);
+            } else if (!entry.card.x) { entry.card = clone(seen); if (entry.before) entry.before = clone(seen); }
           }
         }
         // Changed by someone else since the form was opened (spec 008): show it as it is now.
@@ -121,6 +134,7 @@ function sendNext() {
           var cur = ADMIN ? adminMerge(r.site) : r.site;
           showCard(cur);
           if (!entry.card.x) entry.card = clone(cur);
+          if (entry.before) entry.before = clone(cur); // (a retry sends the stage the sheet has now)
           confirmed[cur.id] = snap(cur);
           // His changes stay; the rest now shows the site as it is (spec 008).
           if (entry.state && entry.state.seen) entry.state = rebased(entry.state, cur);

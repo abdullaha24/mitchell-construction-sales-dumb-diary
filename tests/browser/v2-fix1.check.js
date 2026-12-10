@@ -841,8 +841,9 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await page.evaluate(() => { refreshAll(); });
     await page.waitForTimeout(800);
     const res = await page.evaluate(() => {
-      const t = data.parties.filter((x) => /^p-/.test(x.id)).map((x) => x.id)[0];
-      if (!t) return 'NO TEMP CUSTOMER';
+      const t = data.parties.filter((x) => x.name === 'Keep Co').map((x) => x.id)[0];
+      if (!t) return 'NO CUSTOMER';
+      if (data.parties.filter((x) => x.name === 'Keep Co').length !== 1) return 'THE CUSTOMER TWICE';
       try { openOrder(t); return F ? 'ok' : 'no form'; } catch (e) { return 'THROWS ' + e.message; }
     });
     assert.equal(res, 'ok');
@@ -901,6 +902,89 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     const shown = await page.evaluate((id) => data.sites.find((s) => s.id === id).followUp, sid);
     assert.notEqual(shown, before, 'the Met is still on his card after the older load came');
     assert.ok(sheetNow, 'the sheet has the new follow-up');
+    await context.close();
+  }
+
+  // ---- 38. A win refused with "changed" can be saved from the red banner: the retry sends the stage the sheet has NOW ----
+  {
+    const { world, page, context } = await start();
+    await page.click('#tab-hot');
+    const sid = await page.evaluate(() => data.sites.find((s) => s.name === 'Big Quote').id);
+    world.setCells('Sites', 'site_id', sid, { stage: 'Sample / Trial' }); // the Admin moved it; his page still shows Rate Quoted
+    await page.locator('#sites .card:has(.name:text-is("Big Quote")) .log').click();
+    await page.click('.outs .pill[data-o=won]');
+    await page.locator('#snoozeSheet #outSave').click();
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
+    for (let i = 0; i < 2; i++) {
+      await page.evaluate(() => { retry(queue[0]); });
+      await page.locator('#snoozeSheet #outSave').click();
+      await page.waitForTimeout(700);
+      if (!(await page.evaluate(() => queue.length))) break;
+    }
+    assert.equal(await page.evaluate(() => queue.length), 0, 'the retry from the banner went through');
+    assert.equal(world.rows('Sites').find((r) => r.site_id === sid).stage, 'Won (Order)', 'the sheet has the win');
+    await context.close();
+  }
+
+  // ---- 39. Loads STOP: one slower than the timer is waited for, never chained; once one succeeds with nothing applied since, none follows ----
+  {
+    const { world, page, context, calls } = await start(null, (pg) => pg.addInitScript(() => { window.__timing = { slow: 400, giveUp: 1500, resend: 400, wait: 150 }; }));
+    world.late = (name) => (name === 'repLoad' ? 1500 : 0);
+    await page.evaluate(() => { refreshAll(); refreshAll(); });
+    await page.waitForTimeout(6000);
+    const loads = calls.filter((c) => c === 'repLoad').length;
+    assert.ok(loads <= 4, `a few loads, not a chain (${loads})`);
+    await page.waitForTimeout(5000);
+    assert.equal(calls.filter((c) => c === 'repLoad').length, loads, 'no load follows once one succeeded with nothing applied since');
+    assert.ok(world.maxInflight <= 1);
+    await context.close();
+  }
+
+  // ---- 40. A load that never answers: after 2 minutes (fake clock) a new one is asked for, and only one ----
+  {
+    const { world, page, context, calls } = await start(null, async (pg) => {
+      await pg.addInitScript(() => { window.__timing = { slow: 400, giveUp: 1500, resend: 400, wait: 150 }; window.__skew = 0; const n = Date.now.bind(Date); Date.now = () => n() + window.__skew; });
+    });
+    let hang = true;
+    world.late = (name) => (name === 'repLoad' && hang ? 600000 : 0);
+    await page.evaluate(() => { refreshAll(); });
+    await page.waitForTimeout(1500);
+    const first = calls.filter((c) => c === 'repLoad').length;
+    await page.evaluate(() => { refreshAll(); }); // an ask meanwhile: waits for the one in flight
+    await page.waitForTimeout(1500);
+    assert.equal(calls.filter((c) => c === 'repLoad').length, first, 'no second load while one is in flight');
+    hang = false;
+    await page.evaluate(() => { window.__skew = 130000; }); // two minutes pass
+    await page.waitForFunction((n) => true, first);
+    await page.waitForTimeout(2500);
+    assert.equal(calls.filter((c) => c === 'repLoad').length, first + 1, 'a stuck load is asked for again, once');
+    await context.close();
+  }
+
+  // ---- 41. A refused win's card and temporary order are never put back by a list load: he sees what the sheet has ----
+  {
+    const { world, page, context } = await start();
+    await page.click('#tab-hot');
+    const sid = await page.evaluate(() => data.sites.find((s) => s.name === 'Big Quote').id);
+    world.lose = () => false;
+    await page.evaluate(() => { window.__offline = true; });
+    await page.locator('#sites .card:has(.name:text-is("Big Quote")) .log').click();
+    await page.click('.outs .pill[data-o=won]');
+    await page.locator('#snoozeSheet #outSave').click();
+    await page.waitForFunction(() => queue.length === 1 && queue[0].status === 'failed');
+    await page.evaluate(() => { queue[0].refused = 1; window.__offline = false; }); // refused: dead
+    await page.evaluate(() => { refreshAll(); });
+    await page.waitForTimeout(1200);
+    assert.equal(await page.evaluate((id) => data.sites.find((s) => s.id === id).stage, sid), 'Rate Quoted', 'the site is as the sheet has it');
+    assert.equal(await page.evaluate(() => data.orders.some((o) => /^new-/.test(o.id))), false, 'no temporary order is put back');
+    await context.close();
+  }
+
+  // ---- 42. The first load is never "stale" because he tapped on his kept list: one load on open, not two ----
+  {
+    const { world, page, context, calls } = await start();
+    world.late = () => 0;
+    assert.equal(calls.filter((c) => c === 'repLoad').length, 1, 'one load on open');
     await context.close();
   }
 

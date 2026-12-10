@@ -129,7 +129,7 @@ function becameReal(from, to, p) {
   if (!from || from === to) return;
   var tmp = byId(data.parties, from);
   if (p) { if (tmp) moveParty(from, to); }
-  else if (tmp && byId(data.parties, to)) data.parties = data.parties.filter((x) => x !== tmp); // (the real one is already here: two customers must not share an ID)
+  else if (tmp && byId(data.parties, to)) moveParty(from, to); // (the real one is already here: its orders and sites follow, two customers never share an ID)
   else if (tmp) {
     tmp.id = to;
     data.orders.forEach((x) => { if (x.party === from) x.party = to; });
@@ -259,8 +259,11 @@ function pOf(id) { return id ? IX.p[id] || tempCache[id] || null : null; }
 function restoreTemps() {
   queue.forEach((e) => {
     var id = e.fn === 'repAddSite' ? e.card.party : '';
-    if (/^p-/.test(id || '') && !byId(data.parties, id)) {
-      var i = e.input || {};
+    var i = e.input || {};
+    var real = i.phone && data.parties.filter((x) => x.phone && x.phone === tidyPhone(i.phone))[0];
+    // (the real customer of that number is already here: what waits names it, and the customer is never shown twice)
+    if (/^p-/.test(id || '') && !byId(data.parties, id) && real) becameReal(id, real.id);
+    else if (/^p-/.test(id || '') && !byId(data.parties, id)) {
       data.parties.push(tempCache[id] || { id: id, name: i.partyName || e.card.name || '', buyerType: i.buyerType || '', contactName: i.contactName || '', phone: tidyPhone(i.phone) || '', area: '', earlier: [] });
     }
   });
