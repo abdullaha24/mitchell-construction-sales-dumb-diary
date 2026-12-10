@@ -623,6 +623,27 @@ temporary customer when the real ID is already on the page. Admin pages no longe
 flight, no order twice, and the page equals what Google would send it with no reload; fails on round 6 at seed 1). RepPage2 105,297 bytes
 (pin 106,500).
 
+**M3 fix round 8.** Round 7 fixed one race and opened others, so this round starts from a written model (it is also the block comment at
+the top of `client/shared/sync.js`). **A load** is idle (`loadBusy` 0), in flight (under 2 minutes) or stuck (2 minutes or more).
+`refreshAll` while one is in flight only sets `loadAgain` (a real new ask); a stuck one is replaced and its late reply is ignored.
+`loadOwed` is set by a failed load, a stale reply, or a `loadAgain` seen at a reply; it is cleared only by a reply that is not stale and
+had no `loadAgain`. `loadAgain` is cleared when a load starts (it serves the asks so far) and at every reply. **The owed ask** (`sendNext`,
+nothing being sent) starts a load only when none is in flight or the one in flight is stuck, so loads never chain. **Stale** means
+something was applied after the load started; its reply may not undo that: what was applied since is applied again over it and the load
+stays owed; the first load (no data yet) is never stale. **After a load** the queue shows its live cards again (waiting or no-signal saves);
+a dead entry (refused or "Not sure") is not shown again: its site and order are what the sheet says. **`before`** (a retry of a Met / No
+answer / win) is the site as he saw it when he made it; when Google answers "changed" or "Not sure" it becomes the sheet's current card, so
+the retry sends the current stage (round 7's retry sent the old stage and got "changed" for ever). **Invariants:** at most one load in flight;
+a reply never leaves older data than a save already applied; loads stop once one succeeds with nothing applied since; nothing dead is shown
+again from the queue; an order is on his page once. **Also:** a stuck load (2 minutes) leads to a new ask; the customer is never shown twice
+while a + Site for a new customer is unconfirmed (what waits names the real customer of that number); `becameReal`'s drop branch moves the
+orders and sites to the real ID; `sid` goes only with his own orders; v2 `loadOwed`, `loadBusy`, `loadAgain`, `asking` are page globals for
+the checks. **Remaining v18-vs-main differences added to the list:** `savedToast` / `warned` in `client/shared/queue.js` (the "Saved" and
+"Saved as Snooze" notices, the same on every page). **Tests:** `v2-fix1` sections 38-42 (38-41 fail on round 7; 42 is a guard that passed
+there too), `v2-race-random` now also asserts that loads stop, runs a hung load on a fake clock in one sequence in five, drives half of the
+sequences by the page's timer alone, compares a dead entry's site and order with Google's, and clears the phone between sequences (before,
+dead entries of an earlier sequence leaked into the next); it fails on round 7 (seed 13, Rs. counted once); a unit test for `sid`.
+
 ## 10. M4 as built (Admin's v2 screen, 2026-12-09)
 
 **Where this section and §5 / §6 disagree, this section wins.** Built as its own page, `client/admin2/` → `dist/AdminPage2.html`;
