@@ -509,7 +509,7 @@ const ADMIN_JS = require('../scripts/build').clientScript('AdminPage');
 const aSumCardsSource = ADMIN_JS.slice(ADMIN_JS.indexOf('function aSumCards('), ADMIN_JS.indexOf('\n}\n', ADMIN_JS.indexOf('function aSumCards(')) + 3);
 function queuePage() {
   const world = { data: { sites: [{ id: 'S000001', name: 'On the page' }] }, sum: { c: {} }, queue: [] };
-  const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', 'clockGap', 'gone', 'dead', `${APP_QUEUE}\n${aSumCardsSource}\n` +
+  const fns = new Function('data', 'sum', 'queue', 'saveQueue', 'sendNext', 'clockGap', 'gone', 'dead', `var applied = 0;\n${APP_QUEUE}\n${aSumCardsSource}\n` +
     'return { enqueue: enqueue, showCard: showCard, aSumCards: aSumCards, dropEarlier: dropEarlier };')(
     world.data, world.sum, world.queue, () => {}, () => {}, 0, {}, 0);
   return { ...world, ...fns };
@@ -863,7 +863,7 @@ test('spec 017 fix round 6: opening a dead save: a form gets a NEW save ID (a ne
 test('spec 017 M3: a save with no site card (an order, a customer) never touches his list of sites; the page puts it on screen', () => {
   const seen = [];
   const data = { sites: [{ id: 'S1', name: 'old' }] };
-  const showCard = new Function('data', 'sum', 'hooks', 'clone', 'entryFor', `${pageFunction('showCard')}\nreturn showCard;`)(
+  const showCard = new Function('data', 'sum', 'hooks', 'clone', 'entryFor', `var applied = 0;\n${pageFunction('showCard')}\nreturn showCard;`)(
     data, { c: {} }, { x: (card) => seen.push(card.id) }, (x) => JSON.parse(JSON.stringify(x)), () => null);
   showCard({ id: 'x-1', x: 1, order: { id: 'new-1' } });
   assert.deepEqual(data.sites, [{ id: 'S1', name: 'old' }]);
