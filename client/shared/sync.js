@@ -1,21 +1,30 @@
 var loads = 0;
-// A load that a save needs (the real order / customer / site replacing the optimistic one) and that has not come back: it is OWED
-// until one succeeds. The minute timer and 'online' ask again; a lost reply is never left as it is.
-var loadOwed = 0;
+// (v2 only: see `owesLoads` in state.js) A load that a save needs (the real order / customer / site replacing the optimistic one) is OWED
+// until one comes that started AFTER the last thing applied to the page: a reply that is older than a save already applied is put
+// right (what was applied since it started is applied again over it) and the load stays owed. One load at a time: a load already in
+// flight (younger than 2 minutes) is waited for, never replaced; a request meanwhile makes one more follow it.
+var loadOwed = 0, loadBusy = 0, loadAgain = 0, applied = 0, appliedLog = [];
 function refreshAll(onFail) {
-  var n = ++loads;
-  if (fresh) loadOwed = 1;
+  if (owesLoads && fresh && loadBusy && Date.now() - loadBusy < 120000) { loadAgain = 1; applied++; return; }
+  var n = ++loads, since = applied, v2 = owesLoads && fresh;
+  if (v2) { loadBusy = Date.now(); appliedLog = []; }
+  function over() { if (!v2) return; loadBusy = 0; if (loadAgain) { loadAgain = 0; setTimeout(() => { if (!sending) refreshAll(); }, 0); } }
   var run = gs((r) => {
     // (before his data came, any reply with it counts: one late, after Try again, too)
     if (dead || (n !== loads && (fresh || !r || !r.ok))) return;
-    if (!r || !r.ok) { if (onFail) onFail(); return; }
+    if (!r || !r.ok) { if (v2) loadOwed = 1; over(); if (onFail) onFail(); return; }
     store(DEAD_KEY, null);
-    loadOwed = 0;
     var keepK = k, first = !fresh;
     data = r; data.k = keepK; setClock();
     fresh = true;
     confirmAll(data.sites);
+    // a reply older than something applied meanwhile never undoes it: what was applied since it started is applied again over it (in
+    // the order it came), then the saves still waiting show their cards (the newest word); the load stays owed
+    var stale = owesLoads && applied !== since;
+    if (stale) appliedLog.forEach((l) => { if (hooks.reapply) hooks.reapply(l); });
     queue.forEach((e) => showCard(e.card));
+    if (owesLoads) loadOwed = stale ? 1 : 0;
+    over();
     loadState();
     if (ADMIN) adminLoaded(); else if (repFresh(first) === 'stop') return;
     redraw();
@@ -26,6 +35,8 @@ function refreshAll(onFail) {
     if (n !== loads) return;
     // Spec 015: Google says this link no longer works: his phone forgets what it kept for it.
     if (!ADMIN && /doesn't work/.test(readable(e))) return repGone(readable(e));
+    if (v2) loadOwed = 1;
+    over();
     if (onFail) onFail(e);
   });
   if (ADMIN) run.adminPageLoad(k); else run.repLoad(k);
@@ -54,7 +65,7 @@ function sendNext() {
   if (sending || !fresh) return;
   var entry = null;
   for (var i = 0; i < queue.length; i++) if (queue[i].status === 'saving' && !(hooks.wait && hooks.wait(queue[i]))) { entry = queue[i]; break; }
-  if (!entry) return;
+  if (!entry) { if (owesLoads && loadOwed && !asking && !queue.some((q) => q.status === 'checking')) refreshAll(); return; }
   sending = true;
   entry.slow = false;
   var settled = false;
@@ -98,7 +109,8 @@ function sendNext() {
               // (the page names what the save made: forms and saves that named the temporary customer / site name the real one; the real
               // customer and site arrive with the load that follows)
               if (hooks.landed) hooks.landed(entry, r);
-              if (!ADMIN) { repKeep(); refreshAll(); }
+              if (!ADMIN) repKeep();
+              if (owesLoads) refreshAll();
               toast('Saved earlier — here it is.');
             } else if (!entry.card.x) entry.card = clone(seen);
           }

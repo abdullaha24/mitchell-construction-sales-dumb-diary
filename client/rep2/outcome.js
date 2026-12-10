@@ -227,7 +227,8 @@ function saveOut() {
       products: state.products.join(' | '), note: (state.note || '').trim(), source: 'pipeline', status: 'ok', mine: 1 });
     reindex();
   }
-  enqueue({ id: state.saveId, fn: 'repUpdateSite', siteId: s.id, input: input, card: card, state: state, fromStage: s.stage, carries: [], quick: 1 }, replaces);
+  var before = clone(s);
+  enqueue({ id: state.saveId, fn: 'repUpdateSite', before: before, siteId: s.id, input: input, card: card, state: state, fromStage: s.stage, carries: [], quick: 1 }, replaces);
   toast(demoted ? SNOOZED_TOAST : o === 'noanswer' ? 'No answer · next ' + shortDay(day) : 'Saved');
   redraw();
 }

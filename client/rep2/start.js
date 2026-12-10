@@ -1,6 +1,8 @@
 // ---- Wiring (spec 017 M3): run once from repStart (summary.js's last lines call it) ----
 var SAVES = { order: saveOrderForm, site: saveSiteForm, party: saveEditParty, details: saveEditDetails, fix: saveFixForm };
 function wire() {
+  owesLoads = true;
+  hooks.reapply = reapplyLogged;
   hooks.x = applyX;
   hooks.wait = waitsForParty;
   hooks.removed = creatorGone;

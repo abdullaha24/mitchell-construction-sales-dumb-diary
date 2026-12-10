@@ -22,6 +22,7 @@ function repFresh(first) {
   // The sheet went back to v17 (the migration was rolled back): this page cannot show it. The bar says so; saves wait on the phone.
   if (!data.v2) return rolledBack();
   sweepSoon();
+  restoreTemps();
   if (data.scoreboard) { SB = data.scoreboard; sbN++; } else getScore();
   reindex();
   repKeep();
@@ -113,8 +114,11 @@ function repSaved(entry, r) {
   if (entry.fn === 'repAddSite' && r.site && r.site.id !== entry.card.id) realSite(entry.card.id, r.site.id);
   // (a win made an order on Google's side that his page doesn't hold: his orders come again)
   var won = !!r.site && r.site.stage === wonStage() && /^rep(UpdateSite|AddSite)$/.test(entry.fn);
-  // (the temporary order of the win goes; the real one comes with the load asked for now)
-  data.orders = data.orders.filter((x) => x.id !== 'new-' + entry.id);
+  // (the temporary order of a win is replaced by the real one the reply carries; without it, it stays until the load that follows)
+  if (!entry.card.x && r.order && r.order.status === 'ok') {
+    data.orders = data.orders.filter((x) => x.id !== 'new-' + entry.id && x.id !== r.order.id);
+    data.orders.unshift(Object.assign({ mine: 1 }, r.order));
+  }
   if (won) refreshAll();
   repKeep();
   if (won || r.order || (SB && !SB.today && !r.demoted && entry.fn !== 'repSnoozeSite' && entry.fn !== 'repEditSite' && entry.fn !== 'repEditParty')) getScore();

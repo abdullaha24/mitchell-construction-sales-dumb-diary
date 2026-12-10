@@ -129,6 +129,7 @@ function becameReal(from, to, p) {
   if (!from || from === to) return;
   var tmp = byId(data.parties, from);
   if (p) { if (tmp) moveParty(from, to); }
+  else if (tmp && byId(data.parties, to)) data.parties = data.parties.filter((x) => x !== tmp); // (the real one is already here: two customers must not share an ID)
   else if (tmp) {
     tmp.id = to;
     data.orders.forEach((x) => { if (x.party === from) x.party = to; });
@@ -248,3 +249,37 @@ function sweepGhosts() {
   if (ghost && fresh) refreshAll();
 }
 function sweepSoon() { clearTimeout(sweepSoon.t); sweepSoon.t = setTimeout(sweepGhosts, 60); }
+
+// The temporary customers of this session (id -> the customer as he saw it): an open form keeps its customer even after a load replaced
+// the page's list (the save names "p-<origin>" and Google resolves it by the origin the creating save noted).
+var tempCache = {};
+function pOf(id) { return id ? IX.p[id] || tempCache[id] || null : null; }
+// A load puts back the optimistic copies of the saves still waiting (their cards), but a waiting + Site for a NEW customer needs its
+// customer on the page too, and an order that Google already made must not be there twice (the temporary one and the real one).
+function restoreTemps() {
+  queue.forEach((e) => {
+    var id = e.fn === 'repAddSite' ? e.card.party : '';
+    if (/^p-/.test(id || '') && !byId(data.parties, id)) {
+      var i = e.input || {};
+      data.parties.push(tempCache[id] || { id: id, name: i.partyName || e.card.name || '', buyerType: i.buyerType || '', contactName: i.contactName || '', phone: tidyPhone(i.phone) || '', area: '', earlier: [] });
+    }
+  });
+  dedupeOrders();
+  reindex();
+}
+function dedupeOrders() {
+  var real = {};
+  data.orders.forEach((o) => { if (o.sid) real[o.sid] = 1; });
+  data.orders = data.orders.filter((o) => !/^new-/.test(o.id) || !real[o.id.slice(4)]);
+}
+// What was applied while a load was on its way (its reply is older than that) is applied again over the load's data
+function reapplyLogged(l) {
+  var r = l.r, entry = l.entry;
+  if (entry.card.x) xDone(entry, r);
+  if (r.site) putSite(r.site);
+  (r.sites || []).forEach(putSite);
+  if (r.party && entry.fn !== 'repEditParty') putParty(r.party);
+  if (!entry.card.x && r.order && r.order.status === 'ok' && !byId(data.orders, r.order.id)) data.orders.unshift(Object.assign({ mine: 1 }, r.order));
+  data.orders = data.orders.filter((x) => x.id !== 'new-' + entry.id);
+  reindex();
+}

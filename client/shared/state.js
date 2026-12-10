@@ -19,6 +19,10 @@ var DEAD_KEY = 'salesdiary.dead.' + KEY;
 var fresh = false;
 // Hooks a page may set (spec 017 M3; `removed`: a save left the queue): reply (every reply from Google), queue (the queue changed), retry (a save was tapped), x (a save with no site card).
 var hooks = {};
+// OPT-IN, set only by the v2 salesman page (client/rep2/start.js): his loads are owed until one comes that no later save outdates, one at a
+// time, and a load reply re-applies what was applied since it started. The v18 pages and the Admin's pages leave this false and behave
+// as they always did.
+var owesLoads = false;
 // Spec 015 fix round 4: this link no longer works (repGone): no screen, question, save or reply
 // brings anything back; only the message shows.
 var dead = 0;

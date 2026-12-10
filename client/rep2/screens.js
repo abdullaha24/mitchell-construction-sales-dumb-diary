@@ -365,6 +365,8 @@ function retryEntry(entry, wasDead) {
   }
   var note = msg + ' Check and tap Save again.';
   if (fn === 'repUpdateSite' && v.outcome) {
+    // (the site as he saw it when he made it, so the same outcome is a real change again, and the win's temporary order goes)
+    if (entry.before) { putSite(entry.before); data.orders = data.orders.filter((x) => x.id !== 'new-' + entry.id); reindex(); }
     openOutcome(id, '', entry);
     // (the "Still alive?" question is shown again, never hidden: it is the way forward)
     if (/Still alive/.test(msg)) { O.zshow = 1; O.alive = false; drawOut(); return; }

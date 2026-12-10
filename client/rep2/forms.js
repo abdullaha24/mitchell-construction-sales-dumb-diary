@@ -238,7 +238,11 @@ function useExisting(st, phone) {
 function openOrder(pid, entry) {
   reindex();
   var st = entry ? clone(entry.state) : fetchStored(DRAFT_KEY + '.f.order') || newOrder();
-  if (pid && !entry) { st = newOrder(); st.partyId = pid; pickOrderParty(st, IX.p[pid]); }
+  if (pid && !entry) {
+    var known = pOf(pid);
+    if (!known) return toast('One moment: your customer is still loading.');
+    st = newOrder(); st.partyId = pid; pickOrderParty(st, known);
+  }
   openForm('order', st, entry);
   F.pick = pickOrderParty;
 }
@@ -258,7 +262,7 @@ function pickOrderSite(st, id) {
   if (s) { if (s.value) st.value = String(s.value); st.terms = s.terms || st.terms; st.products = (s.products || []).slice(); } else st.products = lastProducts(st.partyId);
 }
 function drawOrderForm() {
-  var st = F.st, p = st.partyId && IX.p[st.partyId], box = $('formBody');
+  var st = F.st, p = pOf(st.partyId), box = $('formBody');
   F.save = !!(p || st.np);
   $('formTitle').textContent = 'New order';
   F.pick = pickOrderParty;
@@ -297,7 +301,7 @@ function orderProblem(st, p) {
   return '';
 }
 function saveOrderForm() {
-  var st = F.st, p = st.partyId && IX.p[st.partyId];
+  var st = F.st, p = pOf(st.partyId);
   if (!p && !st.np) return fProblem('One moment: your customer is still loading. Try again, or pick the customer again.');
   var trouble = orderProblem(st, p);
   if (trouble) return fProblem(trouble);
@@ -314,7 +318,7 @@ function saveOrderForm() {
   if (p && st.origin) retargetLineage(st.origin, p);
   var xc = { id: 'x-' + st.saveId, x: 1, order: { id: 'new-' + st.saveId, party: pid, site: site ? site.id : '', day: day, value: Number(digitsOf(st.value)),
     terms: st.terms, products: st.products.join(' | '), note: st.note.trim(), source: site ? 'pipeline' : ordersOfParty(pid).length ? 'repeat' : 'direct', status: 'ok', mine: 1 } };
-  if (!p) xc.party = { id: pid, name: st.np.name.trim(), buyerType: st.np.buyerType, contactName: st.np.contactName.trim(), phone: tidyPhone(st.np.phone), area: '', earlier: [] };
+  if (!p) tempCache[pid] = xc.party = { id: pid, name: st.np.name.trim(), buyerType: st.np.buyerType, contactName: st.np.contactName.trim(), phone: tidyPhone(st.np.phone), area: '', earlier: [] };
   if (site) {
     var c = clone(site);
     Object.assign(c, { stage: wonStage(), value: xc.order.value, terms: st.terms, followUp: '', lostReason: '', worked: today });
@@ -341,7 +345,7 @@ function newSiteState() {
     area: '', newArea: '', addingArea: false, note: '', phone: '', q: '', saveId: newSaveId() };
 }
 function drawSiteForm() {
-  var st = F.st, p = st.partyId && IX.p[st.partyId], r = rules(), box = $('formBody');
+  var st = F.st, p = pOf(st.partyId), r = rules(), box = $('formBody');
   F.save = !!(p || st.np);
   $('formTitle').textContent = 'New site';
   if (!p && !st.np) {
@@ -388,7 +392,7 @@ function siteProblem(st, p) {
   return '';
 }
 function saveSiteForm() {
-  var st = F.st, p = st.partyId && IX.p[st.partyId], r = rules();
+  var st = F.st, p = pOf(st.partyId), r = rules();
   if (!p && !st.np) return fProblem('One moment: your customer is still loading. Try again, or pick the customer again.');
   var trouble = siteProblem(st, p);
   if (trouble) return fProblem(trouble);
@@ -410,8 +414,8 @@ function saveSiteForm() {
   var card = { id: 'new-' + st.origin, name: st.name.trim(), party: pid, area: area, buyerType: who.buyerType, stage: st.stage,
     value: money ? Number(digitsOf(st.value)) : null, terms: money ? st.terms : '', lostReason: st.stage === r.lostStage ? st.lostReason : '', followUp: followUp,
     phone: phone, contactName: (who.contactName || '').trim(), products: st.products.slice(), note: st.note.trim(), created: today, worked: today, noteDay: st.note.trim() ? today : '' };
-  if (!p && !byId(data.parties, pid)) data.parties.push({ id: pid, name: st.np.name.trim(), buyerType: st.np.buyerType, contactName: st.np.contactName.trim(), phone: tidyPhone(st.np.phone),
-    area: '', earlier: [] });
+  if (!p) tempCache[pid] = { id: pid, name: st.np.name.trim(), buyerType: st.np.buyerType, contactName: st.np.contactName.trim(), phone: tidyPhone(st.np.phone), area: '', earlier: [] };
+  if (!p && !byId(data.parties, pid)) data.parties.push(clone(tempCache[pid]));
   var replaces = F.retry, saved = clone(st);
   store(fKey(), null);
   enqueue({ id: st.saveId, fn: 'repAddSite', input: input, card: card, state: saved, carries: [] }, replaces);

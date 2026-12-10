@@ -144,6 +144,7 @@ function enqueue(entry, replaces) {
 }
 function showCard(card) {
   if (!data.sites) return;
+  applied++;
   // (spec 017 M3: a save with no site of its own, an order or a customer: its page puts it on screen)
   if (card.x) return hooks.x && hooks.x(card);
   var at = -1;
@@ -201,6 +202,9 @@ function applySuccess(entry, r) {
     if (at >= 0 && real < 0) data.sites[at] = clone(r.site); else showCard(r.site);
   }
   if (r.areas) data.areas = r.areas;
+  // (v2: the reply is kept while a load is in flight: that load's older reply is put right by it)
+  if (owesLoads && loadBusy) appliedLog.push({ entry: entry, r: r });
+  applied++;
   saveQueue();
   // A snooze (or Met / No answer) already said so when he tapped it; only a notice is worth a word.
   if ((entry.fn !== 'repSnoozeSite' && !entry.quick) || r.notice || warned(r)) savedToast(r);
