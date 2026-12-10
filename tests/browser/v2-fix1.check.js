@@ -882,6 +882,28 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
     await context.close();
   }
 
+  // ---- 37. A load that Google read BEFORE his ✓ Met, its reply landing AFTER the Met's, never puts the old follow-up back ----
+  {
+    const { world, page, context } = await start();
+    world.late = (name) => (name === 'repLoad' ? 2500 : 0);
+    await page.click('#tab-hot');
+    const sid = await page.evaluate(() => data.sites.find((s) => s.name === 'Big Quote').id);
+    const before = await page.evaluate((id) => data.sites.find((s) => s.id === id).followUp, sid);
+    await page.evaluate(() => { refreshAll(); }); // read now, delivered in 2.5 s
+    await page.waitForTimeout(200);
+    await page.locator('#sites .card:has(.name:text-is("Big Quote")) .log').click();
+    await page.click('.outs .pill[data-o=met]');
+    await page.locator('#snoozeSheet .pill', { hasText: '3 days' }).first().click();
+    await page.locator('#snoozeSheet #outSave').click();
+    await page.waitForFunction(() => !queue.length);
+    const sheetNow = world.rows('Sites').find((r) => r.site_id === sid).next_followup;
+    await page.waitForTimeout(3200); // the old load's reply has come
+    const shown = await page.evaluate((id) => data.sites.find((s) => s.id === id).followUp, sid);
+    assert.notEqual(shown, before, 'the Met is still on his card after the older load came');
+    assert.ok(sheetNow, 'the sheet has the new follow-up');
+    await context.close();
+  }
+
   assert.deepEqual(errors, [], 'no page error');
   await browser.close();
   console.log('v2-fix1.check.js: ok');
