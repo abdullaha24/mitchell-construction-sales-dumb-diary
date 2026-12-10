@@ -21,6 +21,7 @@
 | **7e. Daily region message** | One tap on the Admin's Today tab makes the last working day's activity for North, Center or South as a WhatsApp message for that region's group, so salesmen see their entries are read ([spec 012](../specs/012-daily-region-message.md), ADR-0012 Accepted; **live as version 15** on 2026-11-12, checked live by the agent) | The owner pastes it into a region group from his phone; the text matches the sheet |
 | **7f. New look** | The pages follow `DESIGN.md`: ink, one green accent, hairlines, small corners ([spec 016](../specs/016-design-md-look.md)) | 🟢 Live v17 (2026-12-07); owner's phone look left |
 | **8. Launch** | Links sent to all 7; short how-to for salesmen (PDF guides drafted with the summaries, `docs/guide/`); watch the first week closely | 🚀 Launched 2026-11-05 (links sent to all 7); done when all 7 have logged at least one site |
+| **9. Sales Diary v2** | Built pages and faster saves; customers (Parties) and Orders; salesman's Chase · Hot · Parties · Orders and + Order; Admin Search, Red flags, Edit; laptop Review with this month's pace ([spec 017](../specs/017-sales-diary-v2.md)) | 🟢 **Live as @23** on 2026-12-10; the owner ran *Move to v2* the same day |
 | **Later** | Dealer repeat orders · payment recovery (ugrahi) · achieved vs target for salesmen · Urdu labels | Owner decides order |
 
 **Owner to-dos before launch:** none left. Categories, targets and the salesmen list were

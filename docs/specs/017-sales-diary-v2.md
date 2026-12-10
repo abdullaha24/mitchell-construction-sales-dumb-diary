@@ -1,6 +1,6 @@
 # 017: Sales Diary v2 — Speed, Parties/Sites/Orders, Outcome-First Logging & Admin Review Powerhouse
 
-- **Status:** **Approved** (builder-ready spec brief; ready to build starting at Milestone 1)
+- **Status:** **Done: live as deployment @23** (2026-12-10; the owner ran *Move to v2* the same day). M1–M5 built and live; see `docs/plans/handoff.md`.
 - **Owner approval:** Approved via 7-question interview on 2026-12-09 (`S17-1`–`S17-7` in
   [open questions](../product/open-questions.md)) and explicit handoff to build on `main`.
 - **Grounded in:** [Month-one adversarial audit](../reports/2026-12-09-month-one-adversarial-audit.md)
