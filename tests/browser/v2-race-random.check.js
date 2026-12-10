@@ -124,6 +124,8 @@ function random(seed) {
     fs.writeFileSync(file, world.s.doGet({ parameter: { k: RIA } }).getContent());
     try {
       await page.goto(`file://${file}`);
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(`file://${file}`);
       await page.waitForFunction(() => window.fresh);
       hangLoad = 0;
       let hung = 0;
@@ -231,7 +233,8 @@ function random(seed) {
         hangLoad = 1; hung = 1; hungFlag = 1;
         hangStarted = 0;
         await page.evaluate(() => { refreshAll(); });
-        for (let w = 0; w < 60 && !hangStarted; w++) await page.waitForTimeout(100); // (a load already in flight comes first, then the next one hangs)
+        for (let w = 0; w < 100 && !hangStarted; w++) { await page.evaluate(() => { refreshAll(); }); await page.waitForTimeout(100); } // (a load already in flight comes first, then the next one hangs)
+        assert.ok(hangStarted, 'a load hung');
         await page.evaluate(() => { window.__skew += 130000; });
       }
       // (half the time the list load that a landed save asks for is lost too: it is owed until one comes)
@@ -268,6 +271,10 @@ function random(seed) {
         want = truth();
         got = await mineNow();
       }
+      if (JSON.stringify(got.sites) !== JSON.stringify(want.sites)) {
+        const bad = want.sites.filter((w, i) => JSON.stringify(w) !== JSON.stringify(got.sites[i])).map((w) => w[0]);
+        console.log('DIAG', JSON.stringify({ bad, want: want.sites.filter((w) => bad.includes(w[0])), got: got.sites.filter((w) => bad.includes(w[0])), state: await page.evaluate(() => ({ owed: loadOwed, again: loadAgain, busy: loadBusy, q: queue.map((q) => [q.fn, q.id.slice(0, 5), q.siteId, q.status, q.dead, q.refused]) })), activity: world.rows('Activity').filter((r) => bad.includes(r.site_id)).map((r) => [r.action, r.save_id.slice(0, 5), r.value_rs, r.timestamp.slice(14, 23)]) }));
+      }
       assert.deepEqual(got.sites, want.sites, 'every site on his page is as Google has it (no older data put back)');
       assert.deepEqual(got.orders, want.orders, 'his orders are Google\'s (once each)');
       assert.deepEqual(got.parties, want.parties, 'his customers are Google\'s');
@@ -291,6 +298,7 @@ function random(seed) {
       assert.equal(loadCount, stopped, `no list load follows once one has succeeded with nothing applied since (${JSON.stringify(await page.evaluate(() => ({ owed: loadOwed, again: loadAgain, busy: loadBusy, q: queue.map((q) => [q.fn, q.status, q.dead, q.refused, q.wait && q.wait - Date.now()]) })))} hung ${hung} manual ${manual})`);
       assert.deepEqual(errors, [], 'no page error');
       if (process.env.V) console.log(seed, 'attempted', attempted.length, 'activity', world.rows('Activity').length, 'orders', world.rows('Orders').length);
+      await page.evaluate(() => { queue.length = 0; localStorage.clear(); }); // (nothing of this sequence is left for the next)
       ran++;
     } catch (e) {
       console.error(`FAILED at seed ${seed} (SEED=${seed} node tests/browser/v2-race-random.check.js)`);
