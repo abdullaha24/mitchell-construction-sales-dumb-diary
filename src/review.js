@@ -300,6 +300,8 @@ function adminPageReview(k, period) {
 function adminPageReviewCode(k) {
   return forAdminPage_(() => {
     requireAdminLink_(k);
-    return { ok: true, js: HtmlService.createHtmlOutputFromFile('ReviewCode').getContent() };
+    // The file is one <script> element (Google refuses bare code as HTML); the page gets the code inside it.
+    const html = HtmlService.createHtmlOutputFromFile('ReviewCode').getContent();
+    return { ok: true, js: html.replace(/^\s*<script>/, '').replace(/<\/script>\s*$/, '') };
   });
 }

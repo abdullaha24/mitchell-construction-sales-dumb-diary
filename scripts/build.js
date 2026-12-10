@@ -206,7 +206,9 @@ function buildReview(minify = true) {
   if (code.includes('@@CSS@@')) throw new Error('client/review/review.js: the styles mark is missing');
   const js = minifyScript(`(function(X){\n${code}\n})(window.AX);`, minify, false);
   if (/<\/script|<!--|<\?/i.test(js)) throw new Error('the Review script holds "</script", "<!--" or "<?"');
-  return js;
+  // One <script> element: HtmlService parses the file as HTML and refuses bare code (a `<` in it is "Malformed HTML").
+  // adminPageReviewCode takes the code back out of it.
+  return `<script>${js}</script>`;
 }
 
 /** @param {boolean} [minify] */

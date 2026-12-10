@@ -316,4 +316,9 @@ test('the Review\'s code is served to the Admin only, as the built file', () => 
   assert.equal(r.ok, true);
   assert.match(r.js, /^\(function/);
   assert.ok(r.js.length > 5000 && !/<\/script|<\?/i.test(r.js));
+  // Google's HtmlService parses the file as HTML and refuses bare code ("Malformed HTML content", live 2026-12-10):
+  // the built file must be exactly one <script> element, and the page gets only the code inside it.
+  const file = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'dist', 'ReviewCode.html'), 'utf8');
+  assert.match(file, /^<script>\(function[\s\S]*<\/script>$/);
+  assert.equal(file.match(/<\/?script/g).length, 2);
 });
