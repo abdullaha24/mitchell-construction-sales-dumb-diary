@@ -188,6 +188,18 @@ test('fix and cancel: his own orders only, any time; each writes an Activity row
   assert.ok(mine);
 });
 
+test('fix round 8: the save ID of an order (`sid`) goes only with his own orders, never another salesman\'s', () => {
+  const w = world();
+  w.setCells('Orders', 'order_id', 'O900002', { rep: 'AUR', save_id: 'secretsaveid00000001' });
+  w.setCells('Orders', 'order_id', 'O900001', { save_id: 'mysaveid0000000001' });
+  const r = plain(w.s.repLoad(W.RIA));
+  const other = r.orders.find((o) => o.id === 'O900002');
+  const own = r.orders.find((o) => o.id === 'O900001');
+  assert.ok(other && other.mine === false, 'the order of his customer by another salesman is on his page');
+  assert.equal(other.sid, undefined, 'without its save ID');
+  assert.equal(own.sid, 'mysaveid0000000001', 'his own carries it');
+});
+
 test('+ Site: for one of his customers or a new one; never another salesman\'s customer', () => {
   const w = world();
   const party = w.partyOf('S000003');
