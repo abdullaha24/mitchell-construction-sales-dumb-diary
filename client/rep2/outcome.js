@@ -220,6 +220,13 @@ function saveOut() {
   var demoted = !verdict.real, card = outCard(s, st, day), state = clone(O), replaces = outRetry;
   outRetry = null;
   closeSnooze();
+  // A win is an order on his page at once (Orders, his totals), like every order he saves: the temporary one ("new-<save id>") is
+  // replaced by the real one when Google answers (repSaved) or the load that follows comes.
+  if (o === 'won' && !demoted && s.stage !== st) {
+    data.orders.unshift({ id: 'new-' + state.saveId, party: s.party, site: s.id, day: input.orderDay, value: Number(digitsOf(state.value)) || 0, terms: state.terms,
+      products: state.products.join(' | '), note: (state.note || '').trim(), source: 'pipeline', status: 'ok', mine: 1 });
+    reindex();
+  }
   enqueue({ id: state.saveId, fn: 'repUpdateSite', siteId: s.id, input: input, card: card, state: state, fromStage: s.stage, carries: [], quick: 1 }, replaces);
   toast(demoted ? SNOOZED_TOAST : o === 'noanswer' ? 'No answer · next ' + shortDay(day) : 'Saved');
   redraw();

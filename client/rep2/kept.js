@@ -113,6 +113,8 @@ function repSaved(entry, r) {
   if (entry.fn === 'repAddSite' && r.site && r.site.id !== entry.card.id) realSite(entry.card.id, r.site.id);
   // (a win made an order on Google's side that his page doesn't hold: his orders come again)
   var won = !!r.site && r.site.stage === wonStage() && /^rep(UpdateSite|AddSite)$/.test(entry.fn);
+  // (the temporary order of the win goes; the real one comes with the load asked for now)
+  data.orders = data.orders.filter((x) => x.id !== 'new-' + entry.id);
   if (won) refreshAll();
   repKeep();
   if (won || r.order || (SB && !SB.today && !r.demoted && entry.fn !== 'repSnoozeSite' && entry.fn !== 'repEditSite' && entry.fn !== 'repEditParty')) getScore();
