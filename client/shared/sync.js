@@ -1,11 +1,16 @@
 var loads = 0;
+// A load that a save needs (the real order / customer / site replacing the optimistic one) and that has not come back: it is OWED
+// until one succeeds. The minute timer and 'online' ask again; a lost reply is never left as it is.
+var loadOwed = 0;
 function refreshAll(onFail) {
   var n = ++loads;
+  if (fresh) loadOwed = 1;
   var run = gs((r) => {
     // (before his data came, any reply with it counts: one late, after Try again, too)
     if (dead || (n !== loads && (fresh || !r || !r.ok))) return;
     if (!r || !r.ok) { if (onFail) onFail(); return; }
     store(DEAD_KEY, null);
+    loadOwed = 0;
     var keepK = k, first = !fresh;
     data = r; data.k = keepK; setClock();
     fresh = true;
@@ -90,7 +95,10 @@ function sendNext() {
             if (entry.fn === 'repAddSite') {
               removeEntry(entry);
               data.sites = data.sites.filter((x) => x.id !== entry.card.id);
-              if (!ADMIN) repKeep();
+              // (the page names what the save made: forms and saves that named the temporary customer / site name the real one; the real
+              // customer and site arrive with the load that follows)
+              if (hooks.landed) hooks.landed(entry, r);
+              if (!ADMIN) { repKeep(); refreshAll(); }
               toast('Saved earlier — here it is.');
             } else if (!entry.card.x) entry.card = clone(seen);
           }

@@ -4,6 +4,7 @@ function wire() {
   hooks.x = applyX;
   hooks.wait = waitsForParty;
   hooks.removed = creatorGone;
+  hooks.landed = landedEntry;
   var bar = hooks.queue;
   hooks.queue = () => { if (bar) bar(); sweepSoon(); };
   hooks.changedParty = changedParty;

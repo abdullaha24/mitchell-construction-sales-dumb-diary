@@ -122,19 +122,34 @@ function xDone(entry, r) {
   if (r.party && entry.fn === 'repEditParty') putParty(r.party);
   reindex();
 }
+// A temporary customer became a real one: what named it (waiting saves, an open form, the open profile, orders and sites on the page)
+// names the real one. With the real customer in hand it takes the temporary one's place; without it (a reply that did not carry it)
+// the temporary one is renamed in place, so the customer never disappears from his list before the load that brings the real one.
+function becameReal(from, to, p) {
+  if (!from || from === to) return;
+  var tmp = byId(data.parties, from);
+  if (p) { if (tmp) moveParty(from, to); }
+  else if (tmp) {
+    tmp.id = to;
+    data.orders.forEach((x) => { if (x.party === from) x.party = to; });
+    data.sites.forEach((s) => { if (s.party === from) s.party = to; });
+  }
+  queue.forEach((q) => { retargetParty(q, from, to); });
+  if (F && F.st && F.st.partyId === from) F.st.partyId = to;
+  if (profId === from) profId = to;
+  saveQueue();
+}
 // A save that made (or found) a customer: the real one takes the place of the one he saw ("p-<save id>").
 function realParty(entry, p) {
-  var from = entry.card.x ? (entry.card.party || {}).id : entry.card.party;
-  if (from && from !== p.id && byId(data.parties, from)) moveParty(from, p.id);
-  // saves waiting for this customer (an order, another site, an edit made while it was on its way) now name the real one
-  if (from && from !== p.id) {
-    queue.forEach((q) => { retargetParty(q, from, p.id); });
-    if (F && F.st && F.st.partyId === from) F.st.partyId = p.id;
-    if (profId === from) profId = p.id;
-    saveQueue();
-  }
+  becameReal(entry.card.x ? (entry.card.party || {}).id : entry.card.party, p.id, p);
   putParty(p);
   reindex();
+}
+// "Saved earlier" (the save began writing, then failed; the site is as the sheet has it): what it made is named by its real IDs
+function landedEntry(entry, r) {
+  var tmp = entry.card.x ? (entry.card.party || {}).id : entry.card.party;
+  if (/^p-/.test(tmp || '') && r.site && r.site.party) becameReal(tmp, r.site.party);
+  if (r.site && r.site.id !== entry.card.id) realSite(entry.card.id, r.site.id);
 }
 function retargetParty(q, from, to) {
   var c = q.card || {};
@@ -153,8 +168,8 @@ function retargetParty(q, from, to) {
 function originOf(q) { return (q.state && q.state.origin) || q.id; }
 function waitsFor(e, tp, from) {
   var id = tp.slice(from);
-  if (queue.some((q) => q !== e && originOf(q) === id)) { if (e.waitFor) { delete e.waitFor; e.wfDone = Date.now(); } return true; }
-  // (`wfDone` is the TIME a wait ended: a wait that began after it, e.g. a second "Not sure", is a new one and wins)
+  if (queue.some((q) => q !== e && originOf(q) === id)) { if (e.waitFor) { e.wfDone = e.waitFor.at; delete e.waitFor; } return true; }
+  // (`wfDone` is the START time of the wait that ended: only a wait that began after it, e.g. a second "Not sure", stands)
   return !!e.waitFor && e.waitFor.at > (e.wfDone || 0) && e.waitFor.id === id && Date.now() - e.waitFor.at < 6e5;
 }
 function waitsForParty(e) {
@@ -165,7 +180,7 @@ function waitsForParty(e) {
 // making no longer waits for a re-save. (A "Not sure" save is removed BEFORE its dependents get `waitFor`: see screens.js retryEntry.)
 function creatorGone(e) {
   var o = originOf(e);
-  queue.forEach((q) => { if (q.waitFor && q.waitFor.id === o && q.waitFor.dead !== e.id) { delete q.waitFor; q.wfDone = Date.now(); } });
+  queue.forEach((q) => { if (q.waitFor && q.waitFor.id === o && q.waitFor.dead !== e.id) { q.wfDone = q.waitFor.at; delete q.waitFor; } });
 }
 // He saved the form again with an EXISTING customer chosen instead of the new one: what waited for the temporary one names it
 function retargetLineage(origin, p) {
@@ -218,8 +233,9 @@ function changedSite(entry, s) {
 
 // Ghosts: a temporary customer ("p-…"), site ("new-…") or order ("new-…") exists only while a save in the queue names it. When the
 // last such save has gone (found landed, answered as a repeat, sent by another tab, dropped) and a list loaded meanwhile put the
-// optimistic copy back, it would stay in his list for good: this sweep, a moment after every queue change (the real one has taken
-// its place by then, see realParty), takes what nothing names any more out.
+// optimistic copy back, it would stay in his list for good. The sweep NEVER deletes it (the real one may not have arrived: his order
+// would vanish and he would type it again): it asks for a load, and the load's data replaces the temporary copy. A load that fails stays
+// owed (`loadOwed`): the minute timer and 'online' ask again until one comes.
 function sweepGhosts() {
   if (!data.parties) return;
   var refs = {};
@@ -227,10 +243,8 @@ function sweepGhosts() {
     var c = q.card || {};
     [tempPartyOf(q), tempSiteOf(q), c.x ? (c.party || {}).id : c.party, c.id, (c.order || {}).id, 'p-' + originOf(q), 'new-' + originOf(q)].forEach((id) => { if (id) refs[id] = 1; });
   });
-  var n = data.parties.length + data.sites.length + data.orders.length;
-  data.parties = data.parties.filter((p) => !/^p-/.test(p.id) || refs[p.id]);
-  data.sites = data.sites.filter((s) => !/^new-/.test(s.id) || refs[s.id]);
-  data.orders = data.orders.filter((o) => !/^new-/.test(o.id) || refs[o.id]);
-  if (n !== data.parties.length + data.sites.length + data.orders.length) { reindex(); repKeep(); redraw(); }
+  var ghost = data.parties.some((p) => /^p-/.test(p.id) && !refs[p.id]) || data.sites.some((s) => /^new-/.test(s.id) && !refs[s.id]) ||
+    data.orders.some((o) => /^new-/.test(o.id) && !refs[o.id]);
+  if (ghost && fresh) refreshAll();
 }
 function sweepSoon() { clearTimeout(sweepSoon.t); sweepSoon.t = setTimeout(sweepGhosts, 60); }

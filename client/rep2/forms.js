@@ -297,7 +297,9 @@ function orderProblem(st, p) {
   return '';
 }
 function saveOrderForm() {
-  var st = F.st, p = st.partyId && IX.p[st.partyId], trouble = orderProblem(st, p);
+  var st = F.st, p = st.partyId && IX.p[st.partyId];
+  if (!p && !st.np) return fProblem('One moment: your customer is still loading. Try again, or pick the customer again.');
+  var trouble = orderProblem(st, p);
   if (trouble) return fProblem(trouble);
   var site = p && st.siteId !== 'direct' ? siteById(st.siteId) : null, today = todayKey(), day = dayOf(st);
   if (!p && !st.origin) st.origin = st.saveId;
@@ -386,7 +388,9 @@ function siteProblem(st, p) {
   return '';
 }
 function saveSiteForm() {
-  var st = F.st, p = st.partyId && IX.p[st.partyId], r = rules(), trouble = siteProblem(st, p);
+  var st = F.st, p = st.partyId && IX.p[st.partyId], r = rules();
+  if (!p && !st.np) return fProblem('One moment: your customer is still loading. Try again, or pick the customer again.');
+  var trouble = siteProblem(st, p);
   if (trouble) return fProblem(trouble);
   var phone = p ? p.phone || tidyPhone(st.phone) : tidyPhone(st.np.phone), today = todayKey();
   // A site with no number (a Lead only): asked once (second tap)
@@ -417,6 +421,7 @@ FORMS.site = drawSiteForm;
 // ---- Edit party (his customer) and Edit details (one site) ----
 function openEditParty(pid, entry) {
   reindex();
+  if (!IX.p[pid] && !entry) return toast('One moment: your customer is still loading.');
   var p = IX.p[pid], st = entry ? clone(entry.state) : { partyId: pid, name: p.name, buyerType: p.buyerType, contactName: p.contactName, phone: showPhone(p.phone),
     area: p.area, newArea: '', addingArea: false, keep: 'Yes', seen: partySeen(p), saveId: newSaveId() };
   openForm('party', st, entry);
@@ -440,6 +445,7 @@ function detailsSeen(s) { return { name: s.name, buyerType: s.buyerType, area: s
 function partySeen(p) { return { name: p.name, buyerType: p.buyerType, contactName: p.contactName, phone: p.phone, area: p.area }; }
 function saveEditParty() {
   var st = F.st, p = IX.p[st.partyId], np = tidyPhone(st.phone);
+  if (!p) return fProblem('One moment: your customer is still loading. Try again.');
   if (!st.name.trim()) return fProblem('Type the customer name.');
   if (!st.buyerType) return fProblem('Tap a buyer type.');
   if (st.phone.trim() && !np) return fProblem('Check the number.');
