@@ -946,7 +946,7 @@ const { RIA, TODAY, addDays, buildV2World, stub, dayCell, monthStart } = W;
       await pg.addInitScript(() => { window.__timing = { slow: 400, giveUp: 1500, resend: 400, wait: 150 }; window.__skew = 0; const n = Date.now.bind(Date); Date.now = () => n() + window.__skew; });
     });
     let hang = true;
-    world.late = (name) => (name === 'repLoad' && hang ? 600000 : 0);
+    world.late = (name) => (name === 'repLoad' && hang ? 20000 : 0);
     await page.evaluate(() => { refreshAll(); });
     await page.waitForTimeout(1500);
     const first = calls.filter((c) => c === 'repLoad').length;

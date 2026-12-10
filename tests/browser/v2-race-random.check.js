@@ -46,11 +46,13 @@ function random(seed) {
   let rr = random(1);
   let inflight = 0;
   let gen = 0;
+  let loadCount = 0;
+  let hangLoad = 0; // the next list load never answers (20 s, then dropped)
   let maxInflight = 0;
   await page.exposeFunction('__server', async (name, argsJson) => {
     const args = JSON.parse(argsJson);
     const g = gen; // (loads of a page of an earlier sequence are not counted)
-    if (name === 'repLoad' && g === gen) { inflight++; maxInflight = Math.max(maxInflight, inflight); }
+    if (name === 'repLoad' && g === gen) { loadCount++; inflight++; maxInflight = Math.max(maxInflight, inflight); }
     try {
       return await run(name, args);
     } finally {
@@ -71,6 +73,7 @@ function random(seed) {
       };
     }
     const out = JSON.stringify(world.s[name](...args));
+    if (name === 'repLoad' && hangLoad) { hangLoad = 0; await new Promise((ok) => setTimeout(ok, 20000).unref()); throw new Error('NetworkError: Connection failure due to HTTP 0'); }
     const hold = rr.chance(0.5) ? rr.int(900) : rr.int(60);
     if (hold) await new Promise((ok) => setTimeout(ok, hold));
     return out;
@@ -79,6 +82,9 @@ function random(seed) {
   // (the page's timers are short here; a reply can be lost on purpose: the save landed, the page hears nothing)
   await page.addInitScript(() => {
     window.__timing = { slow: 400, giveUp: 1500, resend: 400, wait: 150 };
+    window.__skew = 0; // (a fake clock: a load that hangs is 2 minutes old after the skew)
+    const realNow = Date.now.bind(Date);
+    Date.now = () => realNow() + window.__skew;
     window.__lose = 0;
     window.__loseLoad = 0; // the next list loads run on Google, their replies are lost
     const wrap = () => {
@@ -99,8 +105,10 @@ function random(seed) {
   page.on('pageerror', (e) => { errors.push(e.message); });
   const file = path.join(dir, 'app.html');
   let ran = 0;
+  let hungFlag = 0;
+  const hungNow = () => hungFlag;
   async function stepChecks(step) {
-    assert.ok(maxInflight <= 1, `at most one list load in flight (step ${step}: ${maxInflight})`);
+    assert.ok(maxInflight <= (hungNow() ? 2 : 1), `at most one list load in flight (step ${step}: ${maxInflight})`);
     const ids = await page.evaluate(() => ({ o: data.orders.map((o) => o.id), sid: data.orders.map((o) => o.sid).filter(Boolean) }));
     assert.equal(new Set(ids.o).size, ids.o.length, `no order twice on his page (step ${step})`);
     for (const s of ids.sid) assert.ok(!ids.o.includes(`new-${s}`), `a win's temporary order is not beside its real one (step ${step})`);
@@ -116,6 +124,10 @@ function random(seed) {
     try {
       await page.goto(`file://${file}`);
       await page.waitForFunction(() => window.fresh);
+      hangLoad = 0;
+      let hung = 0;
+      hungFlag = 0;
+      const manual = rnd.chance(0.5); // (half the sequences are driven by the page's own timer only: no manual resend / sendNext)
       gen++; // (loads of the page of the last sequence, still on their way here, are not counted)
       inflight = 0;
       maxInflight = 0;
@@ -213,18 +225,27 @@ function random(seed) {
       }
       // let everything go: signal back, waiting saves sent again
       await page.evaluate(() => { window.__offline = false; window.__lose = 0; });
+      // (one sequence in five: a list load hangs, and two minutes pass on the fake clock: a new one must be asked for)
+      if (rnd.chance(0.2)) {
+        hangLoad = 1; hung = 1; hungFlag = 1;
+        await page.evaluate(() => { refreshAll(); });
+        await page.waitForTimeout(150);
+        await page.evaluate(() => { window.__skew += 130000; });
+      }
       // (half the time the list load that a landed save asks for is lost too: it is owed until one comes)
       if (rnd.chance(0.5)) await page.evaluate(() => { window.__loseLoad = 1; });
       const until = Date.now() + 25000;
       while (Date.now() < until) {
-        const left = await page.evaluate(() => { resend(1); sendNext(); return queue.filter((q) => q.status !== 'failed' && !queue.some((c) => c.status === 'failed' && originOf(c) === (tempPartyOf(q) || '').slice(2))).length; });
+        const left = await page.evaluate((manual) => { if (manual) { resend(1); sendNext(); } return queue.filter((q) => q.status !== 'failed' && !queue.some((c) => c.status === 'failed' && originOf(c) === (tempPartyOf(q) || '').slice(2))).length; }, manual);
         if (!left) break;
         await page.waitForTimeout(250);
       }
       await stepChecks('end');
       // 3. what is on his page is what Google would send him now, with no reload (an older load never put old data back; owed loads came)
       // (a save that stays "Not sure" waits for his tap, and the saves of its customer wait behind it: what they touch is left out)
-      const unsure = await page.evaluate(() => queue.map((q) => ({ id: q.id, site: q.siteId || '', temp: tempPartyOf(q) || 'p-' + originOf(q) })));
+      // (a save still waiting, or "Not sure" with others behind it, shows its own card: what it touches is left out. A DEAD one (refused or
+      // "Not sure") is not: its site and order show what the sheet has, like every other card)
+      const unsure = await page.evaluate(() => queue.filter((q) => !(q.dead || q.refused)).map((q) => ({ id: q.id, site: q.siteId || '', temp: tempPartyOf(q) || 'p-' + originOf(q) })));
       const skipOrder = (id, sid) => unsure.some((u) => id === `new-${u.id}` || sid === u.id || id === u.site);
       const skipSite = (id) => unsure.some((u) => u.site === id || (u.temp && id === u.id));
       const truth = () => {
@@ -240,7 +261,7 @@ function random(seed) {
       let got = await mineNow();
       const until2 = Date.now() + 20000;
       while (Date.now() < until2 && JSON.stringify(got) !== JSON.stringify(want)) {
-        await page.evaluate(() => { sendNext(); });
+        if (manual) await page.evaluate(() => { sendNext(); });
         await page.waitForTimeout(300);
         want = truth();
         got = await mineNow();
@@ -252,7 +273,12 @@ function random(seed) {
         const total = await page.evaluate(() => data.orders.filter((o) => o.mine && o.status === 'ok').reduce((n, o) => n + o.value, 0));
         assert.equal(total, world.rows('Orders').filter((o) => o.status === 'ok' && o.rep === 'RIA').reduce((n, o) => n + o.value_rs, 0), 'Rs. counted once');
       }
-      assert.ok(maxInflight <= 1, 'at most one list load in flight');
+      assert.ok(maxInflight <= (hung ? 2 : 1), 'at most one list load in flight');
+      // loads STOP: nothing is owed any more, so the timer asks for no further load
+      await page.waitForTimeout(1000);
+      const stopped = loadCount;
+      await page.waitForTimeout(2000);
+      assert.equal(loadCount, stopped, 'no list load follows once one has succeeded with nothing applied since');
       assert.deepEqual(errors, [], 'no page error');
       if (process.env.V) console.log(seed, 'attempted', attempted.length, 'activity', world.rows('Activity').length, 'orders', world.rows('Orders').length);
       ran++;
