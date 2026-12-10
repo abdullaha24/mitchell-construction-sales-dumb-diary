@@ -27,7 +27,7 @@ function schemaV2_(diary) {
  * @typedef {{
  *   id: string, party: string, site: string, rep: string, region: string, day: string, value: number, terms: string,
  *   products: string, note: string, source: string, status: string, createdAt: number, cancelledAt: number | null,
- *   savedBy: string, row: number, partyName?: string,
+ *   savedBy: string, saveId?: string, row: number, partyName?: string,
  * }} OrderFact
  */
 
@@ -59,7 +59,7 @@ function orderFactOf_(r) {
     id: text_(r.order_id), party: text_(r.party_id), site: text_(r.site_id), rep: tidyCode_(r.rep), region: text_(r.region),
     day: orderDayOf_(r.order_date), value: value !== null && value > 0 ? value : 0, terms: text_(r.payment_terms),
     products: text_(r.products), note: text_(r.note), source: looseText_(r.source), status: looseText_(r.status) || 'ok',
-    createdAt: ms(r.created_at) || 0, cancelledAt: ms(r.cancelled_at), savedBy: actorOf_(r.saved_by), row: /** @type {number} */ (r._row),
+    createdAt: ms(r.created_at) || 0, cancelledAt: ms(r.cancelled_at), savedBy: actorOf_(r.saved_by), saveId: text_(r.save_id), row: /** @type {number} */ (r._row),
   };
 }
 
@@ -307,7 +307,7 @@ function partyCreatedRow_(activity, id, now, by, siteId, party, saveId) {
  * @typedef {{
  *   ok: true, siteCells: Object<string, any>, activity: Object<string, any>, extra: number, party?: any,
  *   extraRows: (ids: string[], by: string, siteId: string) => any[][], writeFirst: (siteId: string) => void,
- *   writeLast: (siteId: string) => void,
+ *   writeLast: (siteId: string) => void, order?: Object<string, any> | null,
  * }} V2Plan
  */
 
@@ -538,7 +538,7 @@ function v2PlanUpdate_(diary, actor, row, before, update, input, activity, now, 
     !!update.contact || moneyChanged || !!(input && typeof input === 'object' && ((input.noAnswer === true && NO_ANSWER_RESETS_PUSHES) || input.tag));
   const pushCell = actor === ADMIN_ACTOR || update.contactOnly ? {} : v2PushCell_(row, real ? 0 : countOf_(row.push_count) + 1);
   return {
-    ok: true,
+    ok: true, order,
     siteCells: { ...(text_(row.party_id) ? {} : { party_id: partyId }), ...pushCell },
     activity: { party_id: partyId, ...(orderId ? { order_id: orderId } : {}) },
     extra,
@@ -620,7 +620,7 @@ const NO_ORDER_MESSAGE = "That order isn't in the diary.";
  */
 function orderCard_(o) {
   return { id: o.id, party: o.party, site: o.site, rep: o.rep, day: o.day, value: o.value, terms: o.terms, products: o.products,
-    note: o.note, source: o.source, status: o.status };
+    note: o.note, source: o.source, status: o.status, sid: o.saveId };
 }
 
 /**

@@ -214,6 +214,7 @@ function saveOutcome_(diary, salesman, siteId, input, now, saveId) {
     gate.begin({ siteId: text_(row.site_id), ids });
     writesV2_(v2, text_(row.site_id), () => writeRowPatch_(sites, row, textify_(cells), ['contact_phone']));
     appendRows_(activity.sheet, rows); // last: the marker
-    return { ok: true, site: repCardOf_({ ...row, ...cells }), warning };
+    // (a win's order comes with the reply: the page puts the real order where its temporary one was)
+    return { ok: true, site: repCardOf_({ ...row, ...cells }), warning, ...(v2.order ? { order: orderCard_(orderFactOf_({ ...v2.order, _row: 0 })) } : {}) };
   });
 }
