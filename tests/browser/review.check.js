@@ -49,6 +49,13 @@ async function run(browser, view, shots) {
   await page.waitForFunction(() => !document.getElementById('rvWa').hasAttribute('aria-disabled'));
   assert.match(await page.getAttribute('#rvWa', 'href'), /^https:\/\/wa\.me\/\?text=/);
   await shot('review-full');
+  // Live 2026-12-10: Google turns a null into undefined ("undefined%" in Target % on a week). No period may show either.
+  for (const label3 of ['This week', 'Last week', 'This month', 'Last month', 'This week']) {
+    await page.click(`.rv-seg button:has-text("${label3}")`);
+    await page.waitForTimeout(600);
+    const shown = await page.evaluate(() => document.body.innerText);
+    assert.ok(!/undefined|NaN/.test(shown), `${label3}: ${(shown.match(/.{0,40}(undefined|NaN).{0,20}/) || [''])[0]}`);
+  }
 
   // ---- Numbers equal the phone Summary's for each period and scope ----
   const tileOf = (view2, label2) => view2.tiles.find((t) => t.l === label2);

@@ -137,7 +137,8 @@ function stub() {
           window.__calls.push(prop);
           if (window.__offline) return setTimeout(() => failure && failure({ message: 'NetworkError: Connection failure due to HTTP 0' }), 30);
           const go = () => window.__server(prop, JSON.stringify(args)).then(
-            (json) => success && success(JSON.parse(json)),
+            // Like Google's own google.script.run (seen live 2026-12-10): a null property arrives as undefined.
+            (json) => success && success(JSON.parse(json, function (key, v) { return v === null && !Array.isArray(this) ? undefined : v; })),
             (error) => failure && failure({ message: String(error.message || error).replace(/^Error: /, '') }));
           if (window.__hold[prop]) setTimeout(go, window.__hold[prop]); else go();
         };

@@ -213,8 +213,8 @@ function scorecard(root) {
     var nm = put(tr, el('td', r.name, r.kind === 'team' ? '' : 'nm'));
     if (r.kind !== 'team') nm.onclick = () => { pickScope(r.name); };
     var scope = r.kind === 'team' ? 'team' : r.name;
-    [['days', r.kind === 'rep' ? r.days : '—'], ['worked', r.worked], ['pipe', r.pipe === null ? '—' : r.pipe + '%'], ['quotes', r.quotes], ['wonRs', r.wonRs ? rs(r.wonRs) : '0'],
-      ['tgt', r.tgt === null ? '—' : r.tgt + '%'], ['zombies', r.zombies], ['snoozes', r.snoozes + ' / ' + r.real]].forEach((c, i) => {
+    [['days', r.kind === 'rep' ? r.days : '—'], ['worked', r.worked], ['pipe', r.pipe == null ? '—' : r.pipe + '%'], ['quotes', r.quotes], ['wonRs', r.wonRs ? rs(r.wonRs) : '0'],
+      ['tgt', r.tgt == null ? '—' : r.tgt + '%'], ['zombies', r.zombies], ['snoozes', r.snoozes + ' / ' + r.real]].forEach((c, i) => {
       var td = put(tr, el('td', String(c[1])));
       td.dataset.col = c[0];
       var kind = COLS[i + 1][2];
